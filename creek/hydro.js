@@ -524,7 +524,9 @@ export class Hydro {
       const k=Math.round(tx/S+half),j=Math.round(tz/S+half)
       if(k<4||j<4||k>=N-4||j>=N-4)continue
       const i=k+j*N
-      if(this.iceActive)this.ice[i]=0
+      // A loaded track is supported by an intact sheet until it fails.
+      if(this.iceActive&&this.ice[i]>.01)continue
+      if(this.climate?.pack)this.iceSheet.pack(i,.63)
       this.geology?.compact(i,.65)
       const softness=this.wet[i],limit=(.024+.145*softness)*scale
       const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)*(this.geology?.bite[i]??1)
@@ -625,9 +627,10 @@ export class Hydro {
         const delta=before-field[i]
         if(!(delta>0))continue
         moved+=delta*area
-        if(this.iceActive)this.ice[i]=0
+        if(this.iceActive)this.iceSheet.fracture(i)
         if(liquid)sediment+=this._withdraw(i,k,j,before)*area
         else{
+          if(this.climate?.pack)this.iceSheet.pack(i)
           this.geology?.take(i,before,field[i],this.lastSoil)
           this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
           this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
@@ -709,7 +712,7 @@ export class Hydro {
       const after=water[i], change=Math.abs(after-before)
       rounding+=share-change  // carry Float32 rounding to the next cell
       if(!change)continue
-      if(this.iceActive)this.ice[i]=0
+      if(this.iceActive)this.iceSheet.fracture(i)
       moved+=change
       if(scoop){
         sediment+=this._withdraw(i,k,j,before)
@@ -770,7 +773,8 @@ export class Hydro {
       this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
       const floor=this.original[i]-4.4
       bed[i]=sign>0 ? before+delta : Math.max(floor,before-delta*(this.geology?.bite[i]??1))
-      if(this.iceActive&&before!==bed[i])this.ice[i]=0
+      if(this.iceActive&&before!==bed[i])this.iceSheet.fracture(i)
+      if(this.climate?.pack&&before!==bed[i])this.iceSheet.pack(i)
       if(sign>0){
         this.geology?.place(i,before,bed[i],mix)
         if(spread)this.projects?.placeCell(i,bed[i]-before)

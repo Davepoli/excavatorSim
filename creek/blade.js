@@ -32,6 +32,8 @@ export function makeGrader(sim,blade,root){
         if(along<=.28){
           const overlap=clamp(.5+(span*.5-Math.abs(side))/S,0,1)
           const depth=bed[i]-Math.max(edge,original[i]-4.4)
+          if(overlap&&sim.iceActive&&bed[i]+water[i]>=edge)sim.iceSheet.fracture(i,dx*.62,dz*.62)
+          if(overlap&&sim.climate?.pack&&bed[i]+sim.climate.snowDepth>edge)sim.iceSheet.pack(i)
           if(mode===1&&overlap&&depth>-.055)sim.geology?.compact(i,distance*overlap*1.9)
           if(!overlap||depth<.0001)continue
           // Integrate over travel, not time spent touching the soil. Limit
@@ -66,7 +68,7 @@ export function makeGrader(sim,blade,root){
       if(!total)continue
       const before=bed[i]
       bed[i]-=shave
-      if(sim.iceActive)sim.ice[i]=0
+      if(sim.iceActive)sim.iceSheet.fracture(i)
       sim.geology?.take(i,before,bed[i],amounts)
       const amount=before-bed[i]
       removed+=amount
@@ -84,7 +86,8 @@ export function makeGrader(sim,blade,root){
       sim.projects?.observeFill(f.x,f.z,true)
       const before=bed[i]
       bed[i]+=f.add
-      if(sim.iceActive)sim.ice[i]=0
+      if(sim.iceActive)sim.iceSheet.fracture(i)
+      if(sim.climate?.pack)sim.iceSheet.pack(i)
       f.before=before
       const gain=bed[i]-before
       balance-=gain

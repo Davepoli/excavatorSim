@@ -108,7 +108,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
 
-The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. The soil layers branch adds spring blossoms, brief summer showers around a sustained hot spell, alternating rain and sunny periods in autumn, plus winter frost and breakable surface ice. The forecast shows temperature, event totals and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
+The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
 ## 7. A living food chain
 

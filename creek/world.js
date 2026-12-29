@@ -1,3 +1,4 @@
+import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -104,13 +105,15 @@ export function buildWorld(scene,renderer,sim){
   // Give the wooded hills beyond the grid a canopy texture in survey view.
   surrounding.onBeforeCompile=shader=>{
     shader.uniforms.canopy=uniform.sod
-    shader.fragmentShader='uniform sampler2D canopy;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.season=season
+    shader.fragmentShader='uniform vec4 season; uniform sampler2D canopy;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 tile=vMapUv;
       vec3 crowns=texture2D(canopy,tile*36.).rgb;
       float shade=texture2D(canopy,tile*9.).r;
       float rim=max(abs(tile.x-.5),abs(tile.y-.5))*230.;
       diffuseColor.rgb*=mix(vec3(.39,.37,.31),vec3(.78),smoothstep(52.,65.,rim));
       diffuseColor.rgb*=vec3(.11)+crowns*vec3(3.1,3.8,4.6)*(1.+2.*shade);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.39,.45)*(.55+shade+crowns.g),season.w*.9);
     `)
   }
   scene.add(new T.Mesh(skirt,surrounding))
@@ -156,6 +159,10 @@ export function buildWorld(scene,renderer,sim){
   land.setAttribute('layer',layer)
   const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
   const silt=new T.BufferAttribute(new Float32Array(N*N*3),3)
+  const sheet=new T.BufferAttribute(new Float32Array(N*N*2),2)
+  const snow=new T.BufferAttribute(new Float32Array(N*N*2),2)
+  land.setAttribute('snow',snow)
+  river.setAttribute('sheetInfo',sheet)
   river.setAttribute('silt',silt)
   land.setAttribute('soil',soil);river.setAttribute('fluid',fluid)
   const gp=land.attributes.position,wp=river.attributes.position
@@ -177,8 +184,8 @@ export function buildWorld(scene,renderer,sim){
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
-    shader.vertexShader='attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
+    shader.vertexShader='attribute vec2 snow; varying vec2 snowField; attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n snowField=snow;transformed.y+=snow.x*.062;vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
+    shader.fragmentShader=`varying vec2 snowField;varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
     uniform vec4 season; uniform vec3 base; uniform float heading,contours,clayMap,machineScale,creekTime;
     uniform vec4 seeps[2];
@@ -232,9 +239,11 @@ export function buildWorld(scene,renderer,sim){
     c*=mix(vec3(1.),vec3(1.17,.83,.57),season.x*pasture*(1.-cut));
     c=mix(c,vec3(dot(c,vec3(.30,.57,.13))),season.y*.51);
     c*=vec3(1.+season.z*.18,1.,1.-season.z*.14);
-    float cover=smoothstep(.03,.85,season.w+var2*.62+var1*.48-.21)*(1.-.94*stripe)*(1.-.45*cut);
-    cover*=smoothstep(.0,.18,season.w);
-    c=mix(c,vec3(.67,.78,.85)*(.82+.55*var1+.28*var2)*mix(.5,1.,ao),cover);
+    float flakes=texture2D(sod,guv*2.2).r;
+    float drift=snowField.x*(.78+.86*var2+.49*var1);
+    float cover=smoothstep(.012,.71,drift)*(1.-snowField.y*.91*stripe);
+    vec3 powderColor=mix(vec3(.48,.63,.79),vec3(.91,.97,1.),clamp(.32+var1*.83+flakes*.52,0.,1.));
+    c=mix(c,powderColor*mix(.56,1.,ao),cover);
     // At an exposed lens, tiny beads collect on the cut face. Their
     // highlights disappear as the face floods or the seep dries up.
     vec4 lens=seeps[vGround.z<0.?0:1];
@@ -266,13 +275,13 @@ export function buildWorld(scene,renderer,sim){
       float major=1.-step(.25,mod(floor(h+.5),4.));
       c=mix(c,vec3(.94,.74,.40),line*fade*(.40+.25*major));
     }
-    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet);')
+    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet*(1.-cover));')
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
       float track=texture2D(stamp,(p+vec2(.045,0.))/${SIZE.toFixed(1)}+.5).r;
       float tread=texture2D(stamp,(p+vec2(0.,.045))/${SIZE.toFixed(1)}+.5).r;
-      mapped.xy=mapped.xy*(.87-.51*mantle)+vec2(stripe-track,stripe-tread)*.46;normal=normalize(tbn*mapped);`)
+      mapped.xy=mapped.xy*(.87-.51*mantle)*(1.-.84*cover)+vec2(stripe-track,stripe-tread)*.46*(1.-cover*.95);normal=normalize(tbn*mapped);`)
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
@@ -282,21 +291,22 @@ export function buildWorld(scene,renderer,sim){
   function disturb(x,z){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
   }
+  const syncIce=makeFloatingIce(scene,sim)
   const waterMat=new T.ShaderMaterial({
-    uniforms:{clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
+    uniforms:{powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:`attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
+    vertexShader:`attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;
       void main(){
-        turbidity=silt;f=fluid;vPos=position;
+        sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         projected=reflection*vec4(vPos,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
+    varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -364,25 +374,20 @@ export function buildWorld(scene,renderer,sim){
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
       tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
       float alpha=clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98);
-      if(turbidity.z>.001){
-        // Stationary, wind-scoured frost over blue ice. Keep a little
-        // reflected sky on the clear patches between crystals.
-        vec3 crystal=texture2D(normalTex,uv*.45).xyz;
-        float mist=texture2D(siltTex,uv*.21).r;
-        float rim=smoothstep(.04,.31,abs(crystal.x-crystal.y));
-        float skin=smoothstep(.02,.81,turbidity.z+.57*(mist-.19));
-        vec3 glaze=mix(vec3(.135,.29,.36),vec3(.70,.84,.91),clamp(.20+mist+rim*.48,0.,1.));
-        tone=mix(tone,glaze+sky*.09,skin*.97);
-        alpha=mix(alpha,.96,skin);
-      }
+      ${iceSurface}
       gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   })
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
+  let hadWinter=false
   function sync(dirty=true){
+    const winter=sim.iceActive||sim.climate.pack>0
+    const updateWinter=winter||hadWinter
+    hadWinter=winter
     const {bed,water,flowX,flowZ,wet,original,sediment}=sim
+    syncIce()
     const change=sim.erosion?.change
     for(const [j,s] of sim.tributaries.entries())
       uniform.seeps.value[j].set(s.x,s.z,s.table,s.exposed?Math.min(1,s.flow*2100):0)
@@ -392,6 +397,12 @@ export function buildWorld(scene,renderer,sim){
       // interpolation. A nearly dry vertex should not tint the whole bank.
       const concentration=sediment&&d>.003?Math.min(.02,Math.max(0,sediment[i]/d)):0
       silt.setXYZ(i,sim.turbidity[i],concentration,sim.ice[i])
+      if(updateWinter){
+        sheet.setXY(i,sim.iceThickness[i],sim.iceDamage[i])
+        const loose=Math.max(0,sim.climate.pack-sim.snowPacked[i])
+        const draped=Math.min(1,loose/.014)*Math.max(0,1-d*70)
+        snow.setXY(i,draped,Math.min(1,sim.snowPacked[i]*180)*Math.max(0,1-loose*80))
+      }
       if(dirty){gp.setY(i,bed[i]);margin.setW(i,deposit)}
       soil.setXY(i,wet[i],Math.abs(bed[i]-original[i]-deposit))
       if(sim.logged)margin.setXY(i,sim.recovery[i],sim.bankDamp[i])
@@ -410,6 +421,7 @@ export function buildWorld(scene,renderer,sim){
     }
     if(dirty){layer.needsUpdate=gp.needsUpdate=true;land.computeVertexNormals()}
     if(sim.logged||dirty)margin.needsUpdate=true
+    if(updateWinter)sheet.needsUpdate=snow.needsUpdate=true
     silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
@@ -422,8 +434,8 @@ export function buildWorld(scene,renderer,sim){
     overcast.value=c.cloud
     sun.intensity=3.5+.47*c.heat-2.15*c.cloud-.66*c.winter+.48*c.flash
     ambient.intensity=1.47-.27*c.cloud+.76*c.flash
-    scene.fog.color.lerpColors(fairFog,mist,c.cloud)
-    scene.fog.density*=1+.34*c.cloud+.31*c.storm
+    scene.fog.color.lerpColors(fairFog,mist,c.cloud*(1-.82*c.blizzard))
+    scene.fog.density*=1+.34*c.cloud+.31*c.storm+1.94*c.blizzard
     streaks.visible=rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
     sun.target.position.copy(root.position);sun.position.copy(root.position).add(sunPosition)

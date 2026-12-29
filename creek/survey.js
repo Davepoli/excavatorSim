@@ -148,13 +148,17 @@ export function makeSurvey(sim,camera,op,track){
     if(water){
       primary.add('Water depth',d.toFixed(3)+' m','water')
       primary.add('Flow speed',speed.toFixed(2)+' m/s','water')
-      if(sim.ice?.[i]>.01)details.add('Ice cover',Math.round(100*sim.ice[i])+'%')
+      if(sim.ice?.[i]>.01){
+        const state=sim.iceDamage[i]>.1?'Cracked ice':sim.ice[i]<.66?'Forming ice':'Ice thickness'
+        primary.add(state,(sim.iceThickness[i]*100).toFixed(1)+' cm','water')
+      }else if(sim.iceDamage?.[i]>.1)details.add('Ice','Broken')
       const loss=sample(sim.lossRate,x,z)
       if(loss>.05)details.add('Evap. + seepage',loss.toFixed(1)+' mm/h')
       details.add('Soil moisture',moisture)
     }else{
       primary.add('Elevation',sim.ground(x,z).toFixed(2)+' m')
       primary.add('Soil moisture',moisture)
+      if(sim.climate?.pack>.001)details.add('Loose snow',Math.round(Math.max(0,sim.climate.pack-sim.snowPacked[i])*1000)+' cm')
       if(sim.moisture(x,z)>.53)details.add('Surface','Damp soil')
     }
     const change=sample(sim.erosion.change,x,z)*100

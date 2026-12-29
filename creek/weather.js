@@ -11,6 +11,7 @@ const seasonAt=t=>Math.floor(t/seasonSeconds)%4
 // Liquid depth (mm) over the whole valley per short summer event.
 const summerDepth={rain:[.9,1.6],storm:[3,5],flood:[6,9]}
 const peakRate=(mm,duration)=>mm*.001*Math.PI/(2*duration)
+export const frontName=f=>f.blizzard?'Blizzard':frontNames[f.kind||'rain']
 export const frontNames={rain:'Light rain',storm:'Thunderstorm',flood:'Heavy storm',snow:'Snowfall'}
 
 // Keep only two fronts and the random stream position. Looking at the
@@ -32,8 +33,19 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     [[19,71,38,66,.14,.01,.17],[171,235,59,94,.76,.10],
       [845,974,36,64,.25,.02],[1055,1113,41,77,.19,.015,.29]],
     [[53,171,126,185,.055,.01],[392,460,85,134,.06,.008,.23],[885,995,122,184,.08,.01]],
-    [[59,178,129,196,0,0],[438,590,158,221,0,0,.15],[865,981,128,203,0,0]]
+    [[59,178,129,196,0,0],[438,590,158,221,0,0],[865,981,128,203,0,0]]
   ]
+  // Upgrade the middle snowfall in place. Keep its slot, wind direction
+  // and random draw so a forecast is stable across saves.
+  function midwinter(front){
+    if(front.kind!=='snow'||front.blizzard||seasonAt(front.start)!==3)return front
+    const age=front.start%seasonSeconds
+    if(age>=438&&age<=590){
+      front.blizzard=true
+      front.intensity=peakRate(10+4*(front.force??.8),front.duration)
+    }
+    return front
+  }
   function schedule(after,first=false,returning=false){
     let start,duration,storm=0,flood=0
     if(returning){
@@ -62,8 +74,8 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
       kind==='flood'?24+random()*14:kind==='storm'?8+random()*7:
       kind==='snow'?3.2+random()*3.4:season===2?2+random()*1.6:2.7+random()*1.5
     const intensity=peakRate(mm,duration)
-    return {start,duration,intensity,kind,windAngle:random()*Math.PI*2,
-      strike:10+random()*13,gustAt:duration*(.35+.3*random()),force:.66+random()*.34}
+    return midwinter({start,duration,intensity,kind,windAngle:random()*Math.PI*2,
+      strike:10+random()*13,gustAt:duration*(.35+.3*random()),force:.66+random()*.34})
   }
   let showers=[]
   function refill(){
@@ -87,10 +99,13 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.active=wet
     c.storm=kind==='storm'||kind==='flood'?wave:0
     c.snow=kind==='snow'?wave:0
+    c.blizzard=front.blizzard?c.snow:0
     h.rain=c.snow?0:wave
     c.windAngle=front.windAngle??0
     c.wind=.16+.08*Math.sin(t*.12)+wave*.18+c.storm*(.58+.18*Math.sin(t*1.72))
     c.cloud=smooth((age+48)/65)*smooth((front.duration-age)/33)*(.58+.34*c.storm)
+    c.wind+=c.blizzard*(.91+.15*Math.sin(.69*t)+.095*Math.cos(2.25*t))
+    c.cloud+=.40*c.blizzard
     c.autumn=smooth((phase-1.88)/.43)*(1-smooth((phase-2.85)/.32))
     c.leafFall=season===2?smooth((phase-2)/.4)*smooth((3-phase)/.23):0
     c.winter=t<seasonSeconds?0:season===3?smooth((phase-3)*6):1-smooth(phase*6)
@@ -107,6 +122,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.heat=smooth((c.temperature-21)/12)
     if(season===3)c.drought=0
     c.thaw=season===0&&c.pack>0
+    c.snowDepth=c.pack*10
     c.snowCover=clamp(c.pack/.014)
     // Buds open through the thaw, peak mid-spring and fade before summer.
     // This is derived from the calendar so loading never rerolls the forecast.
@@ -115,7 +131,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.precipitation=wave*front.intensity
     const hour=(9+t/1800)%24
     c.morning=smooth((hour-4.5)/1.8)*smooth((10.7-hour)/2.3)*(1-wave)*(1-c.drought)
-    c.condition=wet?frontNames[kind]:c.thaw?'Snowmelt':c.surge>.56?'High water':
+    c.condition=wet?frontName(front):c.thaw?'Snowmelt':c.surge>.56?'High water':
       c.frost>.08?'Frost':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
   }
   describe()
@@ -152,6 +168,8 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     const melt=c.thaw?Math.min(c.pack,dt*(.000038+.000030*h.rain)):0
     c.pack-=melt
     c.melt=melt/dt
+    c.snowDepth=c.pack*10
+    c.snowCover=clamp(c.pack/.014)
     // Distinct upstream catchment. Local rain is added to cells separately.
     // The creek rises over tens of seconds, then recedes more slowly.
     // A short summer storm only wets part of the upstream catchment.
@@ -213,6 +231,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     // only future input, preserving existing water, timing and random state.
     // Applying the same ceiling on subsequent loads is idempotent.
     for(const front of showers){
+      if(front.start>c.time)midwinter(front)
       const range=summerDepth[front.kind??'rain']
       if(range&&seasonAt(front.start)===1)
         front.intensity=Math.min(front.intensity,peakRate(range[1],front.duration))

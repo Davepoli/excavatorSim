@@ -29,12 +29,19 @@ Click the clock or press **U** to see air temperature, the next two events and t
 - **Spring** starts with snowmelt after the first winter. New valleys get their first light rain after about 4–7 minutes at 1×.
 - **Summer** has brief showers (0.9–1.6 mm), thunderstorms (3–5 mm) and rare heavy downpours (6–9 mm). Summer storms raise the creek according to their intensity, with a smaller upstream surge than in spring or autumn. A hot interval around mid-summer tests how well ponds hold water. Evaporation increases and stream inflow weakens. At 1× the gap between the main summer rain groups is usually about 9–12 minutes. The dry spell indicator appears once the valley has dried for several minutes.
 - **Autumn** alternates steady rain with brighter, longer breaks. Storms bring gusts and delayed surges that can flood low banks or knock down damaged trees.
-- **Winter** brings snow and frost. Still pond margins ice over before moving water. Ice reduces surface losses and slows currents. A bucket, blade or moving track can break the cover locally. Inspect ice cover with **V**. Water remains in the hydraulic grid under a thin surface layer. The game does not model load-bearing ice.
+- **Winter** brings a blizzard once per full winter, about 7–10 minutes in at 1×. Wind drives snow across the valley, visibility drops and snow builds up on the banks, trees and fallen wood. The tracks compress snow and fresh snowfall softens their marks. Check **U** for the forecast and snow depth.
+- **Ice** grows fastest on shallow, sheltered ponds. Strong currents can keep the middle of the creek open. Snow insulates established ice. Press **V** and hover over the water to check thickness and cracking. The tracks can lose traction, crack the sheet and break through. The heavier 330F can break a sheet that holds the 308. A bucket or lowered blade can open a lane. Pieces bob and drift with the current. Still water can freeze over again.
 - The weather pattern is inspired by [Slovak seasonal conditions](https://www.shmu.sk/sk/?page=1064). Timing and amounts are tuned for play. Rain falls across the whole map.
 - Mist gathers over new wetland on calm, wet mornings. Autumn leaves catch against submerged timber and reduce leakage until faster water clears them. Snow collects through winter, loses a little to sublimation and melts in spring. Broadleaf trees develop pale blossoms and golden catkins as snow retreats. Flowering peaks in mid-spring and fades before summer.
 - Rain wets banks, seeps into the hillsides and collects in excavations. During a storm, saturated or compacted ground sheds more runoff. Soil can absorb incoming rain under shallow films. As standing water grows from 2 to 20 mm deep, more of the rain goes directly into the pool. Cuts deeper than 12 cm collect the full rainfall. Shade reduces evaporation. Pools with an inlet may refill faster than they lose water.
 - Dry ground absorbs water into its pores. Once the ground is wet, a little water can still percolate through the top 60 cm beneath a pond. Deeper pools over sand or gravel lose more. A buried clay layer, a packed liner or a high water table slows the loss. This extra downward flow adds less than 1 mm of loss in a 20-minute season, even over gravel. Water draining near a hillside spring can recharge its reserve.
 - Press **V** and hover over the ground or a pond. Soil moisture is the fraction of the shallow store that is full. The loss rate is evaporation plus seepage in millimetres per simulated hour, measured over the last soil update. It excludes incoming rain, currents, spring flow and losses to the special gravel beds.
+
+### Trying the winter preview
+
+Open [High Valley in winter](http://127.0.0.1:8173/?expert&compact&winter) in a new tab. Hold **W** to drive the 308 into the shallow frozen pool just ahead. The blizzard starts after 20 simulated seconds, about 40 seconds at the default 0.5×. Use **M** for sound. Remove `compact` from the address to test the 330F. The preview pool is only added to a fresh High Valley winter start. Loading a save restores its terrain and calendar.
+
+The [University of Alaska Fairbanks ice road manual](https://aidc.uaf.edu/media/1580/ice-road-manual_final.pdf#page=28) informed the progression from initial cracks to breakthrough. The game approximates ice as a sheet on the water grid and tunes strength and growth for play. Never use the simulator to judge real ice safety.
 
 ### Finding clay and lining a pond
 
@@ -149,6 +156,8 @@ The launcher prints the database location on startup. To back up all disk saves,
 You can select a different file with `npm start -- --database "/absolute/path/to/saves.sqlite"`. Keep it outside the repository. A fresh clone uses the existing per-user database on that computer.
 
 #### Save compatibility
+
+Version 10 saves keep ice thickness, cracks, drifting pieces and compressed snow. Older saves with ice use the stored cover and water depth to estimate an initial thickness. The simulation keeps existing terrain, water and weather timing. A pending midwinter snowfall becomes a blizzard. A snowfall already underway finishes as scheduled.
 
 Version 9 saves store the excavator's soil mixture, placement mode, deposited layers and compaction. Older saves keep their existing heights, water, weather and load volume. The game regenerates native layers underneath the saved terrain, preserves recorded sediment and treats unidentified above-grade fill and old soil loads as topsoil. It cannot infer the original composition of backfilled cuts. Save in a separate slot if you plan to switch back to an older branch.
 

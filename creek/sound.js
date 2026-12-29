@@ -61,6 +61,39 @@ function bladeLoop(ac,clip,start,end){
   return loop
 }
 
+// Short brittle impacts followed by the lower bending sound of a sheet.
+// Pressure events use the existing spatial mixer and its overlap limit.
+function iceSnap(ac){
+  const rate=24000,out=ac.createBuffer(1,rate,rate),wave=out.getChannelData(0)
+  for(const [delay,gain,pitch] of [[.009,1,1],[.044,.54,1.3],[.112,.38,.77],[.23,.18,1.2]]){
+    let low=0
+    for(let i=0;i<rate*.68;i++){
+      const t=i/rate,x=random()*2-1
+      low+=.35*(x-low)
+      const snap=(.69*x+.34*low)*Math.exp(-t*84)
+      const bend=sin(pitch*(558*t+37*(1-Math.exp(-65*t))))*.33*Math.exp(-14*t)
+      const tail=sin(pitch*(4800*t-920*t*t))*.085*Math.exp(-8*t)
+      wave[i+Math.round(rate*delay)]+=gain*(snap+bend+tail)*Math.min(1,t*2800)
+    }
+  }
+  return out
+}
+function winterWind(ac){
+  const rate=24000,n=rate*10,out=ac.createBuffer(2,n,rate)
+  for(let side=0;side<2;side++){
+    const wave=out.getChannelData(side)
+    let low=0,slow=0
+    for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n
+      const gust=.66+.16*sin(a*3+side*.4)+.14*sin(a*5)+.07*sin(11*a)
+      low+=(random()*2-1-low)*.12*gust
+      slow+=(low-slow)*.022
+      wave[i]=(low+.95*slow)*gust*Math.min(1,i/320,(n-i)/320)
+    }
+  }
+  return out
+}
+
 export function makeSound(sim,op){
   let ac,master,gate,enabled=false,ready=false,paused=false
   const samples={},layers={},last={}
@@ -109,6 +142,9 @@ export function makeSound(sim,op){
       samples.shower=makeShower(ac)
       layer('shower')
       samples.thunder=thunderRoll(ac)
+      samples.fracture=iceSnap(ac)
+      samples.drift=winterWind(ac)
+      layer('drift')
       heard=sim.climate.thunder
     }
     ready=true;volume()
@@ -189,6 +225,8 @@ export function makeSound(sim,op){
         play('weather','thunder',ear,.53,.9,2)
         due=Infinity
       }
+      const gust=sky.blizzard||0
+      mix('drift',outside*(.06*(sky.snow||0)+.52*gust),.73+.43*gust+.04*sin(.95*t),.16*sin(.7*t),.28)
       mix('shower',rain*(.74+.84*sky.storm)*(cab?.125:.16),.84+.16*rain+.027*sin(t*.71),0,.22)
     }
     // Keep distant woodland calls out of the barren starting valley. The

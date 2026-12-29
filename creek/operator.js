@@ -386,7 +386,13 @@ export function operator(scene,sim,world,message,keys){
   }
   function align(dt){
     const C=Math.cos(yaw),S=Math.sin(yaw)
-    const h=(dx,dz)=>sim.ground(p.x+dx*C+dz*S,p.z-dx*S+dz*C)
+    const h=(dx,dz)=>{
+      const x=p.x+dx*C+dz*S,z=p.z-dx*S+dz*C
+      const ground=sim.ground(x,z)
+      // Only a tread can transfer weight. The belly clears a narrow
+      // ridge, but must not ride on ice left between the tracks.
+      return sim.iceActive&&dz?ground+sim.iceSheet.support(x,z)*sim.depth(x,z):ground
+    }
     const axle=1.7*scale,track=compact?trackOffset:1.12
     const front=(h(axle,-track)+h(axle,track))*.5,back=(h(-axle,-track)+h(-axle,track))*.5
     const pitch=clamp(Math.atan2(front-back,2*axle),-.49,.49)
@@ -399,12 +405,15 @@ export function operator(scene,sim,world,message,keys){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
   function drive(dt){
     let changed=false
-    const wet=sim.moisture(p.x,p.z),traction=1-.5*wet
+    const wet=sim.moisture(p.x,p.z)
+    const sx=Math.sin(yaw)*trackOffset,sz=Math.cos(yaw)*trackOffset
+    const glaze=sim.iceActive ? .5*(sim.iceSheet.support(p.x+sx,p.z+sz)+sim.iceSheet.support(p.x-sx,p.z-sz)):0
+    const traction=(1-.5*wet)*(1-.32*glaze)
     const driveAxis=axis('KeyW','KeyS')
     const v=driveAxis*forwardRate*traction*(driveAxis>0&&grader?grader.speedFactor*(1-.64*motion.woodLoad):1)
     const spin=axis('KeyA','KeyD')*turnRate*dt*traction
     yaw+=spin;turn+=spin
-    speed+=(v-speed)*Math.min(1,dt*(v?2.95:6))
+    speed+=(v-speed)*Math.min(1,dt*(v?2.95:6)*(1-.72*glaze))
     if(Math.abs(speed)<.01&&!v)speed=0
     const dx=Math.cos(yaw),dz=-Math.sin(yaw),dir=Math.sign(speed)
     const nx=p.x+dx*speed*dt,nz=p.z+dz*speed*dt
@@ -464,6 +473,13 @@ export function operator(scene,sim,world,message,keys){
     motion.water=false;stream.visible=false;clock+=dt
     if(task){dirty=advanceTask(dt);active=true}
     else dirty=drive(dt)
+    if(sim.iceActive){
+      sim.iceSheet.press(p.x,p.z,yaw,scale,trackOffset,load/capacity,travel-startTravel,turn-startTurn,dt)
+      // Hit the surface with the bucket teeth even when they have yet
+      // to reach the soil on the bottom of a deep pool.
+      const point=tip.getWorldPosition(toothPosition)
+      if(point.y<=sim.ground(point.x,point.z)+sim.depth(point.x,point.z))sim.iceSheet.punch(point.x,point.z)
+    }
     align(dt)
     m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt,material.color)
     const hz=dt>0?1/dt:0

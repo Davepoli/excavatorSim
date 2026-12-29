@@ -942,6 +942,11 @@ export function foliageMaterial(time, focus=null, climate=null) {
         at = instanceMatrix[3].xyz;
       #endif
       float lean=sin(seconds*2.35+at.x*.9+at.z*.53)+.51*sin(seconds*3.25-at.z*.81);
+      #ifdef USE_INSTANCING
+        vec2 tile=floor(vec2(uv.x,1.-uv.y)*4.);
+        float herbId=tile.x+tile.y*4.;
+        if(herbId>=8.&&herbId<=12.)transformed.y*=1.-.57*seasonal.z;
+      #endif
       transformed.xz+=vec2(.65,.31)*lean*breeze*(1.+2.45*seasonal.w);`);
     // Derive species from the atlas tile. Only broadleaf crowns and
     // undergrowth turn amber. Bark and the evergreen needles stay distinct.
@@ -966,7 +971,15 @@ export function foliageMaterial(time, focus=null, climate=null) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.11,.08)*(.35+warmth),seasonal.y*.88);
           if(broad&&seasonal.y>.36&&warmth>.96-.60*seasonal.y)discard;
         }
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.73,.77),seasonal.z*warmth*(herb?.79:.65));
+        // Bands of powder sit on the outer tips, leaving shadow under
+        // each bough. Low plants flatten into the deeper snow.
+        float tip=smoothstep(.015,.33,warmth+.31*seasonal.z-.19);
+        float loam=herb?.91:.84;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.77,.88)*(.54+.65*warmth),seasonal.z*tip*loam);
+      }else if(seasonal.z>.0){
+        float up=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
+        float cap=smoothstep(.32,.85,up+.20*seasonal.z);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.73,.84,.92),cap*seasonal.z*.95);
       }`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
@@ -1323,6 +1336,14 @@ export function makeForest(scene,hydro,timberSim) {
   stone.setAttribute('color',new THREE.Float32BufferAttribute(rockColor,3));
   // Keep rounded, stream-worn normals on the irregular stone geometry.
   const rockMat=new THREE.MeshLambertMaterial({vertexColors:true});
+  rockMat.onBeforeCompile=shader=>{
+    shader.uniforms.cover={get value(){return hydro.climate?.snowCover||0}};
+    shader.fragmentShader='uniform float cover;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float up=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.77,.86),cover*smoothstep(.12,.75,up+.19*cover));
+    `);
+  };
   scatter(stone,rockMat,stones,'Gravel',true);
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.

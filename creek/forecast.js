@@ -1,4 +1,4 @@
-import {frontNames,seasonSeconds} from './weather.js'
+import {frontName,seasonSeconds} from './weather.js'
 
 export function weatherIcon(c){
   if(c.active)return c.snow?'snowIcon':c.storm?'stormIcon':'showers'
@@ -16,7 +16,8 @@ function duration(seconds){
 export function forecast(sim,rate){
   const c=sim.climate, next=c.front,fronts=c.forecast()
   const heavy=next.kind==='storm'||next.kind==='flood'
-  const note=c.frost>.08?'Still margins freeze first. A moving bucket can break the ice. Fast water stays open.':
+  const note=c.blizzard>0?'Blowing snow obscures the banks. Use V to inspect the ice under the snow.':
+    c.frost>.08?'Use V to check ice thickness and cracks. Tracks can break through the sheet. Fast water stays open.':
     c.thaw?'Melting snow is feeding ponds and raising the creek. Keep a spillway open.':
     c.surge>.56?'High water is testing dam crests. Watch for fast spillways and scour.':
     heavy?'Wind can bring down vulnerable trees. Give rising water a safe route around dams.':
@@ -37,6 +38,7 @@ export function forecast(sim,rate){
     const gap=c.active?fronts[1].start-next.start-next.duration:next.start-c.time
     if(gap>0)rows.push([c.active?'Dry break after rain':'Time until rain',time(gap)])
   }
+  if(c.pack>0)rows.push(['Snow depth',Math.round(c.snowDepth*100)+' cm'])
   if(sim.iceActive)rows.push(['Ice cover',sim.iceArea.toFixed(1)+' m²'])
   if(sim.tributaries.length)rows.splice(3,0,['Spring flow',(sim.springRate*1000).toFixed(1)+' L/s'])
   return '<section class="outlook"><div class="forecastHead"><span>Valley forecast</span><span>At '+rate+'× speed</span></div>'+
@@ -44,7 +46,7 @@ export function forecast(sim,rate){
       const active=!i&&c.active
       const mm=front.intensity*front.duration*2000/Math.PI
       const icon=front.kind==='snow'?'snowIcon':front.kind==='rain'||!front.kind?'showers':'stormIcon'
-      return '<div class="front"><svg><use href="#'+icon+'"/></svg><strong>'+frontNames[front.kind||'rain']+
+      return '<div class="front"><svg><use href="#'+icon+'"/></svg><strong>'+frontName(front)+
         '<small>'+mm.toFixed(1)+' mm'+(front.kind==='snow'?' water equivalent':' total')+'</small></strong><span>'+(active?'Now':'In '+time(front.start-c.time))+'</span><span>'+
         time(front.duration-(active?c.time-front.start:0))+(active?' left':' long')+'</span></div>'
     }).join('')+'</section><div class="records">'+rows.map(([name,value])=>

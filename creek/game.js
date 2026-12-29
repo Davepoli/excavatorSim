@@ -1,4 +1,5 @@
 import {forecast,weatherIcon} from './forecast.js'
+import {winterPreview} from './winterPreview.js'
 import * as T from 'three'
 import {Timber} from './timber.js'
 import {makeWoodTools} from './woodTools.js'
@@ -57,6 +58,10 @@ const {op}=fleet
 const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys)
 const survey=makeSurvey(sim,camera,op,i=>trackSpring(i,true))
 const radar=makeRadar(sim,op),sound=makeSound(sim,op)
+sim.onIceBreak=(x,z,thickness)=>{
+  world.disturb(x,z)
+  sound.play('ice','fracture',{x,z},.24+Math.min(.31,2*thickness),1.31-Math.min(.56,thickness*2.7),.135)
+}
 let angle=-.51,elev=.345,radius=op.compact?11:15.6,mode=0,zoom=op.compact?15:21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
@@ -535,7 +540,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:9,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:10,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
@@ -554,7 +559,15 @@ $('restore').onclick=()=>openSaves(false)
 async function restoreOnStart(){
   try{
     const id=pendingLoad()
-    if(id===null)return
+    if(id===null){
+      if(new URLSearchParams(location.search).has('winter')){
+        winterPreview(sim)
+        world.sync(true)
+        warnedFront=sim.climate.front
+        toast('Blizzard in 20 simulated seconds'+(sim.terraced?' · drive forward to test the ice':''),6300)
+      }
+      return
+    }
     const data=await readGame(id)
     if(!data||saveLevel(data)!==level)throw Error('Wrong terrain')
     const grids=arrays.map((k,i)=>expandGrid(data.arrays[i],sim[k]))
@@ -662,11 +675,11 @@ function hud(){
   $('clock').textContent=clockText()
   const sky=sim.climate
   const lead=sky.front.start-sky.time
-  if(sky.front!==warnedFront&&lead>0&&lead<=55&&['storm','flood'].includes(sky.front.kind)){
+  if(sky.front!==warnedFront&&lead>0&&lead<=55&&(sky.front.blizzard||['storm','flood'].includes(sky.front.kind))){
     warnedFront=sky.front
-    toast(sky.front.kind==='flood'?'Heavy storm approaching · check spillways':'Thunderstorm approaching · watch rising water',4400)
+    toast(sky.front.blizzard?'Blizzard approaching · visibility will drop':sky.front.kind==='flood'?'Heavy storm approaching · check spillways':'Thunderstorm approaching · watch rising water',4400)
   }
-  $('season').textContent=sky.season
+  $('season').textContent=sky.blizzard>0?'Blizzard':sky.season
   $('weatherIcon').setAttribute('href','#'+weatherIcon(sky))
   $('weatherIcon').parentElement.classList.toggle('rain',sky.active||sky.thaw)
   $('forecast').title=sky.condition+' · Weather forecast (U)'
