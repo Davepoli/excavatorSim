@@ -9,6 +9,8 @@
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="springIcon" viewBox="0 0 24 24"><path d="M12 2C10 6 6 10 6 14a6 6 0 0 0 12 0c0-4-4-8-6-12Z M9 14q0 3 3 3"/></symbol>
+<symbol id="showers" viewBox="0 0 24 24"><path d="M6 14a4.5 4.5 0 1 1 1-9 6 6 0 0 1 11 3 3 3 0 0 1 0 6Z M8 17l-2 4m7-4-2 4m7-4-2 4"/></symbol>
 <symbol id="pine" viewBox="0 0 48 48"><path d="M22 1 11 16h6L7 28h12v5h5v-5h12l-9-12h5ZM37 10l-5 8 5 7h-3l4 5h9l-7-10h4ZM1 34q9-4 18 0t16 0q6-2 12-1v4q-5-1-11 1t-17 0q-9-4-18 0Zm6 7q6-2 13 1t20-1l-2 4q-10 4-18 1T9 45Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="camera" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
 <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14m10-14v14" stroke-width="4"/></symbol>
@@ -40,18 +42,19 @@
 </div>
 </section>
 <nav>
-<div class="glass cluster"><div class="line daylight"><svg><use href="#sun"/></svg><span id="clock">09:00</span></div><button id="slower" title="Slower (−)" aria-label="Slower">−</button><button id="rate" title="Normal speed (1)"><span>0.5×</span></button><button id="faster" title="Faster (+ or X)" aria-label="Faster">+</button></div>
+<div class="glass cluster"><div class="line daylight"><svg><use id="weatherIcon" href="#sun"/></svg><span id="clock">09:00</span></div><button id="slower" title="Slower (−)" aria-label="Slower">−</button><button id="rate" title="Normal speed (1)"><span>0.5×</span></button><button id="faster" title="Faster (+ or X)" aria-label="Faster">+</button></div>
 <button class="glass" id="cam" title="Change camera (C)" aria-label="Change camera"><svg><use href="#camera"/></svg></button>
 <button class="glass" id="sound" title="Toggle sound (M)" aria-label="Toggle sound"><svg><use href="#muted"/></svg></button>
 <button class="glass" id="stop" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
 </nav>
 <div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden>beavers</button></div>
 <button class="glass" id="activity" hidden></button>
-<div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div></div>
+<div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div><div id="springTip" class="glass" hidden></div></div>
+<button id="springs" class="glass" title="Restore a dry tributary (I)" hidden><svg id="springDrop"><use href="#springIcon"/></svg><svg id="springArrow" viewBox="0 0 24 24" hidden><path d="M12 2 4 21l8-5 8 5Z" fill="currentColor"/></svg><span id="springLabel">Springs</span></button>
 <button id="map" title="Survey view (V)" aria-label="Toggle survey view"><canvas width="410" height="410" id="radar"></canvas></button>
 <div id="instrument" class="glass">
-<div class="line"><svg class="digger"><use href="#digger"/></svg><h2>CAT 330F</h2><span class="spacer"></span><svg class="gauge"><use href="#speedGauge"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
-<div class="line stat"><span class="line"><svg><use href="#bucket"/></svg><span id="payload">Bucket</span></span><strong><b id="fill">0.0</b> / 2.0 m³</strong></div>
+<div class="line"><button id="machine" title="Change excavator (N)" aria-haspopup="dialog"><svg class="digger"><use href="#digger"/></svg><h2 id="model">CAT 330F</h2><svg viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button><span class="spacer"></span><svg class="gauge"><use href="#speedGauge"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
+<div class="line stat"><span class="line"><svg><use href="#bucket"/></svg><span id="payload">Bucket</span></span><strong><b id="fill">0.0</b> / <span id="capacity">2.0</span> m³</strong></div>
 <div class="segments"><i id="amount"></i></div>
 <div id="materials" role="group" aria-label="Bucket material">
 <button data-material="auto" aria-pressed="true" title="Scoop water or soil at the surface">Auto</button>
@@ -81,10 +84,14 @@
 <h2 id="heading">Simulation paused</h2>
 <p id="summary"></p>
 <div id="details"></div>
+<div id="fleet" hidden>
+<button value="compact"><svg><use href="#digger"/></svg><span><strong>CAT 308 <b>Compact</b></strong>0.35 m³ bucket · 6 m reach<small>Grade narrow channels and shape pond edges between trees.</small></span></button>
+<button value="standard"><svg><use href="#digger"/></svg><span><strong>CAT 330F <b>Heavy</b></strong>2.0 m³ bucket · 9.5 m reach<small>Dig deep basins, build embankments and use the five-load dam guide.</small></span></button>
+</div>
 <fieldset id="levels" hidden>
   <legend>Difficulty</legend>
-  <label><input type="radio" name="level" value="expert"><span><strong>Three Reaches <b>Expert</b></strong>Build three low dams and feed three wetlands on a stepped creek. Beavers arrive after the second pond.</span></label>
-  <label><input type="radio" name="level" value="logged"><span><strong>Logged Valley <b>Hard</b></strong>Cut through two ridges on the east bank. Bring a dry logging site back to life, one wet patch at a time.</span></label>
+  <label><input type="radio" name="level" value="expert"><span><strong>High Valley <b>Expert</b></strong>Rewild either bank of a steep valley. Build dams, cut channels and nurse dry springs back to life.</span></label>
+  <label><input type="radio" name="level" value="logged"><span><strong>Logged Valley <b>Hard</b></strong>Reopen dry tributaries or flood low ground on either bank. Help the logged hillsides recover.</span></label>
   <label><input type="radio" name="level" value="classic"><span><strong>Forest Creek <b>Classic</b></strong>Build in the original forest with low banks, quicker growth and an eagle overhead.</span></label>
 </fieldset>
 <div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">New game</button></div>

@@ -4,9 +4,60 @@ import { N, S, channel } from './hydro.js'
 
 const V=T.Vector3, SIZE=(N-1)*S,edge=SIZE/2
 const sunPosition=new V(-19,32,18)
+
+// Wrap a fixed volume around the viewer. Drops keep their world positions
+// while the camera turns, and disappear before reaching the cab interior.
+function makeShower(time,rain) {
+  const count=2800,points=new Float32Array(count*6)
+  let seed=6841
+  for(let i=0;i<points.length;i+=6)for(let k=0;k<3;k++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    points[i+k]=points[i+k+3]=seed/4294967296
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.BufferAttribute(points,3))
+  const material=new T.ShaderMaterial({
+    uniforms:{time,rain},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float time,rain;
+      varying float opacity;
+      void main(){
+        float head=mod(float(gl_VertexID),2.);
+        float mass=fract(position.x*39.+position.z*57.);
+        float chance=fract(position.y*421.);
+        vec3 span=vec3(40.,31.,40.);
+        vec3 fall=vec3(.11+.035*mass,-1.,.04);
+        vec3 drift=fall*(6.3+mass*2.7)*time;
+        drift.x+=.56*sin(time*.95);
+        vec3 local=mod(position*span+drift-cameraPosition,span)-.5*span;
+        local+=head*fall*(.11+.18*mass);
+        float reach=length(local);
+        float weight=smoothstep(.0,.19,rain-.79*chance);
+        float fade=smoothstep(1.7,3.8,reach)*(1.-smoothstep(8.,17.,reach));
+        opacity=(.04+.19*head)*(.55+.55*mass)*weight*fade;
+        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+local,1.);
+      }`,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(.76,.87,.96,opacity);
+        #include <colorspace_fragment>
+      }`
+  })
+  const streaks=new T.LineSegments(geometry,material)
+  streaks.name='Passing shower'
+  streaks.frustumCulled=streaks.visible=false
+  streaks.renderOrder=5
+  return streaks
+}
+
 export function buildWorld(scene,renderer,sim){
   scene.background=new T.Color(0xc8e1eb)
   scene.fog=new T.FogExp2(0xc0d1db,0.015)
+  const clock={value:0},rain={value:0},overcast={value:0}
+  const fairFog=scene.fog.color.clone(),mist=new T.Color(0xa6b8bf)
+  const streaks=makeShower(clock,rain)
+  scene.add(streaks)
   const sun=new T.DirectionalLight(0xffedce,3.5)
   sun.position.copy(sunPosition)
   sun.castShadow=true
@@ -18,9 +69,9 @@ export function buildWorld(scene,renderer,sim){
   sun.shadow.radius=2
   scene.add(sun,sun.target,new T.HemisphereLight(0xd8eeff,0xd3be9c,1.47))
   const sky=new T.Mesh(new T.SphereGeometry(220,48,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunPosition.clone().normalize()}},
+    side:T.BackSide,depthWrite:false,uniforms:{overcast,sun:{value:sunPosition.clone().normalize()}},
     vertexShader:`varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader:`varying vec3 dir; uniform vec3 sun;
+    fragmentShader:`varying vec3 dir; uniform vec3 sun; uniform float overcast;
     float hash(vec2 p){return fract(sin(dot(mod(p,1000.),vec2(123.4,247.7)))*4375.312);}
     float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
     void main(){vec3 v=normalize(dir);float h=max(0.,v.y);
@@ -28,6 +79,8 @@ export function buildWorld(scene,renderer,sim){
       vec2 uv=2.2*v.xz/(h+.09);float n=noise(uv)*.56+noise(uv*2.7)*.29+noise(uv*6.)*.11+noise(uv*14.)*.04;
       color=mix(color,vec3(1.7,1.65,1.58),smoothstep(.51,.74,n)*smoothstep(0.,.26,h));
       color+=vec3(1.,.75,.44)*(.4*pow(max(0.,dot(v,sun)),8.)+4.*pow(max(0.,dot(v,sun)),600.));
+      vec3 cloud=mix(vec3(.69,.78,.85),vec3(.29,.36,.45),h)*(.65+.59*n);
+      color=mix(color,cloud,.92*overcast);
       gl_FragColor=vec4(color,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -51,6 +104,8 @@ export function buildWorld(scene,renderer,sim){
       vec2 tile=vMapUv;
       vec3 crowns=texture2D(canopy,tile*36.).rgb;
       float shade=texture2D(canopy,tile*9.).r;
+      float rim=max(abs(tile.x-.5),abs(tile.y-.5))*230.;
+      diffuseColor.rgb*=mix(vec3(.39,.37,.31),vec3(.78),smoothstep(52.,65.,rim));
       diffuseColor.rgb*=vec3(.11)+crowns*vec3(3.1,3.8,4.6)*(1.+2.*shade);
     `)
   }
@@ -69,12 +124,13 @@ export function buildWorld(scene,renderer,sim){
   pen.fillStyle='#000';pen.fillRect(0,0,2048,2048)
   const tire=new T.CanvasTexture(tracks)
   const trackHistory=[]
-  function imprint(x,z,yaw){
-    trackHistory.push([Math.round(x*100)/100,Math.round(z*100)/100,Math.round(yaw*100)/100])
+  function imprint(x,z,yaw,scale=1){
+    trackHistory.push([Math.round(x*100)/100,Math.round(z*100)/100,Math.round(yaw*100)/100,scale])
     if(trackHistory.length>5000)trackHistory.splice(0,500)
     pen.save();pen.translate(1024+x*2048/SIZE,1024+z*2048/SIZE);pen.rotate(-yaw)
-    pen.scale(90/SIZE,90/SIZE)
-    for(const side of [-26,26]){
+    pen.scale(scale*90/SIZE,scale*90/SIZE)
+    const spacing=scale<1?32.4:26
+    for(const side of [-spacing,spacing]){
       pen.fillStyle='#575757';pen.fillRect(-3,side-9,6,18)
       pen.fillStyle='#fafafa';pen.fillRect(-1,side-7,1.8,14)
     }
@@ -99,9 +155,11 @@ export function buildWorld(scene,renderer,sim){
     let d=Math.abs(x-channel(z))
     const bare=1-T.MathUtils.smoothstep(Math.hypot((x+7)*.64,z*.76),1.85,4.35)
     soil.setZ(i,d);soil.setW(i,bare)
-    margin.setZ(i,sim.logged?forestCover(x,z):1)
+    margin.setZ(i,sim.logged?forestCover(x,z,sim):1)
   }
-  const uniform={contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0}}
+  const uniform={contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
+  uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
+  uniform.creekTime=clock
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
     uniform[k]={value:tex(n+'_diff',true)}
     uniform[k+'N']={value:tex(n+'_nor_gl')}
@@ -113,7 +171,8 @@ export function buildWorld(scene,renderer,sim){
     shader.vertexShader='attribute vec3 margin; varying vec3 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
     shader.fragmentShader=`varying vec3 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
-    uniform vec3 base; uniform float heading,contours;
+    uniform vec3 base; uniform float heading,contours,machineScale,creekTime;
+    uniform vec4 seeps[2];
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
     float stripe=texture2D(stamp,p/${SIZE.toFixed(1)}+.5).r;
@@ -139,14 +198,30 @@ export function buildWorld(scene,renderer,sim){
     vec3 fine=mix(mud*vec3(2.42,2.1,1.66),gravel*vec3(1.34,1.08,.94),.27+.36*patches);
     vec3 bare=mix(fine,scree*vec3(1.08,.76,.53),.14+.27*patches);
     c=mix(c,bare,dust);
+    float seep=clearing*smoothstep(.43,.88,wet)*(1.-soilCover);
+    c=mix(c,mud*vec3(.62,.67,.68),seep*.68);
     wet=max(wet,.68*vMargin.y);
     c=mix(c,texture2D(sod,guv).rgb*vec3(.78,1.42,.58),.91*soilCover);
     brown=mix(brown,.62,dust)*(1.-soilCover);
     pasture=mix(pasture,1.,soilCover);
-    vec2 rel=vGround.xz-base.xz;
+    vec2 rel=(vGround.xz-base.xz)/machineScale;
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
     float ao=smoothstep(.60,1.55,length(rel*vec2(.42,.64)));
     c*=mix(.32,1.,ao)*(1.-stripe*.48)*(1.-wet*.48)*(.91+var1*1.15);
+    // At an exposed lens, tiny beads collect on the cut face. Their
+    // highlights disappear as the face floods or the seep dries up.
+    vec4 lens=seeps[vGround.z<0.?0:1];
+    if(lens.w>.0 && distance(vGround.xz,lens.xy)<1.12 && vGround.y<lens.z+.055){
+      vec2 uv=vGround.xz*4.8;
+      vec2 cell=floor(uv);
+      float seed=fract(sin(dot(cell,vec2(61.43,5.17)))*781.7);
+      float life=fract(creekTime*(.38+.43*seed)+seed*14.);
+      vec2 bead=fract(uv)-vec2(.27+.5*seed,.45+.21*sin(seed*18.));
+      float edge=1.-smoothstep(.65,1.12,distance(vGround.xz,lens.xy));
+      float size=.026+.11*life;
+      float shine=(1.-smoothstep(size*.22,size,length(bead)))*smoothstep(.0,.27,life)*(1.-smoothstep(.77,1.,life));
+      c+=edge*shine*lens.w*vec3(.48,.73,.77);
+    }
     if(contours>.5){
       // Quarter-metre intervals in true world elevation. Fade the steeper
       // valley walls where the contours would be less than a few pixels apart.
@@ -168,13 +243,13 @@ export function buildWorld(scene,renderer,sim){
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
   const mirror=new T.PerspectiveCamera()
-  const matrix=new T.Matrix4(),clock={value:0}
+  const matrix=new T.Matrix4()
   const splash={value:new T.Vector3(0,0,-10)}
   function disturb(x,z){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
   }
   const waterMat=new T.ShaderMaterial({
-    uniforms:{splash,time:clock,normalTex:uniform.rockN,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
+    uniforms:{rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute vec4 fluid;attribute float silt;varying float turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
@@ -187,7 +262,13 @@ export function buildWorld(scene,renderer,sim){
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying float turbidity;uniform sampler2D normalTex,env;uniform vec3 sun,splash;uniform float time;
+    varying float turbidity;uniform sampler2D normalTex,env;uniform vec3 sun,splash;uniform float time,rain;
+    uniform vec4 seeps[2];
+    vec3 drop(vec2 cell){
+      vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
+      p+=dot(p,p.yzx+33.33);
+      return fract((p.xxy+p.yzz)*p.zyx);
+    }
     void main(){
       if(f.x<.003)discard;
       vec3 V=normalize(cameraPosition-vPos);
@@ -207,6 +288,24 @@ export function buildWorld(scene,renderer,sim){
       float radial=length(offset)-age*1.72;
       float wake=exp(-abs(radial)*3.-age*1.57);
       n+=.48*cos(radial*19.)*wake*offset/(.03+length(offset));
+      // Each impact produces a short travelling ring, fading before the
+      // edge of its cell and beyond the range of visible surface detail.
+      float glint=0.;
+      vec4 lens=seeps[uv.y<0.?0:1];
+      float source=lens.w*(1.-smoothstep(.5,1.25,distance(uv,lens.xy)))*(1.-smoothstep(.04,.21,f.x));
+      if(rain+source>.01){
+        vec2 p=uv*1.35;
+        vec2 cell=floor(p);
+        float cycle=time*1.16+drop(cell).x;
+        vec3 impact=drop(cell+floor(cycle)*.83);
+        vec2 d=fract(p)-(.26+.48*impact.xy);
+        float life=fract(cycle);
+        float r=length(d),delta=r-.24*life;
+        float light=smoothstep(.0,.19,rain+source-.79*impact.z)*smoothstep(.0,.09,life)
+          *(1.-smoothstep(.34,.95,life))*(1.-smoothstep(9.,22.,distance(vPos,cameraPosition)));
+        glint=light*exp(-abs(delta)*64.);
+        n+=.049*glint*d/(.015+r);
+      }
       vec3 N=normalize(vec3(n.x,1.,n.y));
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
       vec2 ref=projected.xy/projected.w*.5+.5;
@@ -218,8 +317,8 @@ export function buildWorld(scene,renderer,sim){
       float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity,0.))*.93));
-      tone+=s*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam);
-      gl_FragColor=vec4(tone,smoothstep(.002,.06,f.x)*clamp(.24+.54*deep+fresnel+.25*crest+.4*foam,.0,.98));
+      tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
+      gl_FragColor=vec4(tone,smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam,.0,.98));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
@@ -227,6 +326,8 @@ export function buildWorld(scene,renderer,sim){
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   function sync(dirty=true){
     const {bed,water,flowX,flowZ,wet,original}=sim
+    for(const [j,s] of sim.tributaries.entries())
+      uniform.seeps.value[j].set(s.x,s.z,s.table,s.exposed?Math.min(1,s.flow*2100):0)
     for(let i=0;i<bed.length;i++){
       const d=water[i];sediment.array[i]=sim.turbidity[i]
       if(dirty)gp.setY(i,bed[i])
@@ -251,19 +352,35 @@ export function buildWorld(scene,renderer,sim){
   }
   sync()
   function reflect(camera,t,root,yaw,refresh,focus){
-    clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw
+    clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
+    rain.value=sim.rain||0
+    overcast.value=T.MathUtils.smoothstep(rain.value,0,.84)
+    sun.intensity=3.5-1.42*overcast.value
+    scene.fog.color.lerpColors(fairFog,mist,overcast.value)
+    streaks.visible=rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
     sun.target.position.copy(root.position);sun.position.copy(root.position).add(sunPosition)
     if(!refresh)return
-    const z=sim.terraced?(focus.z< -11?-23:focus.z<7?-5:13):-4
-    const h=sim.ground(channel(z),z)+sim.depth(channel(z),z)
+    // Anchor the local reflection to nearby water, including perched ponds.
+    const z=T.MathUtils.clamp(focus.z,-edge,edge)
+    let h=sim.ground(channel(z),z)+sim.depth(channel(z),z)
+    let nearest=Infinity
+    for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){
+      const d=i*i+j*j
+      if(d>=nearest)continue
+      const x=focus.x+i,y=z+j,depth=sim.depth(x,y)
+      if(depth>.045){h=sim.ground(x,y)+depth;nearest=d}
+    }
     mirror.copy(camera);mirror.position.y=2*h-camera.position.y
     const dir=camera.getWorldDirection(new V());dir.y*=-1
     mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld()
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
     stream.visible=ground.visible=skirt.visible=false
     renderer.shadowMap.autoUpdate=false
+    const raining=streaks.visible
+    streaks.visible=false
     renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null)
+    streaks.visible=raining
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }

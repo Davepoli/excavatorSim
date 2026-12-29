@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { channel, N, S } from './hydro.js';
+import { tributaryZ } from './tributaries.js';
 
 const PI = Math.PI, TAU = PI*2;
 const extent=(N-1)*S*.5;
@@ -279,12 +280,63 @@ export function roots(batch,base,radius,random,stump=false) {
 // A ragged harvest boundary and a few sheltered islands. The same mask
 // determines where the understory survived the logging equipment.
 const saturate=x=>min(1,max(0,x));
-export function forestCover(x,z) {
+export function forestCover(x,z,hydro=null) {
   const ridge=max((abs(x)+3*sin(z*.32)+1.4*cos(x*.61)-26)/13,
                   (abs(z)+3*sin(x*.28)-33)/10);
   const island=(u,v,a,b)=>1-((x-u)/a)**2-((z-v)/b)**2;
-  return saturate(max(ridge,island(19,-13,4.7,6),island(-24,10,5,4),
+  const surviving=saturate(max(ridge,island(19,-13,4.7,6),island(-24,10,5,4),
     island(16,19,3.8,5.3),island(-13,-25,6,4),island(5,32,5,5)));
+  if(!surviving||!hydro?.tributaries?.length)return surviving;
+  return surviving*THREE.MathUtils.smoothstep(cutEdge(hydro,x,z),-1.6,2.4);
+}
+
+// Signed distance to the edge of a harvested swath. An old skid trail
+// follows the gully, opening out into a wider landing around each spring.
+function cutEdge(hydro,x,z){
+  let distance=Infinity;
+  for(const t of hydro.tributaries){
+    if(abs(z-t.z)>14||x<t.x-14||x>4)continue;
+    const ragged=.61*sin(x*.53+z*.37)+.33*cos(.96*x-.77*z)+.27*sin(1.63*x+.57*z);
+    const shoulder=max(t.x-x,x-max(-8,t.mouthX-2),0);
+    const track=hypot(shoulder,z-t.z)-6.7;
+    const bank=hypot(shoulder,z-tributaryZ(t,x))-7.2;
+    const clearing=hypot((x-t.x)*.95,z-t.z)-9.25;
+    distance=min(distance,min(track,bank,clearing)+ragged);
+  }
+  return distance;
+}
+
+// Relocate survivors of the original stand in irregular clumps outside
+// the cut. The seeded sequence and timber IDs elsewhere stay unchanged.
+function clearHillsides(hydro,trunks,near,far){
+  if(!hydro.tributaries?.length)return;
+  const rand=rng(29735);
+  for(const tree of trunks){
+    const {a,b,cut,start,end,species}=tree;
+    if(species==='forage'||cutEdge(hydro,a.x,a.z)>0)continue;
+    let best=-Infinity,delta;
+    for(let i=0;i<70;i++){
+      const x=rand(-45,-11.8),z=Math.sign(a.z)*rand(17,extent-1);
+      const gap=cutEdge(hydro,x,z);
+      if(gap<.15||gap>8)continue;
+      let separation=7;
+      for(const other of trunks){
+        const d=(other.a.x-x)**2+(other.a.z-z)**2;
+        if(d<separation)separation=d;
+      }
+      const score=separation-.23*gap+.9*forestCover(x,z,hydro);
+      if(score>best){
+        best=score;
+        delta=V(x,hydro.ground(x,z),z).sub(a);
+      }
+    }
+    if(!delta)continue;
+    const pos=(tree.close?near:far).pos;
+    for(let j=start*3;j<end*3;j+=3){
+      pos[j]+=delta.x;pos[j+1]+=delta.y;pos[j+2]+=delta.z;
+    }
+    a.add(delta);b.add(delta);cut.middle.add(delta);
+  }
 }
 
 function makeTrees(hydro) {
@@ -447,10 +499,11 @@ function makeTrees(hydro) {
   }
   // Keep the flatter paths to the outer benches clear on the terraced
   // valley. Offset survivors after selection to retain the original IDs.
-  const detours=hydro.terraced&&{
+  const detours=hydro.terraced?{
     '-4,17':[-12.1,36.8],'-5,18':[-12.7,41],'-4,18':[-6.77,40.65],
     '-4,19':[-5.71,44.6],'-3,-19':[-9.62,-41]
-  };
+  }:{};
+  if(hydro.tributaries?.length)detours['-4,-11']=[-11.45,-25.5];
   // Stagger the edge of the harvest, with younger stands near the bank.
   for(let ix=-19;ix<=19;ix++)for(let iz=-19;iz<=19;iz++){
     const x=ix*2.3+rand(-1,1),z=iz*2.3+rand(-1,1);
@@ -465,7 +518,7 @@ function makeTrees(hydro) {
       continue;
     }
     const tint=col(pine?0xd6f4f3:0xe5eddb,rand(.73,1.33));
-    const at=detours&&detours[ix+','+iz];
+    const at=detours[ix+','+iz];
     tree(at?at[0]:x,at?at[1]:z,h,pine,tint,edge<9 || (edge<20 && rand()<.21));
   }
   // Keep the machine's initial sightline clear. Append these after the old
@@ -500,14 +553,15 @@ function makeTrees(hydro) {
     const h=(pine?rand(9.8,19.5):rand(7.7,13.2))*(.91+.14*sin(x*.32)*cos(z*.34));
     tree(x,z,h,pine,col(pine?0xd4e7e5:0xe6eccd,rand(.71,1.15)),bank<8.5&&rand()<.32);
   }
+  clearHillsides(hydro,trunks,near,far);
   return [near.build(),far.build(),trunks,clearcut];
 }
 
 function cover(hydro) {
   const rand=rng(33586), plants=Array.from({length:6},()=>[]), stones=[], timber=[];
-  function plant(id,x,z,h,w,shade=1,outer=false){
+  function plant(id,x,z,h,w,shade=1,outer=false,pond=null){
     const color=col(rand()<.43?0xefffb5:0xffe6a3,rand(.7,1.31)*shade);
-    plants[id-8].push({x,z,sx:w,sy:h,sz:w,angle:rand(0,TAU),color,offset:-.026,outer});
+    plants[id-8].push({x,z,sx:w,sy:h,sz:w,angle:rand(0,TAU),color,offset:-.026,outer,pond});
   }
   const pad=(x,z)=>abs(x+6.85)<3.05&&abs(z)<2.33;
   for(let i=0;i<30400;i++){
@@ -566,12 +620,61 @@ function cover(hydro) {
     if(t<.2)plant(13,x,z,h*2.7,h*3.8,.84,true);
     else plant(t<.33?10:t<.68?8:9,x,z,h,h*2.1,.94,true);
   }
+  // The headwaters lie beyond the central meadow. Scatter dormant seed
+  // along both banks so even a narrow hand-dug cut can flower locally.
+  for(const spring of hydro.tributaries||[]){
+    const from=spring.x-5.8,to=spring.mouthX+1.4;
+    for(let i=0;i<(to-from)*85;i++){
+      const x=rand(from,to),z=tributaryZ(spring,x)+rand(-5.3,5.3);
+      const t=rand(),h=rand(.18,.48);
+      if(t<.14)plant(12,x,z,h*1.35,h*1.67,1.14,true);
+      else if(t<.21)plant(11,x,z,h*1.81,h*1.16,.95,true);
+      else plant(t<.67?8:9,x,z,h,h*2.05,1,true);
+    }
+  }
+  // A second flush of flowering herbs follows the pioneer trees. These
+  // dormant sites require both a retained pond and damp soil at the root.
+  for(const pond of hydro.tributaries||[])for(let i=0;i<510;i++){
+    const x=pond.x+rand(-4.4,4.5),z=pond.z+rand(-4.6,4.6);
+    const h=rand(.24,.56),id=rand()<.42?12:rand()<.6?10:9;
+    plant(id,x,z,h,h*1.64,id===12?1.57:1.04,true,pond);
+  }
+  // Pale gravel left by the former stream traces its bends even before
+  // water returns. Outside the bed, broken scree and straw collect in
+  // pockets. The excavated face removes both through the terrain update.
+  for(const t of hydro.tributaries||[]){
+    const stoneColors=[0x806451,0xa18a6b,0x645949,0xb7a58d,0x887869];
+    for(let i=0;i<109;i++){
+      const bar=i<57;
+      const x=rand(t.x+(bar?2.8:-6.6),t.mouthX);
+      const z=tributaryZ(t,x)+(rand()<.5?-1:1)*(bar?rand(.62,1.58):rand(2,6.45));
+      const count=bar?rand(4,13):rand(2,7);
+      const outcrop=!bar&&abs(z-t.z)>4.92&&abs(x+9)>2&&rand()<.4;
+      for(let j=0;j<count;j++){
+        const u=x+rand(-.96,.96),v=z+rand(-.36,.36);
+        if(t.spots.some(p=>hypot(u-p.x,v-p.z)<.87))continue;
+        const r=(outcrop?.31:bar?.118:.147)*rand()**2+.031;
+        const color=col(stoneColors[Math.floor(rand(0,5))],rand(.53,1.16));
+        stones.push({x:u,z:v,sx:r*rand(1,1.65),sy:r*rand(.52,.96),sz:r,
+          angle:rand(0,TAU),color,offset:-.19*r});
+      }
+      if(bar&&rand()<.67)continue;
+      const clumps=rand(3,10);
+      for(let j=0;j<clumps;j++){
+        const u=x+rand(-1.06,1.06),v=z+rand(-.55,.55);
+        if(hypot(u-t.x,v-t.z)<2.45||abs(v-tributaryZ(t,u))<1.12)continue;
+        const id=rand()<.45?8:9,h=rand(.18,.53);
+        plant(id,u,v,h,h*rand(1.7,2.4),1,true);
+        plants[id-8].at(-1).dry=rand(.48,.93);
+      }
+    }
+  }
   return {plants,stones,timber};
 }
 
 // Short lengths and parallel skidded stems left beside the working area.
 // Each trunk is an ordinary loose timber body, including both saw cuts.
-function loggingDebris(stumps,clearcut,logs,scatter,material) {
+function loggingDebris(stumps,clearcut,logs,scatter,material,hydro) {
   const rand=rng(52167), chips=[],brush=[];
   logs.push(
     [-10.7,-3.3,-1.62,4.1,.24],[-11.35,-3.65,-1.57,3.54,.21],
@@ -595,9 +698,60 @@ function loggingDebris(stumps,clearcut,logs,scatter,material) {
     const radius=r*rand(1.03,1.23);
     stumps.push({x,z,sx:radius,sy:rand(.16,.42),color:col(0xffefd7,rand(.78,1.26))});
   }
+  // Trimmings at the margins of the landings. The loose stems are
+  // individually grabbable, set back from the two drivable shoulders.
+  const hillRand=rng(88137);
+  for(const t of hydro.tributaries||[]){
+    // On the steep upper slopes keep the decks parallel to the contours.
+    const deck=t.z<0?[[-2,-6.25,-.12],[-2,-6.75,-.12],[-7,-7.75,-.12]]:
+      [[-3,-6.5,.12],[9,6.25,.12],[10,6.75,.12]];
+    for(const [dx,dz,a] of deck)logs.push([t.x+dx,t.z+dz,a,3.67,.2]);
+    // Keep an irregular fringe of sawn stumps, with bare tracks through
+    // the middle. Do not bury a stump where the dam or pond is excavated.
+    const crowded=(x,z,s)=>besideLog(x,z,s.sx)||
+      stumps.some(q=>q!==s&&hypot(q.x-x,q.z-z)<1.36);
+    function shoulder(s){
+      for(let i=0;i<64;i++){
+        const x=hillRand(t.x-7.4,-12),sign=hillRand()<.5?1:-1;
+        const z=tributaryZ(t,x)+sign*hillRand(5.96,7.77);
+        if(abs(z-t.z)<5.35||cutEdge(hydro,x,z)>-.32||crowded(x,z,s))continue;
+        s.x=x;s.z=z;return true;
+      }
+      return false;
+    }
+    for(const s of stumps){
+      if(s.x<t.x-8||s.x>t.mouthX||abs(s.z-t.z)>8)continue;
+      if(abs(s.z-tributaryZ(t,s.x))<5.35||hypot(s.x-t.x,s.z-t.z)<6.2||besideLog(s.x,s.z,s.sx))shoulder(s);
+    }
+    for(let i=0;i<9;i++){
+      const s={sx:hillRand(.21,.39),sy:hillRand(.18,.53),color:col(0xffefd7,hillRand(.84,1.28))};
+      if(shoulder(s))stumps.push(s);
+    }
+    // Occasional low remnants at the foot of the cut and on the two
+    // shoulders. Keep the pond, its outlet and the approach lanes open.
+    for(let i=0;i<14;i++){
+      const x=hillRand(t.x-6,t.mouthX-1),side=i%2?1:-1;
+      const z=t.z+side*hillRand(4.96,5.86);
+      const s={x,z,sx:hillRand(.16,.33),sy:hillRand(.17,.56),color:col(0xe5d9c9,hillRand(.8,1.15))};
+      if(abs(x+9)<2.15||abs(z-tributaryZ(t,x))<3.6||crowded(x,z,s))continue;
+      stumps.push(s);
+    }
+    for(let i=0;i<31;i++){
+      const u=hillRand(t.x-6.3,t.mouthX-1),side=hillRand()<.5?1:-1;
+      const v=tributaryZ(t,u)+side*hillRand(2.2,5.8);
+      if(hypot(u-t.x,v-t.z)<3.7)continue;
+      const piles=hillRand(1,4);
+      for(let k=0;k<piles;k++){
+        const x=u+hillRand(-.56,.56),z=v+hillRand(-.52,.52),size=hillRand(.42,1.22);
+        if(t.spots.some(p=>hypot(x-p.x,z-p.z)<1.8))continue;
+        brush.push({x,z,angle:hillRand(-1.4,1.4),sx:size,sy:.67*size,sz:.87*size,
+          offset:.007,color:col(0xc0ad8e,hillRand(.64,1.53))});
+      }
+    }
+  }
   for(const s of stumps){
     const a=rand(0,TAU),light=rand(.78,1.36);
-    const near=abs(s.x)<18&&abs(s.z)<18;
+    const near=abs(s.x)<18&&abs(s.z)<18||hydro.tributaries?.length&&cutEdge(hydro,s.x,s.z)<0;
     // Chips follow a fan thrown out by the saw, slash lies on the other side.
     const count=near?rand(22,51):rand(4,14);
     for(let i=0;i<count;i++){
@@ -644,6 +798,7 @@ function understory(hydro,sites,mesh,kind,rand) {
     const random=s.outer?outside:rand;
     s.persistent=random()<shade*.91+.012;
     s.straw=grasses&&!s.persistent&&random()<.115?random(.32,.83):0;
+    if(s.dry||hydro.tributaries?.length&&cutEdge(hydro,s.x,s.z)<0){s.persistent=false;s.straw=s.dry||0;}
     s.start=random(grasses?.025:.23,grasses?.57:.72);
     s.span=min(1-s.start,random(.26,.54));
     s.c=cos(s.angle);s.s=sin(s.angle);
@@ -654,7 +809,8 @@ function understory(hydro,sites,mesh,kind,rand) {
   return ()=>{
     let active=0,dirty=false;
     for(const s of sites){
-      const recovery=hydro.recoveryAt?.(s.x,s.z)??0;
+      let recovery=hydro.recoveryAt?.(s.x,s.z)??0;
+      if(s.pond)recovery=min(s.pond.bankGrowth||0,recovery*2.15);
       if(!s.persistent&&!s.straw&&recovery<=s.start)continue;
       const ground=hydro.ground(s.x,s.z), intact=abs(ground-s.y)<.13;
       const green=s.persistent&&intact?1:THREE.MathUtils.smoothstep(recovery,s.start,s.start+s.span);
@@ -845,6 +1001,151 @@ function bindTimber(timberSim,hydro,material,add) {
   return {bind,update};
 }
 
+// A pair of pioneers stands over each headwater pond. Keep their meshes
+// separate from the permanent forest so their crowns and trunks can grow.
+function pioneerCrown(willow,height,seed){
+  const b=new Batch(),random=rng(seed),bark=col(willow?0xd4cab6:0xffe6c6);
+  b.wood(V(0,-.08,0),V(0,height,0),.095,.014,bark,8,true);
+  roots(b,V(),.095,random);
+  const limbs=[b.indices.length];
+  for(let i=0;i<13;i++){
+    const f=i/13,a=i*2.4+random(-.2,.2),span=random(.68,1.04)*(1-.66*f);
+    const trunk=V(0,height*(.28+.61*f),0);
+    const fork=trunk.clone().add(rad(a,span,span*random(.68,1.08)));
+    b.wood(trunk,fork,.034-.018*f,.008,bark,5);
+    for(let k=0;k<4;k++){
+      const angle=a+random(-1.3,1.3),length=random(.59,1.02);
+      const base=fork.clone().lerp(trunk,k*.14);
+      const leaf=col(willow?0xc1ebc3:0xf4f5a1,random(.78,1.18)*(.72+.42*f));
+      const droop=willow&&k<3;
+      b.card(2+k%2,base,rad(angle+PI/2,length*.46),
+        rad(angle,length*.53,length*(droop?-.87:.82)),rad(angle,.7,.72),leaf,.062);
+    }
+    limbs.push(b.indices.length);
+  }
+  const geo=b.build();
+  geo.userData.limbs=limbs;
+  return geo;
+}
+
+const germination=[.35,.62], fullHeight=.96;
+// Evaluate the actual water surface. A graded shelf is preferable to a
+// high cut, but a willow can reach through the wet gravel of a deeper rim.
+function moistBank(hydro,x,z,established=false){
+  if(hydro.depth(x,z)>.004)return 0;
+  // Seeds need a dry margin. Once rooted on exposed ground, they can
+  // still reach the water when the neighboring surface laps at that rim.
+  const minRise=established?-.01:.035;
+  let quality=0;
+  const y=hydro.ground(x,z);
+  for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){
+    const r2=k*k+j*j;
+    if(!r2||r2>9)continue;
+    const u=x+k*S,v=z+j*S,d=hydro.depth(u,v);
+    if(d<.045)continue;
+    const rise=y-hydro.ground(u,v)-d;
+    if(rise>minRise&&rise<1.26)
+      quality=max(quality,1-.53*abs(rise-.19)-.038*r2);
+  }
+  return quality;
+}
+
+function pioneerSite(hydro,timber,pond,slot){
+  let best=0,site=null;
+  const side=Math.sign(pond.z)*(slot?-1:1);
+  for(let j=-9;j<=9;j++)for(let i=-9;i<=9;i++){
+    const x=pond.x+i*S,z=pond.z+j*S;
+    // Leave the outlet open and keep clear of the normal digging stance.
+    if(i*i+j*j>90 || (i>0&&abs(j)<3) || (i>=4&&j*Math.sign(pond.z)<0))continue;
+    const wet=moistBank(hydro,x,z);
+    if(!wet)continue;
+    const score=wet+.25*(hydro.recoveryAt?.(x,z)||0)+.17*side*Math.sign(j)-.027*abs(i);
+    if(score<=best)continue;
+    let occupied=false;
+    for(const tree of timber.byId.values()){
+      if(tree.state==='rooted'&&hypot(tree.a.x-x,tree.a.z-z)<(tree.kind==='stump'?.8:2.08)){
+        occupied=true;break;
+      }
+    }
+    if(!occupied){best=score;site={x,z,y:hydro.ground(x,z)};}
+  }
+  return site;
+}
+
+function makePioneers(hydro,timber,material,add){
+  const trees=new WeakMap(),up=V(0,1,0),direction=V(),retry=new WeakMap();
+  function bind(p,index,n){
+    const willow=p.slot===0,height=willow?3.77:3.26;
+    const mesh=new THREE.Mesh(pioneerCrown(willow,height,4103+index*193+n*79),material);
+    add(mesh,willow?'Spring willow':'Spring alder');
+    const t=timber.add({id:'spring'+index+'_'+n,kind:'tree',species:willow?'willow':'alder',
+      a:[p.x,p.y,p.z],b:[p.x,p.y+height,p.z],radius:.095});
+    // The foundation was sampled when the bank was first colonised. A
+    // reload after a partial undercut must not reset that reference bed.
+    p.foundation??=t.support.map(v=>v.y);
+    t.support.forEach((v,i)=>{v.y=p.foundation[i];});
+    const binding={t,mesh,height};
+    trees.set(p,binding);
+    return binding;
+  }
+  function sync(p,index,n,growth,pond){
+    const {t,mesh,height}=trees.get(p)||bind(p,index,n);
+    const rooted=t.state==='rooted'&&p.low==null;
+    const ground=hydro.ground(p.x,p.z);
+    if(rooted){
+      const submerged=hydro.depth(p.x,p.z)>.1;
+      if(ground<p.y-.16||submerged)
+        timber.fell(t,V(pond.x-p.x,0,pond.z-p.z),submerged?'Flooded roots':'Undercut roots');
+    }
+    const alive=rooted&&t.state==='rooted';
+    const wet=alive&&pond.exposed&&moistBank(hydro,p.x,p.z,true)>0;
+    if(wet)p.size=max(p.size,.12+.88*THREE.MathUtils.smoothstep(growth,p.start,max(fullHeight,p.start+.12)));
+    if(!alive)p.low=min(p.low??1,growth);
+    if(t.state==='rooted'){
+      const length=height*p.size;
+      if(t.length!==length){
+        t.length=t.stemLength=length;
+        t.radius=.095*p.size;t.b.y=t.a.y+length;
+        t.yield=max(1,Math.round(length*1.52+t.radius*36));
+        t.version++;
+      }
+    }
+    mesh.position.copy(t.a);
+    if(alive)mesh.position.y=ground;
+    mesh.quaternion.setFromUnitVectors(up,direction.subVectors(t.b,t.a).normalize());
+    mesh.scale.setScalar(p.size);
+    const limbs=mesh.geometry.userData.limbs;
+    mesh.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(1-t.harvest))]);
+    if(wet){
+      pond.treeCover+=.5*p.size*(1-saturate(t.loss+t.waterStress));
+      pond.treeCount++;
+    }
+  }
+  return ()=>{
+    for(const [index,pond] of (hydro.tributaries||[]).entries()){
+      const growth=pond.bankGrowth||0,sites=pond.pioneers??=[];
+      pond.treeCount=pond.treeCover=0;
+      const start=germination.slice();
+      for(let n=0;n<sites.length;n++){
+        const p=sites[n];
+        sync(p,index,n,growth,pond);
+        // A lost tree remains a moveable timber body. Its replacement
+        // needs a fresh recovery period, not merely a high current level.
+        start[p.slot]=p.low==null?Infinity:max(germination[p.slot],p.low+.3);
+      }
+      if(!pond.exposed||growth<min(...start)||timber.age<retry.get(pond))continue;
+      for(let slot=0;slot<2;slot++){
+        if(growth<start[slot])continue;
+        const site=pioneerSite(hydro,timber,pond,slot);
+        if(!site){retry.set(pond,timber.age+1);continue;}
+        const p={...site,slot,start:start[slot],size:.12};
+        sites.push(p);
+        sync(p,index,sites.length-1,growth,pond);
+      }
+    }
+  };
+}
+
 export function makeForest(scene,hydro,timberSim) {
   const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth);
   const bodies=bindTimber(timberSim,hydro,material,add);
@@ -914,7 +1215,7 @@ export function makeForest(scene,hydro,timberSim) {
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.
   const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
-  const stumpSites=logged?loggingDebris(timber,clearcut,decks,scatter,material):timber;
+  const stumpSites=logged?loggingDebris(timber,clearcut,decks,scatter,material,original):timber;
   const stumpBatch=new Batch(),rootRand=rng(8254);
   const stumps=stumpSites.map(({x,z,sx:radius,sy:height,color})=>{
     const a=V(x,original.ground(x,z),z),b=a.clone().add(V(0,height,0));
@@ -959,12 +1260,14 @@ export function makeForest(scene,hydro,timberSim) {
   wood.frustumCulled=false;
   downed.forEach((s,i)=>bodies.bind('log',i,wood.geometry,s));
   add(wood,'Fallen logs');
+  const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1;
-  return {wildlifeDepth,update(t,distance=0){
+  return {wildlifeDepth,syncSprings,update(t,distance=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
     time.value=t;
     bodies.update();
+    syncSprings();
     if(t-last<.18 && t>=last)return;
     last=t;
     for(const grow of growing)grow();

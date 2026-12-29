@@ -6,6 +6,28 @@ const clips=['creek','woods','diesel','pump','tracks','clack','dig','dump','spli
 const clamp=x=>max(0,min(1,x))
 const variation=(n=.1)=>1+n*(random()*2-1)
 
+// Short, irregular impacts on leaves and puddles. Bake the decays into a
+// seamless stereo loop once, without an always-on noise source or a new
+// audio node for every drop.
+function makeShower(ac){
+  const rate=24000,n=rate*13,buffer=ac.createBuffer(2,n,rate)
+  const left=buffer.getChannelData(0),right=buffer.getChannelData(1)
+  for(let i=0;i<1900;i++){
+    const at=Math.floor(random()*n),pan=.1+.8*random()
+    const mass=random()**3,amp=.085+.33*mass
+    const frequency=(1500+random()*2600)*(1-.55*mass)
+    const life=rate*(.0011+.0025*mass)
+    for(let j=1;j<life*7;j++){
+      const age=j/life,phase=6.283185*frequency*j/rate
+      const tone=sin(phase*(1+.055*age))+.41*sin(1.71*phase)+.23*sin(2.13*phase)
+      const tap=amp*tone*(1-Math.exp(-7*age))*Math.exp(-age)
+      left[(at+j)%n]+=tap*sqrt(1-pan)
+      right[(at+j)%n]+=tap*sqrt(pan)
+    }
+  }
+  return buffer
+}
+
 export function makeSound(sim,op){
   let ac,master,gate,enabled=false,ready=false,paused=false
   const samples={},layers={},last={}
@@ -49,6 +71,10 @@ export function makeSound(sim,op){
     }))
     for(const id of ['diesel','tracks','pump','creek','woods','gnaw'])layer(id)
     layer('rapids','creek');layer('load','diesel');layer('swing','pump')
+    if(sim.tributaries?.length&&ac.createBuffer){
+      samples.shower=makeShower(ac)
+      layer('shower')
+    }
     ready=true;volume()
   }
   function toggle(){
@@ -116,16 +142,20 @@ export function makeSound(sim,op){
       nextWater=t+.125
     }
     const outside=(cab?.46:1)/(1+ear.high*.095)
+    if(layers.shower){
+      const rain=sim.rain||0
+      mix('shower',rain*(cab?.125:.16),.84+.16*rain+.027*sin(t*.71),0,.22)
+    }
     // Keep distant woodland calls out of the barren starting valley. The
     // stream, individual animals and machine keep their own sound sources.
     const woodland=sim.logged?clamp(((sim.habitatRecovery??0)-.12)/.73):1
     mix('woods',outside*(watch?.063:.043)*woodland,.93+.025*sin(t*.17),0,.38)
     mix('creek',outside*.226*sqrt(flow.stream),.76+.15*flow.stream+.024*sin(t*.78),flow.pan*.73,.34)
     mix('rapids',outside*.14*flow.rapids,.56+.093*flow.rapids,flow.pan*.91,.42)
-    const source=spatial(base,7),engine=watch?source.gain*.57:cab?.93:1
+    const source=spatial(base,7),engine=(watch?source.gain*.57:cab?.93:1)*(op.compact?.75:1)
     const pan=watch?source.pan:cab?-.11:source.pan*.5
     const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic)
-    const rpm=.88+.48*demand+.011*sin(2.46*t)+.006*sin(6.15*t)
+    const rpm=(op.compact?1.12:.88)+.48*demand+.011*sin(2.46*t)+.006*sin(6.15*t)
     mix('diesel',engine*(.29+.12*demand),rpm,pan,.24)
     mix('load',engine*.19*demand,rpm*.727,pan,.165)
     mix('tracks',engine*(.235*m.drive+.052*m.turn),.61+.56*m.drive,pan)

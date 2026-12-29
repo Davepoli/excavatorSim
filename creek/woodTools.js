@@ -20,7 +20,7 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     if(!world.woodMode)flags.count=0
   }
   function canReach(p){
-    return Math.hypot(p.x-op.root.position.x,p.z-op.root.position.z)<=10.03
+    return Math.hypot(p.x-op.root.position.x,p.z-op.root.position.z)<=10.03*op.scale
   }
   function target(t){
     if(t.state==='rooted')return t.a.clone().lerp(t.b,Math.min(.64,1.65/t.length))
@@ -112,5 +112,5 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
       'Amber · fell or uproot    /    Mint · lift timber'
   }
   $('release').onclick=()=>{if(!op.task)timber.release()}
-  return {toggle,move,highlight,activate,updateHUD}
+  return {toggle,move,highlight,activate,updateHUD,syncPosition(){op.tip.getWorldPosition(prev)}}
 }

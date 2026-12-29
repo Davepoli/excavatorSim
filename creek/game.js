@@ -5,14 +5,15 @@ import {makeMallards} from './mallards.js'
 import {makeEagle} from './eagle.js'
 import {Hydro,N,S} from './hydro.js'
 import {makeSurvey} from './survey.js'
-import {reachArea,holdTime} from './projects.js'
+import {makeHeadwaters} from './headwaters.js'
+import {holdTime} from './projects.js'
 import {makeRecovery} from './recovery.js'
 import {makeForest} from './forest.js'
 import {makeEcology} from './ecology.js'
 import {goals,expertGoals,restoration,objective} from './restoration.js'
-import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,expandGrid} from './saves.js'
+import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,saveLevel,expandGrid} from './saves.js'
 import {buildWorld} from './world.js'
-import {operator} from './operator.js'
+import {makeFleet} from './fleet.js'
 import {makeRadar,$} from './hud.js'
 import {makeSound} from './sound.js'
 
@@ -28,7 +29,7 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02
 const level=startingLevel(location.search)
 const sim=new Hydro(level),recovery=makeRecovery(sim),world=buildWorld(scene,renderer,sim)
-$('levelName').textContent=sim.terraced?'Three Reaches':sim.logged?'Logged Valley':'Forest Creek'
+$('levelName').textContent=sim.terraced?'High Valley':sim.logged?'Logged Valley':'Forest Creek'
 $('valleyName').textContent='BLACKPINE CREEK  /  '+(sim.terraced?'EXPERT':sim.logged?'HARD':'CLASSIC')
 const timber=new Timber(sim,(t,why)=>{
   if(!watching&&(t.a.distanceTo(op.root.position)<16||why==='Beaver cut'))toast(why+' · '+(t.kind==='stump'?'stump loosened':'tree falling'),1800)
@@ -39,20 +40,21 @@ const timber=new Timber(sim,(t,why)=>{
 },t=>sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49))
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
-world.blocked=(x,z)=>timber.blocked(x,z)
+world.blocked=(x,z,r)=>timber.blocked(x,z,r)
 let toastTimer
 function toast(text,ms=2400){
   $('toast').textContent=text;clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>$('toast').textContent='',ms)
 }
-const keys=new Set(),op=operator(scene,sim,world,toast,keys)
+const keys=new Set(),fleet=makeFleet(scene,sim,world,toast,keys,new URLSearchParams(location.search).has('compact'))
+const {op}=fleet
 const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys)
-const survey=makeSurvey(sim,camera,op)
+const survey=makeSurvey(sim,camera,op,i=>trackSpring(i,true))
 const radar=makeRadar(sim,op),sound=makeSound(sim,op)
-let angle=-.51,elev=.345,radius=15.6,mode=0,zoom=21,cabYaw=0,cabPitch=-.31
+let angle=-.51,elev=.345,radius=op.compact?11:15.6,mode=0,zoom=op.compact?15:21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
-const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects)
+const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects,level==='logged',sim.habitatRecovery??0)
 let score=measureScore()
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
 const watchFocus=new V(),watchers={Eagle:eagle,Ducks:ducks,Beavers:eco}
@@ -78,6 +80,17 @@ function observe(name){
 for(const label of Object.keys(watchers))$(label).onclick=()=>observe(label)
 const channelSites=[-2,-1,0,1,2].map(x=>[x,0])
 const sources=[-3.1,-5.7,-8.4,3.2,5.9].map(z=>[-2.8,z])
+const staging={x:op.root.position.x,z:op.root.position.z}
+const pad=ring(.82,0x7ceeff)
+// After a trip to the hillside, guide the driver back to a position from
+// which every remaining starter stroke is within the arm's working range.
+function returnToDam(){
+  if(!guide||op.task)return false
+  for(let i=index;i<5;i++){
+    if(op.check(...channelSites[i],true)||(!(op.load&&i===index)&&op.check(...sources[i],false,false)))return true
+  }
+  return false
+}
 const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
 function layout(){
@@ -118,14 +131,14 @@ function setCamera(){
     observe('')
   }
   if(mode===1){
-    camera.position.copy(op.house.localToWorld(new V(1.094,2.8,.89)))
+    camera.position.copy(op.house.localToWorld(op.cabEye.clone()))
     const v=new V(Math.cos(cabYaw)*Math.cos(cabPitch),Math.sin(cabPitch),-Math.sin(cabYaw)*Math.cos(cabPitch))
     v.transformDirection(op.house.matrixWorld)
     camera.lookAt(v.add(camera.position));camera.fov=73
   }else if(mode===2){
     survey.position(zoom,factor)
   }else{
-    const focus=new V(p.x+Math.cos(op.yaw)*3.34,p.y+1.87,p.z-Math.sin(op.yaw)*3.34)
+    const focus=new V(p.x+Math.cos(op.yaw)*3.34*op.scale,p.y+1.87*op.scale,p.z-Math.sin(op.yaw)*3.34*op.scale)
     const dist=radius*Math.min(1.09,factor)
     camera.position.set(focus.x+Math.sin(angle)*Math.cos(elev)*dist,focus.y+Math.sin(elev)*dist,focus.z+Math.cos(angle)*Math.cos(elev)*dist)
     camera.position.y=Math.max(camera.position.y,sim.ground(camera.position.x,camera.position.z)+1.08)
@@ -159,11 +172,26 @@ function hit(x,y){
     prev=t
   }
 }
-function ring(r,color){
-  const g=new T.Mesh(new T.RingGeometry(r-.044,r,72),new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,opacity:.91,depthWrite:false,depthTest:false,side:T.DoubleSide}))
+function ring(r,color,width=.044){
+  const g=new T.Mesh(new T.RingGeometry(r-width,r,72),new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,opacity:.91,depthWrite:false,depthTest:false,side:T.DoubleSide}))
   g.rotation.x=-Math.PI*.5;g.visible=false;g.renderOrder=10;scene.add(g);return g
 }
 const aim=ring(.69,0xffd26b),markers=channelSites.map(()=>ring(.43,0xffc042)),borrow=ring(.87,0x93f1c8)
+const springs=makeHeadwaters(sim,op,ring,toast)
+function trackSpring(i,inspect=false){
+  if(i>=0){
+    if(watching)observe('')
+    if(guide)startGuide()
+    if(world.woodMode){wood.toggle();if(world.woodMode)return}
+    if(inspect){
+      view(2)
+      survey.toSpring(i)
+      zoom=25
+    }
+  }
+  springs.select(i)
+  toast(i<0?'Spring tracking off':sim.tributaries[i].name+' · '+(inspect?'Press V to return to the machine':'Follow the blue arrow'))
+}
 let material='auto'
 const modes=document.querySelectorAll('[data-material]')
 function wantWater(x,z){
@@ -182,8 +210,9 @@ function chooseMaterial(value){
 for(const button of modes)button.onclick=()=>chooseMaterial(button.dataset.material)
 function marker(mesh,x,z){mesh.visible=true;mesh.position.set(x,sim.ground(x,z)+sim.depth(x,z)+.075,z)}
 function refreshAim(){
+  springs.draw(watching||guide||world.woodMode||mode===2&&survey.wide)
   if(watching||mode!==2||!cursor.show||paused||world.woodMode||op.task)survey.inspect(null)
-  aim.visible=borrow.visible=false;markers.forEach(m=>m.visible=false)
+  aim.visible=borrow.visible=pad.visible=false;markers.forEach(m=>m.visible=false)
   if(watching){wood.highlight(null,null,true);return}
   if(world.woodMode){
     const pt=cursor.show?hit(cursor.x,cursor.y):null
@@ -192,6 +221,7 @@ function refreshAim(){
     return
   }
   if(guide){
+    if(returnToDam())marker(pad,staging.x,staging.z)
     markers.forEach((g,i)=>{
       if(i<index)return
       const [x,z]=channelSites[i];marker(g,x,z)
@@ -214,6 +244,12 @@ function act(x,z){
   if(guide&&index<5){
     const [tx,tz]=op.load?channelSites[index]:sources[index]
     if(Math.hypot(x-tx,z-tz)<(op.load?1.32:1.55)){x=tx;z=tz}
+  }else if(!op.load&&material!=='water'&&!world.woodMode&&springs.selected>=0){
+    const spot=sim.tributaries[springs.selected].spots.find(p=>Math.hypot(x-p.x,z-p.z)<.55)
+    if(spot){
+      const s=sim.tributaries[springs.selected]
+      if(!s.connected&&(spot===s.spots[0]?!s.exposed:s.conductance>.5)){x=spot.x;z=spot.z}
+    }
   }
   world.waterMode=wantWater(x,z)
   op.command(x,z)
@@ -238,13 +274,14 @@ function toggleTimber(){
 }
 $('timber').onclick=toggleTimber
 function startGuide(){
+  if(op.compact){toast('The five-load guide uses the CAT 330F · press N to switch');return}
   if(!guide&&(op.water||op.task?.water)){toast('Pour the water before starting the dam guide');return}
   if(world.woodMode){wood.toggle();if(world.woodMode)return}
   if(watching)observe('')
   guide=!guide
   if(guide&&index===5)index=0
   $('guide').classList.toggle('on',guide)
-  if(guide){zoom=23;view(2);toast('Starter dam · five loads across the creek',2400)}
+  if(guide){zoom=23;view(2);if(returnToDam())survey.toggle();toast('Starter dam · five loads across the creek',2400)}
   else{view(0);$('prompt').textContent=''}
 }
 const touch=new Map()
@@ -318,16 +355,19 @@ function overview(){
   if(mode!==2||watching)view(2)
   survey.toggle()
   refresh=true
-  toast(survey.wide?(sim.terraced?'Whole creek · select a reach to inspect':'Whole creek · drag to inspect'):'Survey · tracking machine',1600)
+  toast(survey.wide?'Whole creek · drag to inspect':'Survey · tracking machine',1600)
 }
 $('overview').onclick=overview
 $('sound').onclick=sound.toggle
 $('stop').onclick=()=>panel()
 $('help').onclick=()=>panel('help')
+$('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
   ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
+controls.push(['N','Change excavator'])
+if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
 function report(){
   const target=sim.terraced?expertGoals:goals
   const ratio=k=>Math.floor(score[k])+' / '+target[k]
@@ -338,7 +378,7 @@ function report(){
     ratio('ducks')+' settled ducks · '+ratio('loads')+' beaver loads'
   ]
   const sections=totals.map(([label,points,max,tone],i)=>
-    '<div class="goal '+tone+'"><div class="line"><strong>'+label+'</strong><span>'+Math.floor(points)+' / '+max+' pts</span></div>'+
+    '<div class="goal '+tone+'"><div class="line"><strong>'+label+'</strong><span>'+(points<10?Number(points.toFixed(1)):Math.floor(points))+' / '+max+' pts</span></div>'+
     '<div class="bar"><i style="width:'+100*points/max+'%"></i></div><div>'+captions[i]+'</div></div>')
   const stats=[['New trees',eco.treeStatus(area,score.percent)],['Soil placed',op.moved.toFixed(1)+' m³']]
   if(sim.logged)stats.unshift(['Shoreline recovery',Math.floor(sim.habitatRecovery*100)+'%'])
@@ -354,11 +394,10 @@ function report(){
   }
   let works=''
   if(sim.terraced){
-    const status=(z,key,title)=>z[key]?'<span class="ok">✓ '+title+'</span>':z[key+'Time']?
-      '<span class="building">'+title+' '+z[key+'Time']+'/'+holdTime+' s</span>':'<span>○ '+title+'</span>'
-    works='<div class="works">'+score.zones.map(z=>'<section><b>'+z.name+'</b><small>'+Math.floor(z.area)+' / '+reachArea+' m²</small>'+
-      status(z,'dam','Dam')+status(z,'channel','Channel')+'<span>'+Math.min(z.flowers,40)+' / 40 flowers</span><span>'+Math.min(z.reeds,40)+' / 40 reeds</span>'+
-      '<span>'+Math.min(z.trees,1)+' / 1 tree</span></section>').join('')+'</div>'
+    const pending=sim.projects.structures.find(s=>!s.confirmed)
+    works='<div class="works"><div class="line"><strong>'+score.works+' / 6 working dams and channels</strong><span>'+score.dams+(score.dams===1?' dam':' dams')+' · '+score.channels+(score.channels===1?' channel':' channels')+'</span></div>'+
+      'Build at least two dams and one channel. Choose the rest anywhere. Flowing tributaries count as channels.'+
+      (pending?'<small>Checking '+pending.type+' · '+Math.floor(pending.time)+' / '+holdTime+' s</small>':'')+'</div>'
     if(stage<2)stats.unshift(['Beavers','2 dams · 1 channel · 270 m² for 85 s'])
   }
   return works+sections.join('')+'<div class="records">'+lines(stats)+'</div>'
@@ -366,26 +405,65 @@ function report(){
 function lines(items){
   return items.map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
 }
+function machineHUD(){
+  $('model').textContent=op.compact?'CAT 308':'CAT 330F'
+  $('capacity').textContent=op.capacity.toFixed(op.compact?2:1)
+  $('guide').hidden=!!op.compact
+  aim.scale.setScalar(op.scale)
+}
+function equipment(){
+  panel('fleet')
+  for(const button of $('fleet').querySelectorAll('button')){
+    const small=button.value==='compact'
+    button.setAttribute('aria-pressed',String(!!op.compact===small))
+    button.onclick=()=>{
+      resume()
+      if(small===!!op.compact)return
+      if(op.task||op.load||timber.held||Math.abs(op.speed)>.025){
+        toast('Stop and empty the bucket before changing machines',3500)
+        return
+      }
+      if(watching)observe('')
+      if(guide)startGuide()
+      if(world.woodMode)wood.toggle()
+      fleet.select(small)
+      wood.syncPosition()
+      machineHUD()
+      radius=small?11:15.6
+      zoom=small?15:21
+      if(mode===2)survey.reset()
+      toast($('model').textContent+' · '+$('capacity').textContent+' m³ bucket')
+    }
+  }
+}
+$('machine').onclick=equipment
+machineHUD()
 function panel(page='pause'){
   paused=true;keys.clear();sound.pause(true)
-  const help=page==='help',reset=page==='reset',success=page==='won'
-  $('heading').textContent=help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
-  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':
+  const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment
+  $('heading').textContent=equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
+  $('summary').textContent=equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
+    help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':
     reset?'Starting a new game replaces unsaved progress. Your named saves stay available.':
     success?'Your floodplain supports new trees, bank flowers and reeds. Ducks have settled and beavers are building dams. You can keep shaping the creek.':objective(score,sim.logged)
+  $('fleet').hidden=!equipment
   $('levels').hidden=!reset
-  if(reset)document.querySelector('[name=level][value='+level+']').checked=true
+  if(reset)document.querySelector('[name=level][value='+(level==='logged-v1'?'logged':level)+']').checked=true
   $('savePanel').hidden=true
   $('menu').hidden=$('details').hidden=false
-  $('details').innerHTML=help?lines(controls):reset?'':report()
+  $('details').innerHTML=equipment?'':streams?'<div class="sources">'+springs.inspect()+'</div><p>Dig a broad pond with gently sloping banks. Use Soil to deepen a wet cut. When amber rings appear, grade an outlet downhill. Dry gravel absorbs weak flows. Two passing showers and new roots help the banks hold moisture.</p>':help?lines(controls):reset?'':report()
+  if(streams)for(const button of $('details').querySelectorAll('[data-source]')){
+    const i=Number(button.dataset.source)
+    button.onclick=()=>{resume();trackSpring(springs.selected===i?-1:i)}
+  }
   $('resume').textContent=reset?'Start new game':success?'Keep playing':'Resume'
   $('resume').onclick=reset?()=>startLevel(document.querySelector('[name=level]:checked').value):resume
-  $('controls').textContent=help||reset?'Back':'Controls'
-  $('controls').onclick=()=>panel(help||reset?'pause':'help')
-  for(const name of ['save','restore','reset'])$(name).hidden=help||reset
+  $('controls').textContent=subpage?'Back':'Controls'
+  $('controls').onclick=()=>panel(subpage?'pause':'help')
+  for(const name of ['save','restore','reset'])$(name).hidden=subpage
   $('save').disabled=!!op.task
   $('save').title=op.task?'Finish the current stroke before saving':'Save a named valley'
-  if(op.task&&!help&&!reset)$('summary').textContent='Finish the current stroke before saving. '+$('summary').textContent
+  if(op.task&&!subpage)$('summary').textContent='Finish the current stroke before saving. '+$('summary').textContent
   if(!modal.open)modal.showModal()
   modal.scrollTop=0
 }
@@ -400,8 +478,8 @@ const saves=saveMenu({
   finish:name=>{resume();toast('Saved “'+name+'”')},
   snapshot(){
     return {
-      meta:{level,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:4,level,recovery:recovery?.state(),wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
+      data:{version:6,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
@@ -421,17 +499,22 @@ async function restoreOnStart(){
     const id=pendingLoad()
     if(id===null)return
     const data=await readGame(id)
-    if(!data||(data.level||'classic')!==level)throw Error('Wrong terrain')
+    if(!data||saveLevel(data)!==level)throw Error('Wrong terrain')
     const grids=arrays.map((k,i)=>expandGrid(data.arrays[i],sim[k]))
     if(recovery)data.recovery.green=expandGrid(data.recovery?.green,sim.recovery)
     arrays.forEach((k,i)=>sim[k].set(grids[i]))
+    if(data.weather)sim.restoreWeather(data.weather)
+    springs.select(data.spring??-1,true)
     recovery?.restore(data.recovery)
     if(data.tracks)world.restoreTracks(data.tracks)
     sim.maxDepth=Math.max(...sim.water)
-    op.restore(data.machine);eco.restore(data.eco);stage=eco.stage;tick=data.tick;index=data.index
+    if(!!data.compact!==!!op.compact)fleet.select(!!data.compact)
+    machineHUD()
+    op.restore(data.machine);wood.syncPosition();eco.restore(data.eco);stage=eco.stage;tick=data.tick;index=data.index
     // The old flood-only win condition is superseded by the living habitat score.
     won=data.version>=3&&data.won
-    timber.restore(data.wood);eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    forest.syncSprings()
+    timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
     changeRate(data.rate)
     material=data.material||'auto'
     if(data.view)({mode,angle,elev,radius,zoom,cabYaw,cabPitch}=data.view)
@@ -442,7 +525,7 @@ async function restoreOnStart(){
       ;({watchAngle,watchHeight,watchDistance}=data.view)
     }
     if(timber.held){world.woodMode=true;$('timber').classList.add('on')}
-    if(data.guide&&!timber.held){guide=true;$('guide').classList.add('on')}
+    if(data.guide&&!timber.held&&!op.compact){guide=true;$('guide').classList.add('on')}
     area=sim.flooded()
     score=measureScore()
     world.sync(true);toast('Valley loaded')
@@ -462,6 +545,8 @@ addEventListener('keydown',e=>{
     case 'KeyO':overview();break
     case 'KeyV':$('map').click();break
     case 'KeyB':startGuide();break
+    case 'KeyN':equipment();break
+    case 'KeyI':if(sim.tributaries.length)panel('springs');break
     case 'KeyL':toggleTimber();break
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
     case 'Equal':case 'NumpadAdd':case 'KeyX':shiftRate(1);break
@@ -491,19 +576,24 @@ function hud(){
   $('plantBar').style.width=100*score.greenery/35+'%'
   $('animalBar').style.width=100*score.wildlife/30+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
-  $('fill').textContent=op.load>0&&op.load<.05?'<0.1':op.load.toFixed(1);$('amount').style.width=op.load*50+'%'
+  $('fill').textContent=op.load>0&&op.load<.005?'<0.01':op.load.toFixed(op.compact||op.load>0&&op.load<.05?2:1);$('amount').style.width=op.load/op.capacity*100+'%'
   const water=op.task?.water||op.water>0
   $('payload').textContent=water?'Water':op.load?'Soil':'Bucket'
   $('instrument').classList.toggle('water',!!water)
   for(const button of modes)button.setAttribute('aria-pressed',String(!world.woodMode&&button.dataset.material===(guide?'soil':material)))
   $('action').textContent=op.task?(op.task.drop?(water?'Pouring':'Placing'):(water?'Scooping':'Digging')):op.load?(water?'Pour':'Place'):guide||material==='soil'?'Dig':'Scoop'
-  $('objective').textContent=score.percent===100?'Valley restored':sim.terraced?score.dams+'/3 dams  ·  '+score.channels+'/3 channels':'Restoration'
-  survey.hud(mode===2&&!watching,zoom)
+  $('objective').textContent=score.percent===100?'Valley restored':'Restoration'
+  survey.hud(mode===2&&!watching,zoom,guide)
   $('quick').hidden=mode===2||!!watching
   $('clock').textContent=clockText()
+  const raining=sim.rain>.01
+  $('weatherIcon').setAttribute('href',raining?'#showers':'#sun')
+  $('weatherIcon').parentElement.classList.toggle('rain',raining)
   if(guide){
     const label=(op.task?op.task.drop:op.load)?'Place at the bright gold ring':'Dig at the green ring'
-    $('prompt').textContent=op.task?'Moving soil · '+(index+1)+' / 5':label+' · '+(index+1)+' / 5 · or press Space'
+    const distance=Math.hypot(staging.x-op.root.position.x,staging.z-op.root.position.z)
+    $('prompt').textContent=returnToDam()?'Park on the blue ring for the starter dam · '+distance.toFixed(1)+' m':
+      op.task?'Moving soil · '+(index+1)+' / 5':label+' · '+(index+1)+' / 5 · or press Space'
   }
   wood.updateHUD()
   $('Eagle').hidden=!eagle.watch()
@@ -516,7 +606,8 @@ function hud(){
     $('prompt').textContent=''
   }
   const theta=mode===0?angle:mode===2?0:op.yaw+op.house.rotation.y+cabYaw-Math.PI/2
-  if(!watching)radar(theta,frame%10===1 && (area>1||!!op.task||frame<14))
+  springs.update(theta,!!watching,!!watching||guide||world.woodMode||mode===2&&survey.wide)
+  if(!watching)radar(theta,frame%10===1 && (area>1||!!op.task||frame<14||springs.selected>=0),guide?(returnToDam()?staging:null):sim.tributaries[springs.selected])
 }
 function step(now){
   requestAnimationFrame(step)
@@ -533,7 +624,7 @@ function step(now){
     if(Math.hypot(x-prev.x,z-prev.z)<.7)index++
     if(index>=5){
       guide=false;$('guide').classList.remove('on');$('prompt').textContent=''
-      toast(sim.terraced?'Check the pond · cut the east bank 5 m upstream':sim.logged?'Dam in place · cut the low ridges on the east bank':'Dam in place · watch the upstream floodplain',5200)
+      toast(sim.logged?'Survey for a low bank · dig an inlet from the pond':'Dam in place · watch the upstream floodplain',5200)
     }
   }
   dtAccum+=realDt*rate
@@ -550,7 +641,7 @@ function step(now){
     const threats=[]
     if(op.active){
       const base=op.root.position,tip=op.tip.getWorldPosition(new V())
-      threats.push({x:base.x,z:base.z,radius:7.5},{x:tip.x,z:tip.z,radius:4.5})
+      threats.push({x:base.x,z:base.z,radius:7.5*op.scale},{x:tip.x,z:tip.z,radius:4.5*op.scale})
     }
     eagle.update(elapsed,eco.stage,threats)
     const raptor=eagle.watch()

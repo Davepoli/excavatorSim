@@ -37,7 +37,7 @@ function waterMaterial(){
       void main(){
         vec4 p=modelMatrix*vec4(position,1.);
         worldPos=p.xyz;
-        worldNormal=mat3(modelMatrix)*normal;
+        worldNormal=(vec4(normalize(normalMatrix*normal),0.)*viewMatrix).xyz;
         basin=uv;
         gl_Position=projectionMatrix*viewMatrix*p;
       }`,
@@ -205,7 +205,7 @@ function aggregate(bucket,random){
   }
 }
 
-export function makeBucketContents(bucket,inner){
+export function makeBucketContents(bucket,inner,scale=1){
   let seed=9421
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
   const geometry=surface(),soil=mud(),water=waterMaterial()
@@ -237,7 +237,7 @@ export function makeBucketContents(bucket,inner){
     const m=bucket.matrixWorld.elements
     // Transform gravity into the bucket frame. The opening faces local -Y,
     // with the cutting edge towards +X and cheek plates on either side of Z.
-    const pitch=Math.atan2(-m[1],-m[5]),roll=-m[9]
+    const pitch=Math.atan2(-m[1],-m[5]),roll=-m[9]/scale
     origin.set(.47,.54,0).applyMatrix4(bucket.matrixWorld)
     const repose=.43+wet*.23
     const slope=clamp(Math.sign(pitch)*max(0,abs(pitch)-repose)+.09*pitch,-.62,.8)
@@ -259,7 +259,8 @@ export function makeBucketContents(bucket,inner){
       // excites the two axes and viscous damping settles them when held.
       velX+=change*1.35+(f-previous)*1.3
       for(let i=0;i<4;i++){
-        const h=dt*.25
+        // A shorter trough has a faster natural slosh period.
+        const h=dt*.25/sqrt(scale)
         velX+=(-32*heave-3.1*velX+clamp(accel.x,-8,8)*.49)*h
         velZ+=(-37*cross-3.7*velZ+clamp(accel.z,-8,8)*.41)*h
         heave=clamp(heave+velX*h,-.15,.15)

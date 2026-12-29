@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Scene} from 'three'
 import {Hydro, N, S, elevation} from '../hydro.js'
 import {operator} from '../operator.js'
+import {makeProjects} from '../projects.js'
 
 test('default and explicit classic levels keep the original creek and flow',()=>{
   const h=new Hydro(),classic=new Hydro('classic')
@@ -43,7 +44,22 @@ function rig(h){
       stroke(i-2,0)
     }
   }
-  return {op,stroke,driveTo,guide}
+  // Isolate hydraulics by positioning the machine at each work site.
+  // All excavation and placement still go through the live linkage.
+  function station(x,z){
+    op.restore({...op.state(),x,z})
+    for(let i=0;i<30;i++)op.update(1/30)
+  }
+  function outerDams(){
+    for(const [z,x,base] of [[-18,-1.7,-7.3],[18,1.7,-5.25]]){
+      station(base,z)
+      for(let i=-2;i<=2;i++){
+        stroke(-12,z+2*i)
+        stroke(x+i,z)
+      }
+    }
+  }
+  return {stroke,driveTo,guide,station,outerDams}
 }
 
 test('logged valley needs connected channels to flood the two eastern basins',()=>{
@@ -94,17 +110,11 @@ test('expert terraces retain water locally and need separate dams and wet cuts',
   const h=new Hydro('expert')
   assert.equal(h.logged,true)
   assert.equal(h.terraced,true)
-  const {op,stroke,guide}=rig(h)
+  const {station,stroke,guide,outerDams}=rig(h)
   guide()
   h.step(50)
   assert.ok(h.flooded()<100)
 
-  // Isolate hydraulics by positioning the machine at each work site.
-  // All excavation and placement still go through the live linkage.
-  function station(x,z){
-    op.restore({...op.state(),x,z})
-    for(let i=0;i<30;i++)op.update(1/30)
-  }
   function cut(x,z){
     station(x-6.5,z)
     stroke(x,z-5)
@@ -120,18 +130,46 @@ test('expert terraces retain water locally and need separate dams and wet cuts',
   const [north,middle,south]=floodedByReach(h)
   assert.ok(north<5 && south<5)
   assert.ok(middle>230 && middle<430)
-  for(const [z,x,base] of [[-18,-1.7,-7.3],[18,1.7,-5.25]]){
-    station(base,z)
-    for(let i=-2;i<=2;i++){
-      stroke(-12,z+2*i)
-      stroke(x+i,z)
-    }
-  }
+  outerDams()
   h.step(90)
   assert.ok(h.flooded()<900)
-  h.step(210)
+  // Without restored springs the lower base flow needs several minutes
+  // to work through all three impoundments.
+  h.step(310)
   assert.ok(floodedByReach(h).every(a=>a>=240))
   assert.ok(h.flooded()>=900)
-  for(const z of [-23,-5,13])assert.ok(h.depth(14,z)>.055)
+  for(const [x,z] of [[14,-23],[14,-5],[11,13]])assert.ok(h.depth(x,z)>.055)
   assert.ok(h.water.every(d=>Number.isFinite(d)&&d>=0))
+})
+
+test('expert restoration is also achievable entirely on the west bank',()=>{
+  const h=new Hydro('expert')
+  h.projects=makeProjects(h)
+  const {station,stroke,guide,outerDams}=rig(h)
+  function trench(z){
+    for(const x of [-10,-8,-6,-4,-2]){
+      station(x-6,z+1.55)
+      stroke(x,z)
+      stroke(x-6,z+6)
+    }
+  }
+  guide()
+  h.step(40)
+  assert.equal(h.depth(-14,-4),0)
+  trench(-4)
+  h.step(100)
+  assert.ok(h.depth(-14,-4)>.055)
+  outerDams()
+  h.step(75)
+  trench(-23)
+  trench(13)
+  h.step(410)
+  assert.ok(h.flooded()>=900)
+  for(let i=0;i<N*N;i++){
+    const x=(i%N-(N-1)/2)*S
+    if(x>8)assert.ok(h.water[i]<.055)
+  }
+  h.projects.update(15)
+  assert.ok(h.projects.dams>=3)
+  assert.ok(h.projects.channels>=3)
 })

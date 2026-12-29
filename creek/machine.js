@@ -101,7 +101,7 @@ function paint(){
 }
 
 // Screen-printed fleet markings. Small lettering is rasterised once at startup.
-function makeMarks(){
+function makeMarks(compact){
   if(typeof document==='undefined')return ()=>{};
   const canv=document.createElement('canvas');
   canv.width=1024;canv.height=512;
@@ -112,7 +112,7 @@ function makeMarks(){
   g.fillStyle='#fbfbf4';g.font='900 260px Arial, sans-serif';g.textAlign='center';
   g.fillText('CAT',256,224,492);
   g.fillStyle='#ffb510';g.beginPath();g.moveTo(132,249);g.lineTo(256,164);g.lineTo(382,249);g.closePath();g.fill();
-  g.fillStyle='#f9faf8';g.font='bold 165px Arial, sans-serif';g.fillText('330F',768,185,470);
+  g.fillStyle='#f9faf8';g.font='bold 165px Arial, sans-serif';g.fillText(compact?'308':'330F',768,185,470);
   g.fillStyle='#e84023';g.fillRect(535,211,451,16);
   g.fillStyle='#ffce20';g.fillRect(0,256,512,256);
   g.fillStyle='#191919';g.beginPath();g.moveTo(26,466);g.lineTo(109,297);g.lineTo(196,466);g.closePath();g.fill();
@@ -147,12 +147,17 @@ function makeMarks(){
   };
 }
 
-export function makeMachine(){
+export function makeMachine(compact=false){
   const root=group(), house=group(root), boom=group(house,.9,1.85,-.35),
         stick=group(boom,5.95,0), bucket=group(stick,3.15,0),tip=group(bucket,1.55,0);
-  root.name='330F crawler';
+  // The boom chain is modelled in its own coordinates. Scale it once, at
+  // the carrier, so every articulated pin and the real cutting edge agree.
+  const scale=compact?.635:1;
+  root.scale.setScalar(scale);
+  if(compact)bucket.scale.z=.85;
+  root.name=compact?'308 compact crawler':'330F crawler';
   boom.rotation.z=.65;stick.rotation.z=-1.85;bucket.rotation.z=-.7;
-  const mark=makeMarks(),enamel=paint();
+  const mark=makeMarks(compact),enamel=paint();
   const {add,box,cyl,axle,tube,poly,bake}=geometryBuilder();
   function commit(node,material=enamel){
     const obj=new T.Mesh(bake(),material);
@@ -162,8 +167,8 @@ export function makeMachine(){
   }
   // Chain paths are stadium curves parametrised in metres. The shoes move
   // independently on either side under differential steering.
-  const rTrack=.485, halfTrack=1.86, trackZ=1.245, trackY=.552;
-  const circumference=4*halfTrack+tau*rTrack, count=54, gap=circumference/count;
+  const rTrack=.485, halfTrack=1.86, trackZ=compact?1.422:1.245, trackY=.552;
+  const circumference=4*halfTrack+tau*rTrack, count=compact?46:54, gap=circumference/count;
   const chassis=0x303033, tyre=0x292827;
   box(0,.69,0,2.4,.51,2.0,chassis,.05);
   for(const s of [-1,1]){
@@ -201,15 +206,50 @@ export function makeMachine(){
   cyl([0,.916,0],[0,1.076,0],.981,iron,48);
   cyl([0,1.05,0],[0,1.145,0],1.037,dark,48);
   cyl([0,1.104,0],[0,1.19,0],1.045,edge,48);
+  if(compact){
+    // A raised, curved backfill blade with a replaceable cutting strip,
+    // carried on twin pin-jointed push arms ahead of the track frames.
+    const blade=[[2.81,.32],[2.685,.51],[2.66,.745],[2.75,1.075],[2.86,1.075],
+      [2.77,.742],[2.791,.533],[2.952,.316]];
+    poly(blade,0,3.65,gold,.021);
+    box(2.751,1.076,0,.172,.074,3.69,trim,.012);
+    box(2.918,.31,0,.117,.208,3.684,0x64645f,.008,-.53);
+    box(2.604,.703,0,.17,.19,3.47,trim,.023);
+    for(let i=-6;i<=6;i++)cyl([2.952,.35,i*.271],[2.992,.35,i*.271],.032,pin,6);
+    for(const s of [-1,1]){
+      const z=s*.826;
+      poly([[.43,.49],[.68,.64],[2.27,.64],[2.62,.75],[2.731,.44],[2.47,.424],[.65,.376]],z,.206,dark);
+      poly([[2.285,.52],[2.55,.94],[2.72,.996],[2.648,.484]],z,.14,gold);
+      axle(.616,.489,z,.139,.32,iron);axle(.616,.489,z,.073,.36,pin);
+      axle(2.51,.588,z,.124,.31,trim);axle(2.51,.588,z,.065,.336,pin);
+      poly([[2.798,.38],[2.419,.595],[2.665,1.02],[2.782,1.036]],s*1.78,.07,gold);
+      box(2.812,1.112,s*1.709,.07,.07,.13,0xe85216,.009);
+    }
+    cyl([1.101,.813,0],[2.083,.717,0],.118,gold,14);
+    cyl([2.07,.72,0],[2.628,.663,0],.064,silver,14);
+    axle(2.579,.671,0,.099,.302,iron);
+    tube([[1.03,.86,0],[1.24,1.045,.04],[1.71,.977,.08],[1.879,.811,.045]],.029,black);
+  }
   commit(root);
 
-  box(0,0,0,gap*.942,.072,.655,0x514b44);
-  for(let i=-1;i<=1;i++)box(i*.066,.043,0,.027,.039,.65,i?0x665f55:0x797065);
-  for(const z of [-.17,.17]){
-    box(0,-.055,z,gap*.96,.094,.084,0x3e3934);
-    axle(gap/2,-.051,z,.048,.118,0x564f45,8);
+  if(compact){
+    // Continuous rubber belts with moulded, staggered traction blocks.
+    box(0,-.016,0,gap*1.04,.082,.668,0x202126);
+    for(const side of [-1,1]){
+      box(side*.039,.043,side*.174,.108,.073,.286,0x353639,.009);
+      box(side*.082,.033,side*.053,.065,.061,.113,0x303134,.009);
+      box(0,-.07,side*.182,.119,.067,.083,iron);
+    }
+  }else{
+    box(0,0,0,gap*.942,.072,.655,0x514b44);
+    for(let i=-1;i<=1;i++)box(i*.066,.043,0,.027,.039,.65,i?0x665f55:0x797065);
+    for(const z of [-.17,.17]){
+      box(0,-.055,z,gap*.96,.094,.084,0x3e3934);
+      axle(gap/2,-.051,z,.048,.118,0x564f45,8);
+    }
   }
   const shoes=new T.InstancedMesh(bake(),enamel,2*count);
+  shoes.name=compact?'Rubber tracks':'Steel tracks';
   shoes.castShadow=shoes.receiveShadow=true;
   shoes.instanceMatrix.setUsage(T.DynamicDrawUsage);
   root.add(shoes);
@@ -217,7 +257,7 @@ export function makeMachine(){
   function tracks(travel,turn){
     for(let n=0;n<2*count;n++){
       const side=n<count?1:-1,z=side*trackZ;
-      let d=T.MathUtils.euclideanModulo(n*gap+travel+turn*z,circumference);
+      let d=T.MathUtils.euclideanModulo(n*gap+travel/scale+turn*z,circumference);
       let x,y,beta;
       if(d<2*halfTrack){
         x=d-halfTrack;y=rTrack;beta=0;
@@ -239,59 +279,112 @@ export function makeMachine(){
   function deck(points,height,thickness,color,bevel=.012){
     poly(points,-height,thickness,color,bevel,true);
   }
-  const plan=[[-2.97,-.84],[-2.75,-1.23],[-2.4,-1.435],[1.87,-1.435],[2,-1.29],[2,1.30],[1.87,1.435],[-2.4,1.435],[-2.75,1.23],[-2.97,.84]];
-  deck(plan,1.32,.30,dark,.026);
-  deck(plan,1.468,.093,trim);
-  const rear=[[-1.88,-1.453],[-2.39,-1.453],[-2.61,-1.405],[-2.81,-1.298],[-2.98,-1.06],[-3.063,-.76],[-3.063,.76],[-2.98,1.06],[-2.81,1.298],[-2.61,1.405],[-2.39,1.453],[-1.88,1.453]];
-  deck(rear,1.91,1.18,gold,.045);
-  deck(rear,1.45,.12,black,.052);
-  deck(rear,2.526,.12,iron,.039);
-  box(-3.115,2.08,0,.033,.60,1.21,dark,.012);
-  mark(house,0,-3.134,2.08,0,1.16,.581,-Math.PI/2);
-  for(const s of [-1,1]){
-    box(-3.105,1.64,.563*s,.049,.112,.233,black,.013);
-    box(-3.134,1.645,.563*s,.016,.077,.19,0xe6391c,.005);
-    mark(house,2,-2.337,1.67,s*1.508,.197,.09,s>0?0:Math.PI);
-  }
-  box(-.867,1.982,0,2.1,1.046,2.818,dark,.05);
-  box(-.975,2.526,-.029,1.911,.158,2.767,gold,.045);
-  box(-1.22,2.636,-.293,1.298,.162,1.716,iron,.056);
-  box(-1.22,2.72,-.23,1.211,.06,1.357,dark,.023);
-  for(let i=0;i<17;i++)box(-1.74+i*.065,2.756,-.234,.032,.019,1.279,iron);
-  for(const s of [-1,1]){
-    const z=1.417*s;
-    box(-1.41,1.98,z,.947,1.035,.069,gold,.031);
-    box(-.426,1.98,z,.981,1.035,.069,gold,.031);
-    box(-.431,2.15,1.462*s,.933,.551,.028,dark,.012);
-    for(let i=0;i<8;i++)box(-.43,1.937+i*.063,1.479*s,.826,.027,.021,edge);
-    box(-1.401,2.15,1.457*s,.923,.551,.039,dark,.003);
-    mark(house,1,-1.401,2.15,1.481*s,.89,.41,s>0?0:Math.PI);
-    for(const x of [-1.742,-.109]){
-      box(x,1.715,1.457*s,.12,.143,.029,dark,.013);
-      box(x,1.739,1.477*s,.072,.022,.026,silver);
+  if(compact){
+    // Short tail, wrap-around ballast, side service doors and a low
+    // transverse engine pack. The full-height cab overhangs its left side.
+    const plan=[[-2.15,-.57],[-1.88,-1.18],[-1.2,-1.6],[1.566,-1.6],
+      [1.971,-1.22],[1.971,1.43],[1.71,1.664],[-1.08,1.664],[-1.83,1.19],[-2.15,.59]];
+    deck(plan,1.325,.31,dark,.027);
+    deck(plan,1.48,.078,trim);
+    const ballast=[[-2.145,-.6],[-1.89,-1.18],[-1.284,-1.62],[-.275,-1.62],
+      [-.275,1.68],[-1.124,1.68],[-1.816,1.234],[-2.145,.59]];
+    deck(ballast,1.946,1.03,gold,.058);
+    deck(ballast,1.568,.194,trim,.038);
+    deck(ballast,2.4,.175,black,.038);
+    const hood=[[-2.041,-.55],[-1.774,-1.096],[-1.161,-1.558],[-.3,-1.558],
+      [-.3,1.625],[-1.13,1.625],[-1.762,1.154],[-2.041,.58]];
+    deck(hood,2.55,.18,gold,.045);
+    box(-2.194,2.071,0,.052,.596,1.155,black,.024);
+    mark(house,0,-2.224,2.071,0,1.097,.54,-Math.PI/2);
+    for(const s of [-1,1]){
+      const z=s>0?1.739:-1.679;
+      box(-.694,2.082,z,.775,.535,.026,dark,.012);
+      mark(house,1,-.694,2.08,z+s*.018,.729,.349,s<0?Math.PI:0);
+      box(-.703,1.724,z,.235,.047,.05,iron,.01);
+      box(-2.207,1.661,s*.475,.036,.138,.169,black,.009);
+      box(-2.229,1.68,s*.475,.027,.077,.131,0xe9311a,.007);
+      for(let j=0;j<6;j++){
+        const slat=new T.BoxGeometry(.046,.45,.026);
+        slat.rotateY(-s*.565);
+        slat.translate(-1.68+j*.079,2.07,s*((s>0?1.402:1.393)+j*.051));
+        add(slat,iron);
+      }
     }
-    for(const x of [-1.038,-.817])for(const y of [1.667,2.41])axle(x,y,1.458*s,.023,.036,iron,8);
+    box(-1.073,2.653,0,1.052,.098,2.03,black,.047);
+    for(let i=0;i<12;i++)box(-1.529+i*.081,2.71,0,.038,.018,1.879,iron);
+    cyl([-1.17,2.626,-1.267],[-1.17,2.852,-1.267],.152,dark);
+    tube([[-1.17,2.79,-1.267],[-1.17,2.966,-1.267],[-1.244,3.027,-1.267],[-1.398,3.046,-1.267]],.078,black);
+    box(.722,1.948,-1.146,1.943,.891,.922,gold,.09);
+    box(.722,2.403,-1.146,1.875,.082,.85,iron,.019);
+    box(.348,1.994,-1.613,1.008,.582,.042,dark,.012);
+    mark(house,0,.348,1.98,-1.636,.95,.45,Math.PI);
+    for(let i=0;i<7;i++)box(1.285,1.751+i*.081,-1.607,.567,.039,.037,black,.008);
+    box(1.708,2.154,-1.281,.097,.238,.347,dark,.024);
+    box(1.761,2.154,-1.281,.033,.164,.277,0xffefd5,.013);
+    tube([[-.072,2.33,-1.486],[-.072,2.831,-1.486],[.014,2.927,-1.486],
+      [.891,2.927,-1.486],[.963,2.831,-1.486],[.963,2.379,-1.486]],.032,dark);
+    box(.49,1.564,-.02,1.622,.171,1.424,trim,.014);
+    mark(house,2,1.68,1.763,-1.29,.214,.102,Math.PI/2);
+    commit(house);
+  }else{
+    const plan=[[-2.97,-.84],[-2.75,-1.23],[-2.4,-1.435],[1.87,-1.435],[2,-1.29],[2,1.30],[1.87,1.435],[-2.4,1.435],[-2.75,1.23],[-2.97,.84]];
+    deck(plan,1.32,.30,dark,.026);
+    deck(plan,1.468,.093,trim);
+    const rear=[[-1.88,-1.453],[-2.39,-1.453],[-2.61,-1.405],[-2.81,-1.298],[-2.98,-1.06],[-3.063,-.76],[-3.063,.76],[-2.98,1.06],[-2.81,1.298],[-2.61,1.405],[-2.39,1.453],[-1.88,1.453]];
+    deck(rear,1.91,1.18,gold,.045);
+    deck(rear,1.45,.12,black,.052);
+    deck(rear,2.526,.12,iron,.039);
+    box(-3.115,2.08,0,.033,.60,1.21,dark,.012);
+    mark(house,0,-3.134,2.08,0,1.16,.581,-Math.PI/2);
+    for(const s of [-1,1]){
+      box(-3.105,1.64,.563*s,.049,.112,.233,black,.013);
+      box(-3.134,1.645,.563*s,.016,.077,.19,0xe6391c,.005);
+      mark(house,2,-2.337,1.67,s*1.508,.197,.09,s>0?0:Math.PI);
+    }
+    box(-.867,1.982,0,2.1,1.046,2.818,dark,.05);
+    box(-.975,2.526,-.029,1.911,.158,2.767,gold,.045);
+    box(-1.22,2.636,-.293,1.298,.162,1.716,iron,.056);
+    box(-1.22,2.72,-.23,1.211,.06,1.357,dark,.023);
+    for(let i=0;i<17;i++)box(-1.74+i*.065,2.756,-.234,.032,.019,1.279,iron);
+    for(const s of [-1,1]){
+      const z=1.417*s;
+      box(-1.41,1.98,z,.947,1.035,.069,gold,.031);
+      box(-.426,1.98,z,.981,1.035,.069,gold,.031);
+      box(-.431,2.15,1.462*s,.933,.551,.028,dark,.012);
+      for(let i=0;i<8;i++)box(-.43,1.937+i*.063,1.479*s,.826,.027,.021,edge);
+      box(-1.401,2.15,1.457*s,.923,.551,.039,dark,.003);
+      mark(house,1,-1.401,2.15,1.481*s,.89,.41,s>0?0:Math.PI);
+      for(const x of [-1.742,-.109]){
+        box(x,1.715,1.457*s,.12,.143,.029,dark,.013);
+        box(x,1.739,1.477*s,.072,.022,.026,silver);
+      }
+      for(const x of [-1.038,-.817])for(const y of [1.667,2.41])axle(x,y,1.458*s,.023,.036,iron,8);
+    }
+    box(1.001,1.925,-1.033,1.803,.906,.781,gold,.042);
+    box(1.001,2.371,-1.033,1.791,.072,.725,dark,.02);
+    for(let j=0;j<7;j++)box(1.001,2.413,-1.295+.084*j,1.71,.018,.021,iron);
+    box(1.49,1.909,-1.43,.611,.68,.039,trim,.014);
+    for(let j=0;j<6;j++)box(1.49,2.113-.085*j,-1.454,.5,.031,.023,black);
+    box(.547,1.968,-1.424,.873,.413,.041,black,.008);
+    mark(house,0,.547,1.968,-1.454,.838,.397,Math.PI);
+    // High-pressure pump, intake and exhaust.
+    cyl([-1.74,2.595,-1.119],[-1.74,2.86,-1.119],.148,dark,16);
+    cyl([-1.74,2.85,-1.119],[-1.74,3.051,-1.119],.089,iron,16);
+    tube([[-1.74,2.89,-1.119],[-1.74,3.103,-1.119],[-1.815,3.211,-1.119],[-1.991,3.23,-1.119]],.094,dark,9);
+    cyl([-1.996,3.23,-1.119],[-1.975,3.229,-1.119],.073,0x080908);
+    cyl([-.69,2.531,.812],[-.69,2.944,.812],.123,black);
+    cyl([-.69,2.9,.812],[-.69,2.976,.812],.19,iron,18,.152);
+    cyl([-1.636,2.546,.91],[-1.636,2.662,.91],.159,gold,16);
+    for(const x of [-1.73,-.84]){
+      tube([[x,2.54,1.187],[x,2.72,1.187],[x+.053,2.763,1.187],[x+.279,2.763,1.187],[x+.33,2.72,1.187],[x+.33,2.54,1.187]],.02,dark);
+    }
+    tube([[-.536,2.411,-1.348],[-.536,3.029,-1.348],[-.446,3.151,-1.348],[.48,3.151,-1.348],[.62,3.015,-1.348],[.62,2.379,-1.348]],.026,dark,18);
+    cyl([-.526,2.82,-1.348],[.62,2.82,-1.348],.019,dark,8);
   }
-  box(1.001,1.925,-1.033,1.803,.906,.781,gold,.042);
-  box(1.001,2.371,-1.033,1.791,.072,.725,dark,.02);
-  for(let j=0;j<7;j++)box(1.001,2.413,-1.295+.084*j,1.71,.018,.021,iron);
-  box(1.49,1.909,-1.43,.611,.68,.039,trim,.014);
-  for(let j=0;j<6;j++)box(1.49,2.113-.085*j,-1.454,.5,.031,.023,black);
-  box(.547,1.968,-1.424,.873,.413,.041,black,.008);
-  mark(house,0,.547,1.968,-1.454,.838,.397,Math.PI);
-  // High-pressure pump, intake and exhaust.
-  cyl([-1.74,2.595,-1.119],[-1.74,2.86,-1.119],.148,dark,16);
-  cyl([-1.74,2.85,-1.119],[-1.74,3.051,-1.119],.089,iron,16);
-  tube([[-1.74,2.89,-1.119],[-1.74,3.103,-1.119],[-1.815,3.211,-1.119],[-1.991,3.23,-1.119]],.094,dark,9);
-  cyl([-1.996,3.23,-1.119],[-1.975,3.229,-1.119],.073,0x080908);
-  cyl([-.69,2.531,.812],[-.69,2.944,.812],.123,black);
-  cyl([-.69,2.9,.812],[-.69,2.976,.812],.19,iron,18,.152);
-  cyl([-1.636,2.546,.91],[-1.636,2.662,.91],.159,gold,16);
-  for(const x of [-1.73,-.84]){
-    tube([[x,2.54,1.187],[x,2.72,1.187],[x+.053,2.763,1.187],[x+.279,2.763,1.187],[x+.33,2.72,1.187],[x+.33,2.54,1.187]],.02,dark);
-  }
-  tube([[-.536,2.411,-1.348],[-.536,3.029,-1.348],[-.446,3.151,-1.348],[.48,3.151,-1.348],[.62,3.015,-1.348],[.62,2.379,-1.348]],.026,dark,18);
-  cyl([-.526,2.82,-1.348],[.62,2.82,-1.348],.019,dark,8);
+  const cabin=compact?group(house,-.31,-.625,-.015):house;
+  if(compact)cabin.scale.set(1.15,1.36,1.19);
+  const cabEye=v(1.094,2.8,.89);
+  if(compact)cabEye.multiply(cabin.scale).add(cabin.position);
   // Cab sill, reinforced frame, monitor and adjustable seat.
   box(1.018,1.538,.901,1.917,.201,1.129,dark,.035);
   box(.999,1.528,1.47,1.841,.1,.036,gold);
@@ -325,7 +418,7 @@ export function makeMachine(){
   }
   box(1.715,2.236,.539,.095,.271,.237,dark,.015,-.17);
   box(1.664,2.237,.539,.016,.194,.181,0x14252a,0,-.17);
-  mark(house,3,1.654,2.237,.539,.178,.13,-Math.PI/2,-.17);
+  mark(cabin,3,1.654,2.237,.539,.178,.13,-Math.PI/2,-.17);
   tube([[.878,2.187,1.459],[.878,2.187,1.509],[1.021,2.187,1.509],[1.021,2.187,1.459]],.018,black,8);
   tube([[1.708,2.037,1.473],[1.708,2.037,1.573],[1.738,1.65,1.573],[1.738,1.65,1.462]],.024,dark);
   cyl([1.971,2.164,1.187],[1.767,2.947,1.30],.009,black,6);
@@ -333,7 +426,7 @@ export function makeMachine(){
   tube([[.35,3.293,1.426],[.35,3.24,1.677],[.43,3.028,1.763]],.024,dark);
   box(.429,2.997,1.762,.077,.391,.211,black,.037);
   box(.472,2.997,1.762,.021,.344,.172,0xa1adad,.009);
-  for(const z of [.492,1.264,-1.231]){
+  for(const z of compact?[.492,1.264]:[.492,1.264,-1.231]){
     const y=z>0?3.356:1.703,x=z>0?1.691:1.931;
     box(x,y,z,.139,.128,.194,dark,.025);
     box(x+.067,y,z,.026,.097,.159,0xefe9ce,.009);
@@ -342,6 +435,15 @@ export function makeMachine(){
   cyl([.363,3.459,.539],[.363,3.599,.539],.068,0xff7900,16,.053);
   cyl([.247,3.34,1.172],[.149,3.978,1.176],.009,black,6,.004);
 
+  if(compact){
+    box(.996,3.423,.887,1.523,.084,1.146,gold,.028);
+    for(const z of [.584,1.174]){
+      box(1.702,3.391,z,.122,.109,.203,black,.014);
+      box(1.765,3.391,z,.014,.077,.173,0xe6f8ff);
+    }
+    tube([[.472,2.844,1.474],[.493,2.844,1.515],[.602,2.844,1.515],[.602,2.844,1.474]],.019,gold);
+    commit(cabin);
+  }
   // Structural cheeks bolted to the slew ring.
   for(const z of [-.643,-.06]){
     poly([[-.036,1.449],[.008,1.747],[.78,2.053],[.997,2.021],[1.584,1.642],[1.56,1.456]],z,.093,gold);
@@ -356,7 +458,7 @@ export function makeMachine(){
   }
   box(1.947,1.932,.889,.014,.67,1.037,0x658893);
   box(1.798,2.782,.889,.015,1.074,1.036,0x658893,0,.278);
-  const glass=commit(house,new T.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.48,metalness:.25,roughness:.16,depthWrite:false}));
+  const glass=commit(cabin,new T.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.48,metalness:.25,roughness:.16,depthWrite:false}));
   glass.castShadow=false;
   glass.material.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -414,7 +516,7 @@ export function makeMachine(){
   commit(stick);
 
   // The bucket is hollow: continuous rolled back plate, two side plates,
-  // wear strips, reinforcement ribs and five replaceable teeth.
+  // wear strips, reinforcement ribs and replaceable teeth.
   const bowl=[[-.094,.139],[-.246,.561],[-.229,.849],[-.095,1.067],[.129,1.165],[.431,1.165],[.682,1.077],[.893,.849],[1.272,.104],[1.304,-.007]];
   const ironBucket=0x594e40;
   const inner=bowl.map(([x,y])=>[.5+(x-.5)*.903,.116+(y-.116)*.922]);
@@ -428,13 +530,14 @@ export function makeMachine(){
   }
   bearing(-.105,.443,.125,.639);
   axle(0,0,0,.084,.646,iron);
-  for(let j=-2;j<=2;j++){
-    const z=j*.295;
+  const toothCount=compact?4:5;
+  for(let j=0;j<toothCount;j++){
+    const z=(j/(toothCount-1)-.5)*1.18;
     poly([[1.101,.283],[1.231,-.045],[1.52,-.035],[1.55,.026],[1.326,.115],[1.207,.26]],z,.143,0x948979,.012);
     poly([[.193,1.146],[.482,1.142],[.69,1.037],[.899,.804],[1.144,.384],[.94,.859],[.714,1.107],[.469,1.195],[.215,1.185]],z,.091,edge,0);
   }
-  commit(bucket);
-  const updateContents=makeBucketContents(bucket,inner);
+  commit(bucket).name=compact?'Four-tooth trench bucket':'Five-tooth earth bucket';
+  const updateContents=makeBucketContents(bucket,inner,scale);
   mark();
   // Cylinders share their parent's XY frame. Local coordinates avoid
   // world-matrix updates and keep the eyelets pinned on uneven terrain.
@@ -546,5 +649,5 @@ export function makeMachine(){
     updateContents(load,water,soilMoisture,dt);
   }
   update();
-  return {root,house,boom,stick,bucket,tip,update};
+  return {root,house,boom,stick,bucket,tip,update,scale,cabEye,trackOffset:trackZ*scale};
 }

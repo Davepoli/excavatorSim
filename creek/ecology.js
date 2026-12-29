@@ -133,9 +133,7 @@ function brushwood(rand) {
 export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   const logged=hydro.logged
   const projects=logged&&hydro.projects
-  const zoneCount=3,coverLimit=180
-  const fringe=(N-1)*S*.5-1.6
-  const zoneArea=zone=>projects.zones?.[zone]?.area??Infinity
+  const coverLimit=180,fringe=(N-1)*S*.5-1.6
   const regrowthTime=logged?105:32, grassTime=logged?78:14
   const germinationTime=logged?36:12, treeTime=logged?260:98
   const root=new T.Group()
@@ -281,22 +279,17 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     })
     if(time<nextSeed || seeds.length+treeCount()>=treeLimit)return
     nextSeed=time+(logged?rand(13,25):rand(2,4.5))
-    // Reserve room for unfinished reaches. A fallen or lifted tree remains
-    // physical timber but releases its original reach's living tree slot.
-    const occupied=projects&&Array(zoneCount).fill(0)
-    if(projects){
-      for(const s of seeds)occupied[projects.zoneAt(s.z)]++
-      for(let k=2;k<4;k++)for(const s of plants[k].sites)if(living(s))occupied[projects.zoneAt(s.z)]++
-    }
-    let best=null,limit=treeLimit/zoneCount
-    for(let i=0;i<(projects?228:76);i++){
+    // Let seed reach the least crowded suitable shore. A single pond may
+    // support the whole stand, or several pools can share it naturally.
+    let best=null,spread=-1
+    for(let i=0;i<(logged?228:76);i++){
       // Follow both banks as the pool widens. Also sample the floodplain
       // independently so an inlet or a disconnected pond can gain trees.
-      let z=projects?rand(-fringe,fringe):rand(-30,20)
-      let x=projects?rand(-16,27):rand(-15,22)
+      let z=logged?rand(-fringe,fringe):rand(-30,20)
+      let x=logged?rand(-fringe,fringe):rand(-15,22)
       // Reeds and flowers trace narrow shorelines that a random search
       // across the entire valley could miss for many planting intervals.
-      const bank=projects&&i%3!==2&&plants[i%3].sites
+      const bank=logged&&i%3!==2&&plants[i%3].sites
       if(bank?.length){
         const s=bank[Math.floor(rand(0,bank.length))]
         x=s.x+rand(-1.28,1.28)
@@ -308,21 +301,25 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         while(side*(edge-x)>0&&hydro.depth(x,z)>.001)x+=side*.35
         x+=side*rand(0,.45)
       }
-      const zone=projects&&projects.zoneAt(z)
-      if(projects&&(occupied[zone]>=limit||zoneArea(zone)<sproutingArea))continue
+      if(logged&&max(abs(x),abs(z))>fringe)continue
       if((x>-10 && x<-3 && abs(z)<4)||!dampShore(x,z))continue
-      const crowded=q=>(q.x-x)**2+(q.z-z)**2<(living(q)?treeSpacing:1)**2
+      let spacing=Infinity
+      const crowded=q=>{
+        const distance=(q.x-x)**2+(q.z-z)**2,standing=living(q)
+        if(standing)spacing=min(spacing,distance)
+        return distance<(standing?treeSpacing:1)**2
+      }
       if(seeds.some(crowded)||plants[2].sites.some(crowded)||plants[3].sites.some(crowded))continue
+      if(spacing<=spread)continue
       let blocked=false
       for(const tree of timberSim?.byId.values()||[]){
-        const clearance=projects&&tree.kind==='stump'?1.1:2.4
+        const clearance=logged&&tree.kind==='stump'?1.1:2.4
         if(tree.state==='rooted' && (tree.a.x-x)**2+(tree.a.z-z)**2<clearance**2){blocked=true;break}
       }
       if(blocked)continue
       best={x,z,base:hydro.ground(x,z)}
-      if(!projects)break
-      limit=occupied[zone]
-      if(limit===min(...occupied))break
+      if(!logged||spacing===Infinity)break
+      spread=spacing
     }
     if(best)seeds.push({...best,kind:rand(0,1)<.53?2:3,dry:0})
   }
@@ -331,33 +328,24 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(!paintOnly && canSeed)seedShore(dt)
     // Ground cover grows faster than trees. Bulrushes can tolerate shallow
     // water, but wildflowers need exposed ground.
-    const planted=projects&&!paintOnly&&[0,1].map(k=>{
-      const counts=Array(zoneCount).fill(0)
-      for(const s of plants[k].sites)counts[projects.zoneAt(s.z)]++
-      return counts
-    })
     for(let trial=0;!paintOnly && trial<(logged?18:86);trial++) {
-      let x=logged?rand(-16,27):rand(-4.3,17)
-      const z=projects&&trial%4===0?rand(-fringe,fringe):logged?rand(-35,32):rand(-26,2)
-      const zone=projects&&projects.zoneAt(z)
-      // A tiny wet trace below a riffle cannot establish a full bank of
-      // vegetation. Scale the nursery up to sixty of each at 90 m².
-      const limit=projects&&Math.floor(coverLimit/zoneCount*saturate(zoneArea(zone)/regrowthArea))
-      if(projects){
-        if(planted[0][zone]>=limit&&planted[1][zone]>=limit)continue
-        // Every third trial searches across a contour for a thin strip of
-        // recovery. The same depth, recovery and growth checks still apply.
-        if(trial%3===0)for(let i=0;i<21&&hydro.recoveryAt(x,z)<.1;i++)x=x<25?x+2:x-41
+      let x=logged?rand(-fringe,fringe):rand(-4.3,17)
+      let z=logged?rand(-fringe,fringe):rand(-26,2)
+      if(logged){
+        if(plants[0].sites.length>=coverLimit&&plants[1].sites.length>=coverLimit)break
+        // Sweep alternating directions to catch thin or distant inlets.
+        // Keep the starting point random so the near edge is not favoured.
+        if(trial%3===0)for(let i=0;i<63&&hydro.recoveryAt(x,z)<.1;i++){
+          if(trial%2){z+=2*fringe/63;if(z>fringe)z-=2*fringe}
+          else {x+=2*fringe/63;if(x>fringe)x-=2*fringe}
+        }
       }
       if(logged && hydro.recoveryAt(x,z)<rand(.1,.34))continue
       const depth=hydro.depth(x,z), wet=hydro.moisture(x,z)
       const kind=depth>.01?1:0
       const {sites}=plants[kind]
       if(sites.length>=coverLimit || depth>.34)continue
-      if(projects){
-        if(planted[kind][zone]>=limit)continue
-        planted[kind][zone]++
-      }
+      if(logged&&sites.some(s=>(s.x-x)**2+(s.z-z)**2<.35**2))continue
       if(!logged && depth<.01 && wet<.4 && hydro.depth(x-1,z)<.06 && hydro.depth(x+1,z)<.06 && hydro.depth(x,z-1)<.06 && hydro.depth(x,z+1)<.06) continue
       sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),size:rand(.58,1.29),age:time+rand(0,7),health:1})
     }
@@ -416,13 +404,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
 
   function beaverHabitat(area){
     if(!projects)return area>=(logged?75:45)
-    if(area<270)return false
-    let dams=0,channelOpen=false
-    for(const z of projects.zones||[]){
-      if(z.dam)dams++
-      if(z.channel)channelOpen=true
-    }
-    return dams>=2&&channelOpen
+    return area>=270&&projects.dams>=2&&projects.channels>=1
   }
 
   function update(dt,area,progress=0) {
@@ -443,7 +425,6 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     // while existing saplings still respond to conditions at their roots.
     const canSeed=area>=sproutingArea&&progress>=treeThreshold
     if(dt>0 && !canSeed)seeds.length=0
-    else if(dt>0&&projects&&seeds.length)seeds=seeds.filter(s=>zoneArea(projects.zoneAt(s.z))>=sproutingArea)
     ripples.count=0
     butterflies.forEach((m,i)=>{
       const z=4*sin(i*2.96)+2.2*sin(t*.79+i)+1.2
@@ -566,15 +547,10 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   function habitat(){
     // Only established, living clusters and standing new trees earn points.
     const counts={flowers:0,reeds:0,trees:0,loads:0}
-    if(projects)counts.zones=Array.from({length:zoneCount},()=>({flowers:0,reeds:0,trees:0}))
-    function count(key,z){
-      counts[key]++
-      if(projects)counts.zones[projects.zoneAt(z)][key]++
-    }
     for(let k=0;k<2;k++)for(const s of plants[k].sites){
-      if(time-s.age>=grassTime&&s.health>=.7)count(k?'reeds':'flowers',s.z)
+      if(time-s.age>=grassTime&&s.health>=.7)counts[k?'reeds':'flowers']++
     }
-    for(const [s,{body}] of saplings)if(body.state==='rooted')count('trees',s.z)
+    for(const {body} of saplings.values())if(body.state==='rooted')counts.trees++
     for(const [i,d] of colony.dams.entries()){
       if(sticks.some(s=>s.site===i&&!s.removed))counts.loads+=d.loads
     }

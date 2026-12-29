@@ -66,8 +66,12 @@ export async function readGame(id){
 // Bookmarked builds from before the logged valley keep their original terrain.
 export function startingLevel(query){
   const flags=new URLSearchParams(query)
+  if(flags.has('logged-v1'))return 'logged-v1'
   if(flags.has('expert'))return 'expert'
   return ['classic','habitat','trees'].some(key=>flags.has(key))?'classic':'logged'
+}
+export function saveLevel(data){
+  return data.level==='logged'&&data.version<5?'logged-v1':data.level||'classic'
 }
 export function startLevel(level){
   if(startingLevel(location.search)===level)return location.reload()
@@ -155,7 +159,7 @@ export function saveMenu({snapshot,back,finish}){
     text.append(element('strong',item.name))
     if(item.date){
       const date=new Date(item.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
-      text.append(element('span',(item.level==='expert'?'Expert':item.level==='logged'?'Logged':'Classic')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
+      text.append(element('span',(item.level==='expert'?'Expert':item.level==='logged-v1'?'Logged · Original':item.level==='logged'?'Logged':'Classic')+(item.compact?' · CAT 308':'')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
     }else text.append(element('span','Earlier version · progress recalculated on load'))
     pick.append(text)
     pick.onclick=async()=>{
@@ -165,7 +169,7 @@ export function saveMenu({snapshot,back,finish}){
       try{
         const data=await readGame(item.id)
         if(!data?.machine||!data?.eco||data.arrays?.length!==7)throw Error('Missing valley')
-        queueLoad(item.id,data.level||'classic')
+        queueLoad(item.id,saveLevel(data))
       }catch{notice.textContent='Unable to open this save. Your running valley is still here.';busy=false}
     }
     entry.append(pick)

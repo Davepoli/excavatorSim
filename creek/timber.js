@@ -125,10 +125,10 @@ export class Timber {
     t.version++
     return true
   }
-  blocked(x,z){
+  blocked(x,z,radius=1.33){
     for(const t of this.byId.values()){
       if(t.state!=='rooted'||t.kind==='stump')continue
-      if((x-t.a.x)**2+(z-t.a.z)**2<(t.radius+1.33)**2)return true
+      if((x-t.a.x)**2+(z-t.a.z)**2<(t.radius+radius)**2)return true
     }
     return false
   }

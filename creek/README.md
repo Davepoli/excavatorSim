@@ -1,14 +1,32 @@
 # Blackpine Creek
 
-A single-player, browser-based creek restoration simulator. This is a fictional forest clearing and a hand-built model inspired by the [330F listed by Zeppelin](https://zeppelin.sk/produkt/pasovy-bager-cat-326-pasove-bagre/pasovy-bager-cat-330f-pasove-bagre). The playable machine uses a 2 m³ bucket and roughly 10 m of reach.
+A single-player, browser-based creek restoration simulator. This is a fictional forest clearing and a hand-built model inspired by the [330F listed by Zeppelin](https://zeppelin.sk/produkt/pasovy-bager-cat-326-pasove-bagre/pasovy-bager-cat-330f-pasove-bagre). Choose between the heavy CAT 330F and a compact CAT 308. Both machines use simplified dimensions and working ranges for play.
 
 ## Play
 
 Open **Blackpine Creek - Wildlife.html** in a WebGL 2 browser. The standalone file includes the code, fonts, sound effects and textures, so it works offline. A mouse and keyboard give the most control. For touch, use the arrows to drive, drag to orbit, pinch to zoom and tap to scoop or place. Landscape orientation works best on small screens.
 
-**Logged Valley** is the default difficulty. The clearing starts dry, with stumps, stripped logs and isolated stands. Click the difficulty name above Blackpine Creek or choose **Esc → New game** to switch to **Forest Creek** (Classic). Choosing a mode only takes effect when you start a new game. Save first to keep your current valley.
+**Logged Valley** is the default difficulty. The clearing starts dry, with stumps, stripped logs and isolated stands. Click the difficulty name above Blackpine Creek or choose **Esc → New game** to switch to **High Valley** (Expert) or **Forest Creek** (Classic). Choosing a mode only takes effect when you start a new game. Save first to keep your current valley.
 
-From the starting position, press **B** for the dam guide. Click the mint ring to excavate the bank. Wait for the bucket to fill, then click the highlighted amber ring to place the soil. Repeat five times to run the ridge across the stream. **Space** performs the next indicated stroke while guidance is on. The game starts at **0.5×**. Press **1** to return to normal speed. Use **−** and **+** for 0.25× through 10×. Above 1× the environment speeds up while the controls stay at normal speed. Zoom out in survey view to see water spread into the upstream forest. To drain the pond, excavate the ridge and move the spoil away from the flow.
+The expanded 104 × 104 m map has a working strip along the west bank. Drive with **W/S** and turn with **A/D**. Use **V** to survey, drag to pan, and press **O** for the whole creek. Press **V** to return to the machine. The survey meter shows the change in surface storage since startup, all incoming surface water and discharge at the downstream edge. Hover over the terrain to read elevation or water depth and speed.
+
+### Recovering a dry stream
+
+In Logged Valley and High Valley, press **I** or select **Springs** to track either of two optional headwaters. They sit about 43–44 m from the starting position, up the logged slopes west of the creek. The tracker shows distance, groundwater depth and the condition of each bank. Both levels can be completed without reopening a spring.
+
+1. Drive along the west bank, then turn uphill through the logging cut. Look for dark, damp soil and the blue ring. Park off the winding gully, about 7–8 m downhill with the 330F or 4–5 m with the 308.
+2. Dig through the damp patch until the first drops seep out. Press **3** to keep removing soil below water. Shape a basin about 5 m across with sloping sides, a shallow shelf and at least 15 m² below the water table. Check the pond width and moisture with **I**. A narrow pit admits little water.
+3. When the amber rings appear, grade an outlet from the pond downhill toward the creek. Reposition along the bank for the lower cuts. Dump spoil at least 4 m off the stream bed. Check the contours for humps that could hold back the flow.
+4. Watch how far the trickle travels. Dry gravel absorbs some water. Protect the banks as they recover and allow time for the pond to refill. The tracker reports delivery to the creek in litres per second after eight seconds of continuous flow. A blockage or drying bed can break the connection.
+5. Press **I** to stop tracking or choose the other spring. With the 330F, press **B** for directions back to the starter dam.
+
+Two showers pass automatically in these levels. The first starts roughly 5–7 minutes into the simulation and the second 16–22 minutes in. Each lasts 44–64 simulated seconds. Rain wets the soil, replenishes groundwater and collects in existing pools and excavations. You can dig before, during or after the showers.
+
+A sustained pond can raise its own willow at 35% local bank cover and an alder at 62%, provided there is a suitable exposed rim. Under ideal conditions the rim takes about 21 simulated minutes to recover fully. These pioneer trees can appear before the main 50% restoration threshold. They help the spring retain moisture and sustain flow, but they do not count toward the three new trees in the restoration goals. Digging away their roots or flooding them can remove that benefit.
+
+### Building dams
+
+From the starting position in the 330F, press **B** for the dam guide. Click the mint ring to excavate the bank. Wait for the bucket to fill, then click the highlighted amber ring to place the soil. Repeat five times to run the ridge across the stream. **Space** performs the next indicated stroke while guidance is on. The game starts at **0.5×**. Press **1** to return to normal speed. Use **−** and **+** for 0.25× through 10×. Above 1× the environment speeds up while the controls stay at normal speed. Zoom out in survey view to see water spread into the upstream forest. To drain the pond, excavate the ridge and move the spoil away from the flow.
 
 In Logged Valley the starter dam leaves most of the east bank dry. Press **V** to survey the ridges. Each contour marks a 25 cm change in elevation. Toggle **Contours** to see the ground without the lines. Look for low passes about five metres upstream of the dam. Cut east through the first ridge and use the spoil to close the spill channel at the dam’s eastern end. Drive across the crest and dig through the old logging track to connect the second hollow. Leave shallow margins and banks above the waterline.
 
@@ -24,16 +42,21 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | Space | Assisted stroke at the teeth, or the next guide action |
 | Drag, scroll | Orbit or look around, zoom |
 | C / V | Cycle orbit, cab and survey views / toggle survey |
-| B | Toggle the starter dam guide |
+| O | Whole-creek overview or return to the machine in survey view |
+| I | Inspect and track a hillside spring |
+| N | Choose an excavator |
+| B | Toggle the starter dam guide on the 330F |
 | L | Switch between bucket work and timber |
 | J / K | Rotate a lifted trunk |
 | − / + or X / 1 | Slow down / speed up / normal speed |
 | M | Toggle game sound |
-| ? / Esc | Controls / pause menu with save, load and difficulty selection |
+| ? / Esc or P | Controls / pause menu with save, load and difficulty selection |
 
 ### Moving soil, water and timber
 
-Click near the middle of the intended scoop. The assisted stroke opens the bucket beyond that point, enters teeth first, draws back toward the tracks and curls before lifting. The normal stroke covers up to 2.86 m in soil or 3.68 m in water. Strokes shorten close to the tracks. Only material intercepted by the moving 1.38 m cutting edge enters the bucket. A stationary bucket stays at its current load. A thin layer, a low water level or an interrupted cut can leave a partial load.
+Stop the tracks, finish the current stroke, empty the bucket and release any timber. Press **N** or click the machine name to switch in place. The CAT 330F carries 2.0 m³ and accepts scoop targets about 3.3–9.5 m away. The CAT 308 carries 0.35 m³ and works about 2.1–6 m away. It turns faster and fits closer to a bank. It has a shallower fording limit and its front blade stays raised. Use the bucket to grade the banks. Switching ends the guide and timber mode.
+
+Click near the middle of the intended scoop. The assisted stroke opens the bucket beyond that point, enters teeth first, draws back toward the tracks and curls before lifting. The 330F stroke covers up to 2.86 m in soil or 3.68 m in water. The 308 covers about 1.82 m or 2.34 m respectively. Strokes shorten close to the tracks. Only material intercepted by the moving cutting edge enters the bucket. A stationary bucket stays at its current load. A thin layer, a low water level or an interrupted cut can leave a partial load.
 
 **Auto** collects water where it is deeper than 12 cm. The starter dam guide uses soil. Choose **Soil** to cut the bed underwater, or **Water** to scoop even from a shallow pool. Click a bank to pour. Water leaves the source, carries suspended silt and spreads across the receiving terrain. Shallow scoops may only partly fill the bucket. Empty the bucket before switching materials.
 
@@ -43,29 +66,33 @@ For manual scooping, lower the teeth into the bank with F and use G or H while c
 
 Finish the current stroke and press **Esc → Save**, type a name, then choose **Save game**. Each save is a new snapshot, even if the name is reused. Choose **Esc → Load** and select a thumbnail to open that valley. The list shows names, dates, restoration progress, wetland area and in-game times. Save first to keep changes to the current valley. The trash icon asks for confirmation before removing a named save.
 
-Snapshots include difficulty, bank recovery, terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. Older saves open in Forest Creek. Legacy quicksaves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules. Saves use browser storage on this device. Stay in the same browser and at the same address. The local server and standalone file have separate storage. Clearing site data removes local saves.
+Version 6 snapshots include difficulty, the selected excavator, rain and aquifer state, spring tracking, pioneer trees, bank recovery, terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. The game rechecks working dams and channels from the loaded terrain and flow. Earlier 90 m maps retain their excavations in the centre of the expanded terrain. Logged Valley saves from before version 5 use their original flow and terrain without the spring projects. Legacy quicksaves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules. Saves use browser storage on this device. Stay in the same browser and at the same address. The local server and standalone file have separate storage. Clearing site data removes local saves.
 
-Press **M** to enable audio. Engine pitch and load follow the controls. Hydraulics, travel, soil, splashes and wildlife have separate sounds. Nearby current and height changes drive the stream and rapids mix. The cab filters exterior sounds. Pause and hidden tabs mute the game.
+Press **M** to enable audio. Engine pitch and load follow the controls. Hydraulics, travel, soil, splashes and wildlife have separate sounds. Nearby current and height changes drive the stream and rapids mix. Rain taps follow the showers. The cab filters exterior sounds. Pause and hidden tabs mute the game.
 
 ## Level progression
 
-Select the chart beside the level name or press **Esc** for the three meters and live goals. Each category has a maximum contribution. The level is complete when all six conditions are met together. You can continue playing after completion.
+Select the chart beside the level name or press **Esc** for the three meters and live goals. Each category has a maximum contribution. All the targets for your difficulty must hold together. You can continue playing after completion.
 
 | Category | Maximum | Targets for full credit |
 | --- | --- | --- |
-| Wetland | 35 points | 700 m² of land that was initially dry and now holds over 5.5 cm of water |
+| Wetland | 35 points | 700 m² of newly flooded land with over 5.5 cm of water, or 900 m² and six working structures in High Valley |
 | Plants | 35 points | 120 established bank flowers and 120 reeds (10 points each), plus 3 mature new trees still standing (15 points) |
 | Wildlife | 30 points | 4 mallards settled on the water and 40 branch deliveries to beaver dams with brush still in place (15 points each) |
 
-Partial progress counts proportionally. For example, flooding 500 m² earns 25 points. When water recedes, plants die, trees fall or ducks fly off, progress can drop. The eagle does not earn points.
+The game scores the entire valley together. You can concentrate on one bank or connect several ponds. In Forest Creek and Logged Valley, new wetland earns all 35 water points. In High Valley, area earns up to 17 points. Six working structures earn up to 18 more.
 
-**Logged Valley** tracks growth separately on each half-metre patch. Water on newly flooded land moistens nearby low banks up to 3 m away. Earthmoving clears the affected patch, deep flooding drowns growth and drained soil gradually loses cover. A patch with sustained moisture takes at least six simulated minutes to recover fully. The shoreline recovery reading reflects both the area of viable habitat and the maturity of its cover.
+**High Valley** requires at least two separate dams and one channel. Choose any combination of dams and channels for the remaining three. A dam has to back up water behind your fill. You can use the main creek or an already flowing side stream. For a channel, open an inlet from a pool through a bank into new shallows, or bring a hillside spring to the creek. Each structure must work for 15 simulated seconds to earn credit. Closely spaced cuts may register as one structure. A breach or dry inlet can cost points. Check the chart for pending work.
 
-The first mallard pair needs 35 m² and 12% shoreline recovery. After their arrival, beavers can start work once the valley has held 75 m² of new wetland for 85 simulated seconds. The eagle can return after beavers arrive and shoreline recovery reaches 35%. Further mallard pairs can join at 45% and 75% recovery. Flowers and reeds need 105 simulated seconds at 90 m² and local growth on their patch. Each cluster takes another 78 seconds or more to establish. Falling below the area thresholds before establishment runs the corresponding timers back down.
+In both logged levels, plant and wildlife points scale with the fraction of the wetland area target reached. Recovering banks contribute up to four early plant points, tapering away as the other plant goals fill. When water recedes, plants die, trees fall or ducks fly off, progress can drop. The eagle does not earn points.
+
+Each logged landscape tracks growth separately on each half-metre patch. Water on newly flooded land moistens nearby low banks up to 3 m away. Earthmoving clears the affected patch, deep flooding drowns growth and drained soil gradually loses cover. A patch with sustained moisture takes at least six simulated minutes to recover fully, or thirteen on the stripped tributaries. The shoreline recovery reading reflects both the area of viable habitat and the maturity of its cover.
+
+In both logged levels the first mallard pair needs 35 m² and 12% shoreline recovery. Beavers follow the mallards. Logged Valley needs 75 m² for 85 simulated seconds. High Valley needs 270 m², two working dams and one working channel for 85 simulated seconds. The eagle can return after beavers arrive and shoreline recovery reaches 35%. Further mallard pairs can join at 45% and 75% recovery. Flowers and reeds need 105 simulated seconds at 90 m² and local growth on their patch. In Logged Valley they wait for beavers to arrive. In High Valley a first pond can grow plants independently. Each cluster takes another 78 seconds or more to establish. Falling below the area thresholds before establishment runs the corresponding timers back down.
 
 **Forest Creek** retains the original timing. Mallards arrive at 15 m². Five accumulated simulated seconds at or above 45 m² bring a pair of beavers. After 32 accumulated seconds at or above 90 m², flowers and reeds begin growing. They count once established and healthy.
 
-In both settings, alder and willow seeds require **50% overall restoration**, at least 60 m² of wetland and exposed damp shore. Losing those conditions interrupts germination. In Logged Valley, seeds also need recovering soil and 36 continuous simulated seconds to sprout. Trees need a further 260 seconds to mature. In Forest Creek these periods are 12 and 98 seconds. A rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine living sites. Losing a tree frees space for a replacement. Earlier saves keep established trees.
+In all three settings, the main floodplain alder and willow seeds require **50% overall restoration**, at least 60 m² of wetland and exposed damp shore. Losing those conditions interrupts germination. In both logged landscapes, seeds also need recovering soil and 36 continuous simulated seconds to sprout. Trees need a further 260 seconds to mature. In Forest Creek these periods are 12 and 98 seconds. A rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine living sites. Losing a tree frees space for a replacement. Earlier saves keep established trees.
 
 Select **Eagle**, **Ducks** or **Beavers** below the objective as each species arrives. Drag to orbit and scroll to zoom. Click the activity label or press **Esc** to return.
 
@@ -75,7 +102,7 @@ Select **Eagle**, **Ducks** or **Beavers** below the objective as each species a
 
 ## Model limits
 
-The simulation uses metres and seconds. Water flows between cells on a 181 by 181 grid with 0.5 m spacing, fixed upstream discharge and an open downstream boundary. Soil is transferred by volume. Steep cuts slump locally, moisture changes traction and rutting, and suspended silt is a visual tracer. The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. A trunk is a rigid segment, branches do not each have a collision body, and fish are shown during fishing without simulating a population. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
+The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. Showers deliver about 3–7 mm each, with accelerated timing. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally, moisture changes traction and rutting, and suspended silt is a visual tracer. The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Its centre can travel up to 36 m east or west and 45 m north or south of the map centre. Assisted targets must stay at least 2 m inside the map edge. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. A trunk is a rigid segment, branches do not each have a collision body, and fish are shown during fishing without simulating a population. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
 
 ## Development
 
@@ -88,9 +115,9 @@ npm run build
 npm start
 ```
 
-Open [the local game](http://127.0.0.1:8173/). The build writes the offline file to the sibling output/game directory.
+Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. tributaries.js handles springs and rainfall. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

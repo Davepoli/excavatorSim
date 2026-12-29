@@ -6,9 +6,15 @@ import {makeDust} from './dust.js'
 const V=T.Vector3, clamp=T.MathUtils.clamp
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const ease=x=>x*x*(3-2*x)
-export const capacity=2
+const fullCapacity=2
+export {fullCapacity as capacity}
 export function operator(scene,sim,world,message,keys){
-  const m=makeMachine(),{root,house,boom,stick,bucket,tip}=m
+  const compact=!!world.compact
+  const m=makeMachine(compact),{root,house,boom,stick,bucket,tip,scale,cabEye,trackOffset}=m
+  const capacity=compact?.35:fullCapacity
+  const width=scale*bucket.scale.z,volumeScale=capacity/fullCapacity
+  const forwardRate=compact?1.39:1.52,turnRate=compact?.86:.62,swingRate=compact?1.17:.94
+  const armRate=compact?1.22:1,bodyRadius=compact?.99:1.33
   scene.add(root)
   let yaw=0,travel=0,stamp=0,turn=0,speed=0,load=0,task=null,moved=0,active=false
   const p=root.position
@@ -58,10 +64,10 @@ export function operator(scene,sim,world,message,keys){
     const h=point.y-y
     if(h<.04)return
     stream.visible=true
-    const width=Math.sqrt(clamp(rate/3,.01,1)),a=side.x,b=side.z
+    const sheet=width*Math.sqrt(clamp(rate/(3*volumeScale),.01,1)),a=side.x,b=side.z
     for(let i=0;i<rows;i++){
       const t=i/(rows-1),f=t*(.39+.61*t),wave=t*15-clock*19
-      const w=width*(.58-.27*t),r=width*(.19-.068*t)
+      const w=sheet*(.58-.27*t),r=sheet*(.19-.068*t)
       for(let j=0;j<sides;j++){
         const angle=j*Math.PI*2/sides
         const n=1+.13*Math.sin(wave+angle*3)+.09*Math.cos(2.4*wave+angle)
@@ -76,8 +82,8 @@ export function operator(scene,sim,world,message,keys){
   }
   function splash(x,y,z,strength){
     const vx=R()*3.7,vz=R()*3.7
-    parts.push({x:x+R()*.63,y:y+.025,z:z+R()*.63,vx,vz,vy:(.68+Math.random()*1.9)*strength,
-      s:.014+Math.random()*.032,liquid:true,tint:turbidity,age:0})
+    parts.push({x:x+R()*.63*width,y:y+.025,z:z+R()*.63*width,vx,vz,vy:(.68+Math.random()*1.9)*strength*scale,
+      s:(.014+Math.random()*.032)*scale,liquid:true,tint:turbidity,age:0})
   }
   function emit(x,z,q,fall,liquid,dt){
     const point=tip.getWorldPosition(toothPosition),depth=sim.depth(x,z)
@@ -85,21 +91,21 @@ export function operator(scene,sim,world,message,keys){
     side.set(0,0,1).transformDirection(tip.matrixWorld)
     if(liquid || depth>.05){
       world.disturb(x,z)
-      drops+=q*(liquid?105:45)
+      drops+=q*(liquid?105:45)/(scale*scale)
       for(;drops>=1;drops--)splash(x,surface,z,fall?1:.67)
     }
     if(liquid && fall)pour(point,x,surface,z,q/Math.max(.0001,dt))
-    grains+=q*(liquid?(fall?85:0):fall?107:53)
+    grains+=q*(liquid?(fall?85:0):fall?107:53)/(scale*scale)
     const speed=fall?1.18:0
     const air=Math.max(.12,(Math.sqrt(speed*speed+19.62*Math.max(0,point.y-ground))-speed)/9.81)
     for(;grains>=1;grains--){
-      const u=R()*1.16
-      const px=fall?point.x+u*side.x:x+R()*.82
-      const pz=fall?point.z+u*side.z:z+R()*.82
+      const u=R()*1.16*width
+      const px=fall?point.x+u*side.x:x+R()*.82*width
+      const pz=fall?point.z+u*side.z:z+R()*.82*width
       parts.push({x:px,y:fall?point.y+R()*.12:ground+.14,z:pz,
         vx:R()*1.8+(fall?(x-point.x)/air:0),vz:R()*1.8+(fall?(z-point.z)/air:0),
         vy:fall?-speed+R():Math.random()*1.92,
-        s:liquid?.014+Math.random()*.034:(.048+Math.random()**2*(fall?.145:.065))*(1+.21*soilMoisture),
+        s:scale*(liquid?.014+Math.random()*.034:(.048+Math.random()**2*(fall?.145:.065))*(1+.21*soilMoisture)),
         liquid,tint:liquid?turbidity:soilMoisture,age:0})
     }
   }
@@ -172,15 +178,22 @@ export function operator(scene,sim,world,message,keys){
     // toggling modes with a loaded bucket never converts soil into water.
     if(!(amount>0))return false
     const wet=liquid?1:wetness(x,z,sim.depth(x,z))
+    if(drop&&!liquid)sim.projects?.observeFill(x,z)
     const q=drop
       ? liquid?sim.pourWater(x,z,amount,turbidity):sim.drop(x,z,radius,amount)
       : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount)
-    if(!(q>0))return false
+    // Float32 elevation writes lose precision high on the slopes, sometimes
+    // leaving a final few mL too small to register in any destination cell.
+    const emptying=drop&&amount>=load
+    if(!(q>0)){
+      if(emptying&&!liquid&&load<.00001)load=soilMoisture=0
+      return false
+    }
     if(drop){
       motion.dump+=q
       if(!liquid){moved+=q;sim.projects?.place(x,z,radius,q)}
       load=Math.max(0,load-q)
-      if(load<.000001)load=0
+      if(emptying&&load<.00001)load=0
     }else{
       motion.dig+=q
       if(liquid)turbidity=(turbidity*load+(sim.lastScoopTurbidity||0)*q)/(load+q)
@@ -204,14 +217,14 @@ export function operator(scene,sim,world,message,keys){
   }
   function check(x,z,drop=load>0,waterMode=world.waterMode){
     const d=Math.hypot(x-p.x,z-p.z)
-    if(d<(drop?2.75:3.3))return 'Too close to the tracks'
-    if(d>(drop?10.03:9.55))return 'Out of reach · drive closer'
+    if(d<(drop?2.75:3.3)*scale)return 'Too close to the tracks'
+    if(d>(drop?10.03:9.55)*scale)return 'Out of reach · drive closer'
     if(Math.max(Math.abs(x),Math.abs(z))>workLimit)return 'Outside the clearing'
     if(!drop){
       const liquid=load?water>0:waterMode
       const depth=liquid?sim.depth(x,z):0
       if(liquid && depth<=.004)return 'Choose a spot with standing water'
-      if(sim.ground(x,z)+depth<p.y-4.1)return 'Dig limit reached'
+      if(sim.ground(x,z)+depth<p.y-4.1*scale)return 'Dig limit reached'
     }
     return ''
   }
@@ -221,10 +234,10 @@ export function operator(scene,sim,world,message,keys){
     const heading=solve(x,h,z,-1.6)[0]
     const dir=new V(1,0,0).applyAxisAngle(up,heading).applyQuaternion(root.quaternion)
     dir.y=0;dir.normalize()
-    const span=liquid?3.68:2.86
-    const reach=Math.min(d+span*.5,10.12)
-    const length=Math.min(span,reach-3.1)
-    const open=clamp(-1.23+.055*(reach-6),-1.4,-1)
+    const span=(liquid?3.68:2.86)*scale
+    const reach=Math.min(d+span*.5,10.12*scale)
+    const length=Math.min(span,reach-3.1*scale)
+    const open=clamp(-1.23+.055*(reach/scale-6),-1.4,-1)
     // Sample the uncut face once. Reading back the freshly cut bottom as
     // a new target each frame would make the stroke burrow down forever.
     const n=20,profile=[]
@@ -232,7 +245,8 @@ export function operator(scene,sim,world,message,keys){
       const offset=reach-d-length*i/n
       const px=x+dir.x*offset,pz=z+dir.z*offset,ground=sim.ground(px,pz)
       const depth=liquid?sim.depth(px,pz):0
-      profile.push({x:px,z:pz,top:ground+depth,bottom:liquid?Math.max(ground+.006,ground+depth-.89):ground-.7})
+      const bite=compact?(liquid?.37:.36):(liquid?.89:.7)
+      profile.push({x:px,z:pz,top:ground+depth,bottom:liquid?Math.max(ground+.006,ground+depth-bite):ground-bite})
     }
     const first=profile[0],last=profile[n]
     function path(t){
@@ -242,12 +256,12 @@ export function operator(scene,sim,world,message,keys){
       // roll back as the heel passes into the trench cut by the teeth.
       const bite=ease(Math.min(1,t/(liquid?.115:.19)))
       const exit=ease(clamp((t-.8)/.2,0,1))
-      const y=T.MathUtils.lerp(top+.065,bottom,bite)+(liquid?.12:.35)*exit
+      const y=T.MathUtils.lerp(top+.065*scale,bottom,bite)+(liquid?.12:.35)*scale*exit
       const pitch=T.MathUtils.lerp(open,liquid?-2.41:-2.3,t*(.68+.32*t))
       return solve(T.MathUtils.lerp(a.x,b.x,f),y,T.MathUtils.lerp(a.z,b.z,f),pitch)
     }
-    const reachPose=solve(first.x,Math.max(first.top+1.35,p.y+1.04),first.z,open+.08)
-    const clear=solve(last.x,Math.max(last.top+1.12,p.y+.83),last.z,liquid?-2.78:-2.42)
+    const reachPose=solve(first.x,Math.max(first.top+1.35*scale,p.y+1.04*scale),first.z,open+.08)
+    const clear=solve(last.x,Math.max(last.top+1.12*scale,p.y+.83*scale),last.z,liquid?-2.78:-2.42)
     return {path,reachPose,clear}
   }
   function command(x,z,drop=load>0){
@@ -260,8 +274,8 @@ export function operator(scene,sim,world,message,keys){
     const h=sim.ground(x,z)+depth,d=Math.hypot(p.x-x,p.z-z)
     const a=read()
     const plan=drop?null:planCut(x,h,z,d,liquid)
-    const open=drop?solve(x,h+1.52,z,-1.98):plan.reachPose
-    const hoist=solve(x,Math.max(h+1.79,p.y+1.55),z,drop?-1.22:-2.42)
+    const open=drop?solve(x,h+1.52*scale,z,-1.98):plan.reachPose
+    const hoist=solve(x,Math.max(h+1.79*scale,p.y+1.55*scale),z,drop?-1.22:-2.42)
     const lift=[a[0],Math.max(.61,a[1]),Math.min(a[2],-1.08),a[3]]
     // Retract while curling to keep the mouth upright during water transport.
     const carry=angle=>[angle,.49,-1.87,-1.62]
@@ -271,7 +285,7 @@ export function operator(scene,sim,world,message,keys){
     if(drop){
       task.volume=load
       task.poses=[a,loaded?carry(a[0]):lift,loaded?carry(open[0]):open,
-        solve(x,h+1.22,z,-.8),solve(x,h+1.4,z,-.58),hoist]
+        solve(x,h+1.22*scale,z,-.8),solve(x,h+1.4*scale,z,-.58),hoist]
       task.dur=[.29,duration,loaded?.85:.42,liquid?.96:.71,.55]
     }else{
       task.path=plan.path
@@ -291,10 +305,10 @@ export function operator(scene,sim,world,message,keys){
     const push=type==='Fell'||type==='Pry'
     const a=read()
     const lift=[a[0],Math.max(.63,a[1]),Math.min(a[2],-1.09),a[3]]
-    const height=Math.max(y+1.5,p.y+1.94)
-    const approach=solve(x-dir.x*.37,height,z-dir.z*.37,-1.62)
+    const height=Math.max(y+1.5*scale,p.y+1.94*scale)
+    const approach=solve(x-dir.x*.37*scale,height,z-dir.z*.37*scale,-1.62)
     const work=solve(x,y,z,-1.56)
-    const follow=push?solve(x+dir.x*.84,y+.21,z+dir.z*.84,-1.32):work
+    const follow=push?solve(x+dir.x*.84*scale,y+.21*scale,z+dir.z*.84*scale,-1.32):work
     const hoist=solve(x,height,z,type==='Lift'?-2.07:-1.64)
     task={x,z,h:y,wood:type,mt:0,j:0,onContact,
       poses:[a,lift,approach,work,follow,hoist],
@@ -305,7 +319,7 @@ export function operator(scene,sim,world,message,keys){
   function advanceTask(dt){
     let changed=false
     const a=task
-    a.mt+=dt
+    a.mt+=dt*armRate
     const j=a.j,old=a.poses[j],next=a.poses[j+1]
     const fraction=Math.min(1,a.mt/a.dur[j]),r=ease(fraction)
     const drawing=a.path&&j===3
@@ -322,7 +336,7 @@ export function operator(scene,sim,world,message,keys){
       const amount=(r-(a.done||0))*a.volume
       a.done=r
       const requested=fraction===1?load:Math.min(load,amount)
-      changed=transfer(a.x,a.z,1.32,requested,true,a.water,dt)
+      changed=transfer(a.x,a.z,1.32*scale,requested,true,a.water,dt)
     }
     if(fraction===1 || (drawing && load>=capacity-1e-7)){
       if(drawing)a.poses[j+1]=read()
@@ -337,39 +351,42 @@ export function operator(scene,sim,world,message,keys){
   function align(dt){
     const C=Math.cos(yaw),S=Math.sin(yaw)
     const h=(dx,dz)=>sim.ground(p.x+dx*C+dz*S,p.z-dx*S+dz*C)
-    const front=(h(1.7,-1.12)+h(1.7,1.12))*.5,back=(h(-1.7,-1.12)+h(-1.7,1.12))*.5
-    const pitch=clamp(Math.atan2(front-back,3.4),-.49,.49)
-    const roll=clamp(Math.atan2(h(0,-1.12)-h(0,1.12),2.24),-.38,.38)
+    const axle=1.7*scale,track=compact?trackOffset:1.12
+    const front=(h(axle,-track)+h(axle,track))*.5,back=(h(-axle,-track)+h(-axle,track))*.5
+    const pitch=clamp(Math.atan2(front-back,2*axle),-.49,.49)
+    const roll=clamp(Math.atan2(h(0,-track)-h(0,track),2*track),-.38,.38)
     const f=Math.min(1,dt*9)
     root.rotation.order='YXZ';root.rotation.y=yaw
     root.rotation.z+=(pitch-root.rotation.z)*f;root.rotation.x+=(roll-root.rotation.x)*f
-    p.y+=(Math.max((front+back)*.5,h(0,0)-.025)-.038*sim.moisture(p.x,p.z)-p.y)*f
+    p.y+=(Math.max((front+back)*.5,h(0,0)-.025*scale)-.038*scale*sim.moisture(p.x,p.z)-p.y)*f
   }
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
   function drive(dt){
     let changed=false
     const wet=sim.moisture(p.x,p.z),traction=1-.5*wet
-    const v=axis('KeyW','KeyS')*1.52*traction,spin=axis('KeyA','KeyD')*.62*dt*traction
+    const v=axis('KeyW','KeyS')*forwardRate*traction,spin=axis('KeyA','KeyD')*turnRate*dt*traction
     yaw+=spin;turn+=spin
     speed+=(v-speed)*Math.min(1,dt*(v?2.95:6))
     if(Math.abs(speed)<.01&&!v)speed=0
     const dx=Math.cos(yaw),dz=-Math.sin(yaw),dir=Math.sign(speed)
     const nx=p.x+dx*speed*dt,nz=p.z+dz*speed*dt
-    if((v&&world.blocked?.(nx+dx*dir*1.72,nz+dz*dir*1.72))||Math.abs(nx)>travelX||Math.abs(nz)>travelZ||sim.depth(nx+dx*dir*1.65,nz+dz*dir*1.65)>1.12||
-       Math.abs(sim.ground(nx+dx*dir*1.7,nz+dz*dir*1.7)-p.y)>1.18){
+    const lead=dir*scale
+    if((v&&world.blocked?.(nx+dx*lead*1.72,nz+dz*lead*1.72,bodyRadius))||Math.abs(nx)>travelX||Math.abs(nz)>travelZ||sim.depth(nx+dx*lead*1.65,nz+dz*lead*1.65)>1.12*scale||
+       Math.abs(sim.ground(nx+dx*lead*1.7,nz+dz*lead*1.7)-p.y)>1.18*scale){
       if(v)message('Path blocked · reverse or turn')
       speed=0
     }else{
       p.x=nx;p.z=nz;travel+=speed*dt
-      stamp+=Math.abs(speed*dt)+Math.abs(spin*1.2)
-      if(stamp>.21){
-        for(const s of [-1,1])world.imprint(p.x+dx*s*1.78,p.z+dz*s*1.78,yaw)
-        const offset=Math.sign(speed)*1.69
-        if(dust)for(const tread of [-1.22,1.22]){
-          const rear=speed?-offset:Math.sign(spin*tread)*1.69
+      stamp+=Math.abs(speed*dt)+Math.abs(spin*1.2*scale)
+      if(stamp>.21*scale){
+        for(const s of [-1,1])world.imprint(p.x+dx*s*1.78*scale,p.z+dz*s*1.78*scale,yaw,scale)
+        const offset=lead*1.69
+        const spacing=compact?trackOffset:1.22
+        if(dust)for(const tread of [-spacing,spacing]){
+          const rear=speed?-offset:Math.sign(spin*tread)*1.69*scale
           dust.disturb(p.x+dx*rear+dz*tread,p.z+dz*rear-dx*tread)
         }
-        sim.rut(p.x+dx*offset,p.z+dz*offset,yaw)
+        sim.rut(p.x+dx*offset,p.z+dz*offset,yaw,scale)
         changed=true
         stamp=0
       }
@@ -377,10 +394,10 @@ export function operator(scene,sim,world,message,keys){
     const a=read()
     const cutting=keys.has('KeyF')||keys.has('KeyG')||keys.has('KeyH')
     if(cutting)teeth(from)
-    house.rotation.y+=axis('KeyQ','KeyE')*dt*.94
-    boom.rotation.z=clamp(a[1]+axis('KeyR','KeyF')*dt*.38,-.37,1.29)
-    stick.rotation.z=clamp(a[2]+axis('KeyT','KeyG')*dt*.61,-2.81,-.12)
-    bucket.rotation.z=clamp(a[3]+axis('KeyY','KeyH')*dt*.99,-2,1.08)
+    house.rotation.y+=axis('KeyQ','KeyE')*dt*swingRate
+    boom.rotation.z=clamp(a[1]+axis('KeyR','KeyF')*dt*.38*armRate,-.37,1.29)
+    stick.rotation.z=clamp(a[2]+axis('KeyT','KeyG')*dt*.61*armRate,-2.81,-.12)
+    bucket.rotation.z=clamp(a[3]+axis('KeyY','KeyH')*dt*.99*armRate,-2,1.08)
     const point=tip.getWorldPosition(new V())
     const ground=sim.ground(point.x,point.z)
     const attack=boom.rotation.z+stick.rotation.z+bucket.rotation.z
@@ -388,13 +405,13 @@ export function operator(scene,sim,world,message,keys){
     // The teeth push through the heightfield only while hydraulics are engaged.
     // A closed or fully loaded bucket stops cutting.
     const liquid=load?water>0:!!world.waterMode
-    const engage=!world.woodMode&&cutting&&reach>2.65&&attack<-.5&&attack>-3.24&&load<capacity
-    const limit=ground-(engage&&!liquid?.26:.025)
-    if(point.y<limit)boom.rotation.z+=Math.min(1.42*dt,(limit-point.y)/Math.max(1.5,reach-.9))
+    const engage=!world.woodMode&&cutting&&reach>2.65*scale&&attack<-.5&&attack>-3.24&&load<capacity
+    const limit=ground-(engage&&!liquid?.26:.025)*scale
+    if(point.y<limit)boom.rotation.z+=Math.min(1.42*dt*armRate,(limit-point.y)/Math.max(1.5*scale,reach-.9*scale))
     if(engage){
       changed=cut(liquid,dt)||changed
-    }else if(keys.has('KeyY')&&attack>-.97&&load>0&&reach>2.7){
-      changed=transfer(point.x,point.z,1.26,Math.min(load,dt*2.35),true,liquid,dt)||changed
+    }else if(keys.has('KeyY')&&attack>-.97&&load>0&&reach>2.7*scale){
+      changed=transfer(point.x,point.z,1.26*scale,Math.min(load,dt*2.35*volumeScale*armRate),true,liquid,dt)||changed
     }
     active=Boolean(speed||spin||motion.dig||motion.dump||read().some((v,i)=>Math.abs(a[i]-v)>.00001))
     return changed
@@ -411,20 +428,22 @@ export function operator(scene,sim,world,message,keys){
     const hz=dt>0?1/dt:0
     const spin=Math.abs(turn-startTurn)*hz
     // Outer tread speed includes differential steering around the pivot.
-    motion.drive=Math.min(1,(Math.abs(travel-startTravel)*hz+1.245*spin)/1.52)
-    motion.turn=Math.min(1,spin/.62)
-    motion.swing=Math.min(1,Math.abs(wrap(house.rotation.y-before[0]))*hz/.94)
+    motion.drive=Math.min(1,(Math.abs(travel-startTravel)*hz+trackOffset*spin)/forwardRate)
+    motion.turn=Math.min(1,spin/turnRate)
+    motion.swing=Math.min(1,Math.abs(wrap(house.rotation.y-before[0]))*hz/swingRate)
     motion.hydraulic=Math.min(1,hz*Math.hypot(
       (boom.rotation.z-before[1])/.38,
       (stick.rotation.z-before[2])/.61,
       (bucket.rotation.z-before[3])/.99
-    )/1.35)
-    motion.dig=Math.min(1,motion.dig*hz/3)
-    motion.dump=Math.min(1,motion.dump*hz/3)
+    )/(1.35*armRate))
+    motion.dig=Math.min(1,motion.dig*hz/(3*volumeScale))
+    motion.dump=Math.min(1,motion.dump*hz/(3*volumeScale))
     locateTip()
     return dirty
   }
   function restore(s){
+    task=null;active=false;travel=stamp=speed=grains=drops=0;turn=s.yaw
+    parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
     soilMoisture=s.soilMoisture??0;turbidity=s.turbidity??0
@@ -434,5 +453,6 @@ export function operator(scene,sim,world,message,keys){
     locateTip()
   }
   function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,moved,pose:read()}}
-  return {root,house,tip,motion,command,workWood,check,update,state,restore,get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get moved(){return moved},get yaw(){return yaw}}
+  return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,
+    get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get moved(){return moved},get yaw(){return yaw}}
 }

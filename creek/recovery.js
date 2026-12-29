@@ -8,12 +8,18 @@ export function makeRecovery(sim){
   if(!sim.logged)return null
   const {bed,water,initialWater}=sim
   const projects=sim.terraced?(sim.projects=makeProjects(sim)):null
-  const bands=projects?.zones.map(()=>({established:0,fringe:0}))
-  const byRow=bands&&Array.from({length:N},(_,j)=>bands[projects.zoneAt((j-(N-1)/2)*S)])
   const green=sim.recovery=new Float32Array(bed.length)
   const damp=sim.bankDamp=new Float32Array(bed.length)
   const previous=bed.slice(),front=new Int32Array(bed.length),next=new Int32Array(bed.length)
   const head=new Float32Array(bed.length)
+  // Thin, persistent flow can nurse a dry gully. The stripped hillsides
+  // recover more slowly than the floodplain, even during a wet spell.
+  const upland=new Uint8Array(bed.length)
+  for(const s of sim.tributaries||[]){
+    const mid=(N-1)/2
+    for(let z=s.z-4;z<=s.z+4;z+=S)for(let x=s.x-3.5;x<s.mouthX-1;x+=S)
+      upland[(mid+z/S)*N+mid+x/S]=1
+  }
   sim.recoveryAt=(x,z)=>sample(green,x,z)
   sim.habitatRecovery=0
   let pending=0
@@ -22,7 +28,7 @@ export function makeRecovery(sim){
     damp.fill(0)
     head.fill(-Infinity)
     for(let i=0;i<water.length;i++){
-      if(initialWater[i]>=.012||water[i]<.045)continue
+      if(initialWater[i]>=.012||water[i]<(upland[i]?.025:.045))continue
       head[i]=bed[i]+water[i]+.37
       damp[i]=1
       front[n++]=i
@@ -47,34 +53,20 @@ export function makeRecovery(sim){
       const tmp=from;from=to;to=tmp
     }
     projects?.update(dt)
-    if(bands)for(const b of bands)b.established=b.fringe=0
     let established=0,fringe=0
     for(let i=0;i<green.length;i++){
       const depth=water[i],supply=damp[i]*Math.min(1,(.44-depth)/.16)
       if(Math.abs(previous[i]-bed[i])>.035)green[i]=0
-      else if(supply>0)green[i]=Math.min(1,green[i]+dt*supply/360)
+      else if(supply>0)green[i]=Math.min(1,green[i]+dt*supply/(upland[i]?780:360))
       else green[i]=Math.max(0,green[i]-dt/(depth>.44?70:220))
       if(supply>0){
         established+=green[i]*S*S
         fringe+=S*S
-        if(bands){
-          const b=byRow[Math.floor(i/N)]
-          b.established+=green[i]*S*S
-          b.fringe+=S*S
-        }
       }
     }
     previous.set(bed)
     // A broad but newly flooded basin still needs time to establish.
-    if(projects){
-      let sum=0
-      for(const z of projects.zones){
-        const b=bands[z.id]
-        z.cover=Math.min(1,b.established/Math.max(68,b.fringe*.58))
-        sum+=z.cover
-      }
-      sim.habitatRecovery=sum/3
-    }else sim.habitatRecovery=Math.min(1,established/Math.max(135,fringe*.58))
+    sim.habitatRecovery=Math.min(1,established/Math.max(projects?192:135,fringe*.58))
   }
   return {
     update(dt){

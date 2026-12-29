@@ -1,62 +1,46 @@
-import {reachArea} from './projects.js'
-
 // Each point comes from a current condition in the valley. Surplus water
 // cannot offset missing habitat or a lack of returning wildlife.
 export const goals={area:700,flowers:120,reeds:120,trees:3,ducks:4,loads:40}
 export const expertGoals={...goals,area:900}
 export const treeThreshold=50
 const fraction=(value,goal)=>Math.max(0,Math.min(1,value/goal))
-export function restoration(area,habitat={},ducks=0,projects=null){
+export function restoration(area,habitat={},ducks=0,projects=null,logged=false,bankRecovery=0){
   const {flowers=0,reeds=0,trees=0,loads=0}=habitat
-  if(projects){
-    // Each reach gets its own plant allowance. A wide pond in one reach
-    // cannot supply another one's nursery, functioning inlet or impoundment.
-    const zones=projects.zones.map((zone,i)=>({...zone,...habitat.zones?.[i]}))
-    const sum=fn=>zones.reduce((total,z)=>total+fn(z),0)
-    const dams=sum(z=>Number(z.dam)),channels=sum(z=>Number(z.channel))
-    const water=3*(dams+channels)+4*sum(z=>fraction(z.area,reachArea))+5*fraction(area,expertGoals.area)
-    const credited=key=>sum(z=>Math.min(expertGoals[key]/3,z[key]||0))
-    const flowers=credited('flowers'),reeds=credited('reeds'),trees=credited('trees')
-    const greenery=10*fraction(flowers,goals.flowers)+10*fraction(reeds,goals.reeds)+15*fraction(trees,goals.trees)
-    // Mallards benefit from the shallow channels and the colony from the
-    // retained water. Both need habitat distributed along the whole stream.
-    const wildlife=5*channels*fraction(ducks,goals.ducks)+5*dams*fraction(loads,goals.loads)
-    const percent=Math.floor(water+greenery+wildlife)
-    return {area,flowers,reeds,trees,ducks,loads,water,greenery,wildlife,percent,zones,dams,channels}
-  }
-  const water=35*fraction(area,goals.area)
-  const greenery=10*fraction(flowers,goals.flowers)+10*fraction(reeds,goals.reeds)+15*fraction(trees,goals.trees)
-  const wildlife=15*fraction(ducks,goals.ducks)+15*fraction(loads,goals.loads)
-  const percent=Math.floor(water+greenery+wildlife)
-  return {area,flowers,reeds,trees,ducks,loads,water,greenery,wildlife,percent}
+  // Every wet square metre, plant and animal belongs to the same valley.
+  // Expert asks for six enduring works in any combination after the first
+  // two impoundments and one channel. Live spring outlets count as channels.
+  const dams=projects?.dams??0,channels=projects?.channels??0
+  const works=Math.min(2,dams)+Math.min(1,channels)+
+    Math.min(3,Math.max(0,dams-2)+Math.max(0,channels-1))
+  const coverage=fraction(area,projects?expertGoals.area:goals.area)
+  const water=projects?17*coverage+3*works:35*coverage
+  const habitatShare=logged||projects?coverage:1
+  const plants=habitatShare*(10*fraction(flowers,goals.flowers)+10*fraction(reeds,goals.reeds)+15*fraction(trees,goals.trees))
+  const wildlife=habitatShare*(15*fraction(ducks,goals.ducks)+15*fraction(loads,goals.loads))
+  // Early ground cover can earn up to four of the plant points while the
+  // canopy establishes. Full credit still requires all three plant targets.
+  const greenery=plants+4*bankRecovery*(1-plants/35)
+  const total=water+greenery+wildlife
+  const percent=total>0&&total<10?Math.max(.1,Math.floor(total*10)/10):Math.floor(total)
+  return {area,flowers,reeds,trees,ducks,loads,water,greenery,wildlife,percent,dams,channels,works,expert:!!projects}
 }
 
 export function objective(s,logged=false){
   if(s.percent===100)return 'Valley restored'
-  if(s.zones){
-    const order=[s.zones[1],s.zones[0],s.zones[2]]
-    const pending=order.find(z=>!z.dam||!z.channel)
-    if(pending){
-      const name=pending.name
-      if(!pending.dam){
-        if(pending.pond)return name+' · Water is backing up. Hold the pond for 15 seconds to confirm the dam.'
-        if(pending.fill>1)return name+' · Check for a gap across the current. Extend the low dam until the upstream water rises.'
-        if(name==='Middle')return 'Build a low dam in each reach and dig a channel into each eastern hollow. Press B for the first dam and V to survey.'
-        return name+' · Follow the west bank '+(name==='North'?'upstream':'downstream')+' to the next marker. Build a low dam across the current.'
-      }
-      if(pending.inlet)return name+' · Keep the side channel connected for 15 seconds.'
-      return name+' · Cut through the east bank about 5 m upstream of your dam. Clear the full inlet so water reaches the hollow.'
-    }
-    const low=order.find(z=>z.area<reachArea)
-    if(low||s.area<expertGoals.area)return (low?low.name+' · ':'')+'Widen the inlet and close low gaps. Retain at least '+reachArea+' m² in each reach and 900 m² overall.'
-    if(s.flowers<goals.flowers||s.reeds<goals.reeds)return 'Protect damp banks and shallow pools in every reach. Each needs 40 established flowers and 40 reeds.'
-    if(s.trees<goals.trees)return 'Protect the emerging forest. Leave space on damp exposed banks for one mature tree in each reach.'
+  if(s.expert){
+    if(!s.dams&&!s.channels)return 'Explore both banks with O. Build a low dam or track a hillside spring with I. Every new wetland counts.'
+    if(s.dams<2)return 'Retain water behind two separate low dams. Try a narrow bend with a natural hollow nearby.'
+    if(!s.channels)return 'Open a side channel from a pool to dry ground on either bank, or reconnect a hillside spring.'
+    if(s.works<6)return 'Add another working dam or flowing channel anywhere in the valley. Keep each connection wet for 15 seconds.'
+    if(s.area<expertGoals.area)return 'Reach 900 m² of new wetland. Use the contours to find low ground near your existing pools.'
+    if(s.flowers<goals.flowers||s.reeds<goals.reeds)return 'Protect damp banks and shallow pools until flowers and reeds take root.'
+    if(s.trees<goals.trees)return 'Keep damp banks exposed while the new trees mature.'
     if(s.ducks<goals.ducks)return 'Give the mallards room to land. Keep the machine away from sheltered shallows.'
     return 'Leave branches close to the creek for the beaver colony to build and repair its dams.'
   }
-  if(logged&&s.area<50)return 'Build a starter dam across the creek. Then use Survey (V) to find the low points on the east bank.'
-  if(logged&&s.area<475)return 'Dig a side channel east from the pond, just upstream of your dam. Cut through both ridges and keep the spoil clear of the inlet.'
-  if(logged&&s.area<goals.area)return 'Look for water spilling around the east end of your dam. Extend the dam with spoil from the ridges to raise the pond.'
+  if(logged&&s.area<50)return 'Use Survey (V) to find a low bank. Build a dam just downstream to hold water beside it.'
+  if(logged&&s.area<475)return 'Follow a low pass on either bank. Open a channel to a hollow and keep spoil clear of the inlet.'
+  if(logged&&s.area<goals.area)return 'Follow the water. Extend a leaking dam, dig another inlet or start a new pond at a narrow bend.'
   if(logged&&(s.flowers<goals.flowers||s.reeds<goals.reeds))return 'Keep water in the hollows for several minutes. Leave some banks exposed for flowers and trees, and shallow pools for reeds.'
   if(s.area<90)return 'Spread water onto the floodplain. Build a low dam or open a channel to a shallow bank.'
   if(s.flowers<goals.flowers || s.reeds<goals.reeds)return 'Keep the banks damp for flowers and the shallows wet for reeds. Deep water can drown young plants.'

@@ -7,7 +7,7 @@ export function makeRadar(sim,op){
   const extent=(N-1)*4
   const base=document.createElement('canvas');base.width=base.height=extent
   const b=base.getContext('2d'),U=8
-  const cover=sim.logged?sim.bed.map((_,i)=>forestCover((i%N-(N-1)/2)*S,((i/N|0)-(N-1)/2)*S)):null
+  const cover=sim.logged?sim.bed.map((_,i)=>forestCover((i%N-(N-1)/2)*S,((i/N|0)-(N-1)/2)*S,sim)):null
   function land(){
     const a=sim.bed
     b.fillStyle='#414c39';b.fillRect(0,0,extent,extent)
@@ -52,7 +52,7 @@ export function makeRadar(sim,op){
     }
     map.putImageData(im,0,0)
   }
-  return function radar(angle,dirty){
+  return function radar(angle,dirty,source){
     if(dirty)water()
     const {x,z}=op.root.position
     c.clearRect(0,0,410,410);c.save();c.translate(205,205)
@@ -67,6 +67,12 @@ export function makeRadar(sim,op){
     const shade=c.createRadialGradient(0,0,45,0,0,174)
     shade.addColorStop(0,'#0000');shade.addColorStop(1,'#0e201d87');circle(174,shade)
     c.setLineDash([6,7]);circle(80,'#fdfde986',2);c.setLineDash([])
+    if(source){
+      const dx=source.x-x,dz=source.z-z,scale=Math.min(U,158/Math.hypot(dx,dz))
+      c.save();c.translate(dx*scale,dz*scale)
+      circle(14,'#0c202a');circle(11,'#8becfd',4);circle(4,'#8becfd')
+      c.restore()
+    }
     c.rotate(-angle)
     c.fillStyle='#fff3';c.beginPath();c.moveTo(0,0);c.lineTo(-45,-94);c.lineTo(45,-94);c.fill()
     c.rotate(Math.PI/2+angle-op.yaw)

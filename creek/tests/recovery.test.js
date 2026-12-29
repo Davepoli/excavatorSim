@@ -74,3 +74,21 @@ test('local growth persists through saves and recedes after drowning or drainage
   assert.equal(sim.habitatRecovery,0)
   assert.ok(sim.recovery.every(v=>v===0))
 })
+
+test('thin sustained flow recovers stripped gullies more slowly than a wet floodplain',()=>{
+  const {sim}=valley()
+  sim.tributaries=[{x:-18,z:-34,mouthX:-4}]
+  const growth=makeRecovery(sim),spring=middle-34*N/S-18/S
+  sim.water[spring]=.003
+  growth.update(60)
+  assert.equal(sim.recovery[spring],0)
+  sim.water[middle]=.1
+  sim.water[spring]=.03
+  growth.update(360)
+  assert.equal(sim.recovery[middle],1)
+  assert.ok(sim.recovery[spring]>.4&&sim.recovery[spring]<.5)
+  assert.ok(sim.recovery[spring+1]>0)
+  assert.equal(sim.recovery[spring+10],0)
+  growth.update(420)
+  assert.equal(sim.recovery[spring],1)
+})

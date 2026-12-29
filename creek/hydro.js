@@ -1,3 +1,5 @@
+import {tributaries,tributaryBed,makeWatershed} from './tributaries.js'
+
 // Heights, distances and times are in metres and seconds. Water is a depth,
 // while flowX[i] and flowZ[i] are face discharges (m²/s) towards +x and +z.
 export const N = 209, S = 0.5
@@ -94,12 +96,75 @@ function shelf(z) {
   return 1-smooth(-13,-9,z)-smooth(5,9,z)
 }
 
+// Relict bends cut into the east bank. Overlapping scour pools leave
+// narrow throats, tributary coves and projecting spurs between the bends.
+function pool(x,z,cx,cz,rx,rz,slope) {
+  const u=x-cx,v=z-cz-u*slope
+  return (u/rx)**2+(v/rz)**2
+}
+
+function backwaters(x,z,y) {
+  const warp=smooth(6,14,x)
+  const u=x+warp*(1.9*noise(x,z,6)+.64*Math.sin(.63*z))
+  const v=z+warp*(2.85*Math.sin(.29*x)+1.85*noise(x,z,10)+.46*noise(x,z,3))
+  const r=Math.sqrt(Math.min(
+    pool(u,v,11,-23.4,8.2,7,-.18),pool(u,v,19,-20.3,9.3,6.7,.26),
+    pool(u,v,27,-18.5,6.4,4.6,-.23),pool(u,v,14,-29,4.7,5.1,-.5),
+    pool(u,v,10,-2.5,6.7,6.4,.17),pool(u,v,18,-4.5,8,4.9,-.08),
+    pool(u,v,26,-.4,7.8,6.4,.21),pool(u,v,29,-6.5,3.4,3.6,.15),
+    pool(u,v,16,.5,4.6,4.6,-.16),
+    pool(u,v,11.7,15.2,6.4,6.2,-.27),pool(u,v,16,21.8,6.8,6.3,.18),
+    pool(u,v,23.4,16,6.3,7.2,-.19),pool(u,v,21,23,4.2,5,.3)
+  ))
+  const detail=noise(x,z,2.4),drift=noise(x,z,6.2)
+  const gravel=.16+.15*r*r+.082*drift+.045*detail+.022*noise(x,z,.83)
+  const hummocks=.33*smooth(.32,.92,detail)+.39*Math.exp(-pool(u,v,19,19,2.2,2.8,-.25))
+  const hills=1.2+.49*drift+.17*detail+Math.max(0,y-1.6)*smooth(20,40,x)
+  const rim=smooth(.94,1.54+.26*drift,r)
+  const grade=shelf(v-1.25)+sea(v)
+  return grade+(gravel+hummocks)*(1-rim)+hills*rim
+}
+
+// On the valley's steep side a buried channel snakes behind the low
+// alluvial bank. Its broad mouths are diggable straight across the bank.
+// The undisturbed bank itself remains high enough to drive along.
+function westBends(x,z,d,grade,y) {
+  if(x> -2 || x< -44 || Math.abs(z)>35)return y
+  const drift=noise(x,z,5),detail=noise(x,z,1.8)
+  const warp=smooth(7,21,-x)
+  const u=x+warp*(1.55*drift+.61*Math.sin(z*.64))
+  const v=z+warp*(1.55*Math.cos(.32*x)+1.4*noise(x,z,8))
+  const high=Math.min(pool(u,v,-15,-22,7.1,6.4,-.28),pool(u,v,-22.3,-18,8.6,5.3,-.38),
+    pool(u,v,-26,-24,7.2,5,.16))
+  const mid=Math.min(pool(u,v,-14,-4,6.8,4.7,.1),pool(u,v,-19,-1,6.3,6.9,-.65),
+    pool(u,v,-24,3,8.5,4.3,.24),pool(u,v,-23,-6.8,6.5,4.3,.32))
+  const low=Math.min(pool(u,v,-13,14,6.6,4.6,-.38),pool(u,v,-17,20,6.3,5,-.35),
+    pool(u,v,-24,22.5,8.4,5.4,.33),pool(u,v,-26.7,17,5.7,5.3,.28))
+  const r=Math.sqrt(Math.min(high,mid,low))
+  if(r>1.92)return y
+  const upper=Math.exp(-4*high),middle=Math.exp(-4*mid),lower=Math.exp(-4*low)
+  const datum=(1.18*upper+.018*middle-1.125*lower)/(upper+middle+lower)
+  // Rocky spurs divide overlapping swales and make each one a pond
+  // instead of an uninterrupted shortcut around the main creek.
+  const spur=1.35*(1-smooth(.02,.74,Math.min(Math.abs(high-mid),Math.abs(low-mid))))
+  const hummock=.57*smooth(.35,.95,noise(x,z,2.7))
+  const bottom=datum+.10+.18*r*r+.067*drift+.037*detail+hummock+spur
+  const bank=grade+.64+.078*drift+.04*detail
+  const inside=(1-smooth(.86,1.8+.11*drift,r))*smooth(8.15,12.5,-x)
+  const sill=smooth(2.4,4,d)*(1-smooth(8,13,-x))*(1-smooth(1.05,1.78,r))
+  const shoulder=y+sill*Math.min(0,bank-y)
+  return shoulder+(bottom-shoulder)*inside
+}
+
 function terracedBed(x,z,y) {
   const across=x-channel(z),d=Math.abs(across)
   const step=shelf(z),base=sea(z)
   const bank=smooth(2.5,4.4,d)*(1-smooth(8,16,d))
-  const natural=y+step+.31*bank*smooth(6,11,Math.abs(z))
-  if(across<0 || z< -35 || z>31)return natural
+  const west=smooth(5,17,-x)
+  const rise=west? shelf(z+west*(4.8*Math.sin(.24*x)+2.5*noise(x,z,9))):step
+  const natural=y+rise+.31*bank*smooth(6,11,Math.abs(z))
+  if(across<0)return westBends(x,z,d,step+base,natural)
+  if(z< -42 || z>38 || x>42)return natural
   const reach=z< -11?-18:z<7?0:18
   const along=z-reach
   const spill=Math.exp(-along*along/10)
@@ -108,17 +173,10 @@ function terracedBed(x,z,y) {
   const notch=Math.exp(-((along+5)**2)/3.2)
   const levee=4.1+.2*noise(x,z,5)+2.4*spill
   const inland=across-levee
-  const rim=Math.max(x-26+1.5*noise(x,z,7),Math.abs(along+2)-9+.5*Math.sin(.53*x))
-  const ridge=Math.max(-inland,rim)
-  // The intervening rock spurs retain the upper bench's elevation as
-  // the creek drops away. A full pocket mustn't spill into the next one.
-  const spur=.76*smooth(6.6,9,Math.abs(along+2))
-  const crest=base+step+1.06+.08*noise(x,z,4)-.27*notch+spur
-  const hummocks=.42*smooth(.25,.91,noise(x,z,2.4))
-  const basin=base+step+.215+.09*noise(x,z,4)+.04*noise(x,z,1.3)+hummocks
+  const crest=base+step+1.06+.08*noise(x,z,4)-.27*notch
   const width=1.8+(reach===0?-.3:.5)*notch
-  const height=crest+(basin-crest)*smooth(.1,width,-ridge)
-  const outside=Math.max(smooth(.1,1.9,-inland),smooth(.1,6,rim))
+  const height=crest+(backwaters(x,z,y)-crest)*smooth(.1,width,inland)
+  const outside=Math.max(smooth(.1,1.9,-inland),smooth(35,42,-z),smooth(31,38,z),smooth(34,42,x))
   return height+(gravel-height)*outside
 }
 
@@ -182,8 +240,13 @@ function woodStrips(faces,a,b,r,along,across,stride) {
 export class Hydro {
   constructor(level='classic') {
     this.terraced=level==='expert'
-    this.logged=this.terraced||level==='logged'
+    this.logged=this.terraced||level==='logged'||level==='logged-v1'
+    const springs=this.terraced||level==='logged'
+    const waterline=z=>sea(z)+(this.terraced?shelf(z):0)
+    this.tributaries=springs?tributaries(channel,waterline):[]
+    this.rain=0;this.rainRate=0;this.springRate=0
     this.reference=new Float64Array(N)
+    this.soilHead=this.terraced?new Float32Array(count):null
     this.bed = new Float32Array(count)
     this.water = new Float32Array(count)
     this.turbidity = new Float32Array(count)
@@ -195,17 +258,22 @@ export class Hydro {
     this.flowZ = new Float32Array(count)
     this.woodFaces = []
     this.inlet = new Float32Array(N)
-    this.inflow = this.terraced?1.3:1.75 // m³/s, shared across the upstream channel
+    this.inflow = this.terraced?.96:springs?1.15:1.75 // m³/s, shared across the upstream channel
     let weights = 0
     for (let j=0; j<N; j++) {
       const z = (j-half)*S
-      const head=this.reference[j]=sea(z)+(this.terraced?shelf(z):0)
+      const head=this.reference[j]=waterline(z)
       for (let k=0; k<N; k++) {
         const x = (k-half)*S, i = j*N+k
         const natural=elevation(x,z)
-        const base = this.bed[i] = this.terraced?terracedBed(x,z,natural):this.logged?loggedBed(x,z,natural):natural
-        const depth = this.water[i] = Math.max(0,head-base)
-        this.wet[i] = 1-smooth(.015,.39,base-head)
+        const valley=this.terraced?terracedBed(x,z,natural):this.logged?loggedBed(x,z,natural):natural
+        const base=this.bed[i]=springs?tributaryBed(this.tributaries[z<0?0:1],x,z,valley,head):valley
+        // A low hollow beyond the levee starts dry, even when it lies
+        // below the elevation of the creek on the opposite side.
+        const datum=this.terraced?head-smooth(3.2,6,Math.abs(x-channel(z)))*Math.max(0,head-base+.32):head
+        if(this.soilHead)this.soilHead[i]=datum
+        const depth = this.water[i] = Math.max(0,datum-base)
+        this.wet[i] = 1-smooth(.015,.39,base-datum)
         this.flowZ[i] = depth**(5/3)*Math.sqrt(.008)/.047
         if (!j) weights += this.inlet[k] = depth**(5/3)
       }
@@ -214,10 +282,14 @@ export class Hydro {
     this.original = this.bed.slice()
     // Let the lower expert discharge travel past both riffles and reach
     // the downstream boundary before taking the initial flood reference.
-    const warmup=this.terraced?1600:680
+    const warmup=springs?1850:680
     for (let i=0; i<warmup; i++) this._advance(.0625)
     this.initialWater = this.water.slice()
+    this.watershed=springs?makeWatershed(this,N,S):null
   }
+
+  weatherState() { return this.watershed?.state()??null }
+  restoreWeather(saved) { this.watershed?.restore(saved) }
 
   ground(x,z) { return sample(this.bed,x,z) }
   depth(x,z) { return sample(this.water,x,z) }
@@ -244,6 +316,7 @@ export class Hydro {
   }
 
   _advance(dt) {
+    this.watershed?.advance(dt)
     const b = this.bed, d = this.water, fx = this.flowX, fz = this.flowZ
     const wet = this.wet, scale = dt/S, last = count-N
     // Upstream source has a fixed discharge. Downstream is an open boundary
@@ -313,7 +386,8 @@ export class Hydro {
       if(h>maximum)maximum=h
       if (h>.002) wet[i]=1
       else if (wet[i]>0) {
-        const base = 1-smooth(.015,.39,b[i]-this.reference[Math.floor(i/N)])
+        const datum=this.soilHead?this.soilHead[i]:this.reference[Math.floor(i/N)]
+        const base = 1-smooth(.015,.39,b[i]-datum)
         wet[i] = base + (wet[i]-base)*dry
       }
     }
@@ -323,17 +397,18 @@ export class Hydro {
 
   // A tread displaces yielding soil into low berms alongside the track.
   // Limit compaction at each grid point so idling cannot carve a trench.
-  rut(x,z,yaw) {
+  rut(x,z,yaw,scale=1) {
     const c=Math.cos(yaw),s=Math.sin(yaw)
+    const offset=scale<1?1.422*scale:1.14
     for(const side of [-1,1]){
-      const tx=x+side*s*1.14,tz=z+side*c*1.14
+      const tx=x+side*s*offset,tz=z+side*c*offset
       const k=Math.round(tx/S+half),j=Math.round(tz/S+half)
       if(k<4||j<4||k>=N-4||j>=N-4)continue
       const i=k+j*N
-      const softness=this.wet[i],limit=.024+.145*softness
-      const delta=Math.min(limit-this.rutDepth[i],.006+.031*softness)
+      const softness=this.wet[i],limit=(.024+.145*softness)*scale
+      const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)
       if(delta<=.00001)continue
-      const q=Math.round(s*1.55)+N*Math.round(c*1.55)
+      const q=Math.round(s*1.55*scale)+N*Math.round(c*1.55*scale)
       this.rutDepth[i]+=delta
       this.bed[i]-=delta;this.bed[i-q]+=delta*.5;this.bed[i+q]+=delta*.5
       if(this.water[i]>.01)this.turbidity[i]=1
