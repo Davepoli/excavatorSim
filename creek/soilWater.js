@@ -19,7 +19,7 @@ export function makeSoilWater(h,N,S,totals){
   function initialize(){
     // Old ponds have had time to wet their lining. Do not remove any
     // surface water to reconstruct historical soil moisture.
-    for(let i=0;i<stored.length;i++)stored[i]=capacity*min(1,max(wet[i]*.72,water[i]*12))
+    for(let i=0;i<stored.length;i++)stored[i]=(h.geology?.capacity[i]??capacity)*min(1,max(wet[i]*.72,water[i]*12))
   }
   initialize()
   function shade(i){
@@ -33,10 +33,14 @@ export function makeSoilWater(h,N,S,totals){
   function receive(i,amount,heavy){
     const sheltered=shade(i),track=min(1,rutDepth[i]*9)
     const bare=h.logged?1-sheltered:0
-    const excess=min(.91,.18*bare+.36*track+.42*stored[i]/capacity)*heavy
+    const pores=h.geology?.capacity[i]??capacity,perm=h.geology?.intake[i]??1
+    const excess=min(.98,min(.91,(.18*bare+.36*track+.42*stored[i]/pores)/Math.sqrt(max(.15,perm)))*heavy
+      +.72*max(0,1-perm))
     const intake=amount*(1-excess)
     const before=stored[i]
-    stored[i]=min(capacity,before+intake*(.26+.26*sheltered))
+    // A cut may expose a smaller pore store. Preserve existing
+    // moisture and let it drain, without a sudden change in water level.
+    stored[i]=before+min(max(0,pores-before),intake*(.26+.26*sheltered))
     const retained=stored[i]-before
     wet[i]=min(1,wet[i]+intake*82)
     if(excess>0)water[i]+=amount-intake
@@ -57,7 +61,8 @@ export function makeSoilWater(h,N,S,totals){
       const d=water[i],s=stored[i]
       losses[i]=0
       if(!d&&!s)continue
-      const trees=shade(i),sat=min(1,s/capacity)
+      const pores=h.geology?.capacity[i]??capacity,perm=h.geology?.intake[i]??1
+      const trees=shade(i),sat=min(1,s/pores)
       // A river cell already touches the water table. Saturated banks and
       // exposed spring eyes offer little further empty pore space.
       const level=h.soilHead?h.soilHead[i]:h.reference[Math.floor(i/N)]
@@ -68,11 +73,11 @@ export function makeSoilWater(h,N,S,totals){
       const wind=1-.59*trees
       if(d>0){
         const air=elapsed*.00000076*drying*wind
-        const seep=elapsed*.00000245*free*(1-.64*compact)*(1-.65*c.winter)
+        const seep=min(max(0,pores-s),elapsed*.00000245*free*perm*(1-.64*compact)*(1-.65*c.winter))
         const loss=air+seep
         if(loss>0){
           water[i]=max(0,d-loss)
-          const removed=d-water[i],ground=min(removed*seep/loss,max(0,capacity-s))
+          const removed=d-water[i],ground=min(removed*seep/loss,max(0,pores-s))
           losses[i]=removed*3600000/elapsed
           evaporated+=removed-ground
           seeped+=ground
@@ -81,13 +86,13 @@ export function makeSoilWater(h,N,S,totals){
       }
       // Drain slowly below the root zone. This is a regional lower
       // boundary sink, not an instant underground pipe to the two springs.
-      const underground=stored[i]*drainFraction
+      const underground=min(stored[i],stored[i]*drainFraction*perm)
       const air=d>0?0:min(stored[i]-underground,elapsed*.0000017*drying*wind*sat)
       stored[i]=max(0,stored[i]-underground-air)
       if(lens)lens.reserve+=underground*area
       drained+=underground
       transpired+=air
-      wet[i]=max(wet[i],min(.74,stored[i]/capacity*.74))
+      wet[i]=max(wet[i],min(.74,stored[i]/pores*.74))
     }
     totals.evaporated+=evaporated*area
     totals.seeped+=seeped*area

@@ -186,7 +186,7 @@ export function makeWatershed(h,N,S){
     let added=0
     if(factor)for(const {i,share} of cells){
       const before=water[i]
-      water[i]+=factor*share
+      water[i]+=factor*share*(1-(h.geology?.seal[i]??0))
       added+=(water[i]-before)*area
     }
     s.firstSeep=Math.max(0,s.firstSeep-added*early/capacity)
@@ -210,7 +210,10 @@ export function makeWatershed(h,N,S){
       if(depth>0){
         const cut=smooth(.05,.42,original[i]-bed[i])
         const rate=(.00021+.0016*(1-sat)**2)*(1-.77*cut)*(1-.40*s.treeCover)
-        water[i]=Math.max(0,depth-dt*rate)
+        // The gravel reach already has its own fast absorption term.
+        // A placed lining must protect it as well as ordinary pore storage.
+        const conductance=Math.min(1,h.geology?.intake[i]??1)
+        water[i]=Math.max(0,depth-dt*rate*conductance)
         const loss=depth-water[i]
         soaked+=loss
         sat=Math.min(1,sat+loss/0.058)

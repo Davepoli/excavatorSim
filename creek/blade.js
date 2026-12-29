@@ -1,4 +1,5 @@
 import {Vector3, MathUtils} from 'three'
+import {blankSoil,fractions} from './geology.js'
 import {N,S} from './hydro.js'
 
 const {clamp}=MathUtils
@@ -31,11 +32,12 @@ export function makeGrader(sim,blade,root){
         if(along<=.28){
           const overlap=clamp(.5+(span*.5-Math.abs(side))/S,0,1)
           const depth=bed[i]-Math.max(edge,original[i]-4.4)
+          if(mode===1&&overlap&&depth>-.055)sim.geology?.compact(i,distance*overlap*1.9)
           if(!overlap||depth<.0001)continue
           // Integrate over travel, not time spent touching the soil. Limit
           // the bite through a tall bank and taper at both blade corners.
           const advance=distance*overlap
-          const shave=Math.min(depth*(1-Math.exp(-7*advance)),1.55*advance)
+          const shave=Math.min(depth*(1-Math.exp(-7*advance)),1.55*advance)*(sim.geology?.bite[i]??1)
           const c=cut[n]??={}
           c.i=i;c.side=side;c.shave=shave
           n++
@@ -51,6 +53,7 @@ export function makeGrader(sim,blade,root){
       }
     }
     if(!n||!m)return 0
+    const amounts=sim.geology?blankSoil():null
     let removed=0
     for(let a=0;a<n;a++){
       const {i,side,shave}=cut[a]
@@ -63,6 +66,7 @@ export function makeGrader(sim,blade,root){
       if(!total)continue
       const before=bed[i]
       bed[i]-=shave
+      sim.geology?.take(i,before,bed[i],amounts)
       const amount=before-bed[i]
       removed+=amount
       rutDepth[i]=Math.max(0,rutDepth[i]-amount)
@@ -70,6 +74,7 @@ export function makeGrader(sim,blade,root){
       for(let b=0;b<m;b++)fill[b].add+=amount*fill[b].weight/total
     }
     if(!removed)return 0
+    const mix=fractions(amounts)
     let balance=removed,peak=fill[0]
     for(let b=0;b<m;b++){
       const f=fill[b],i=f.i
@@ -78,6 +83,7 @@ export function makeGrader(sim,blade,root){
       sim.projects?.observeFill(f.x,f.z,true)
       const before=bed[i]
       bed[i]+=f.add
+      f.before=before
       const gain=bed[i]-before
       balance-=gain
       rutDepth[i]=Math.max(0,rutDepth[i]-gain)
@@ -87,6 +93,10 @@ export function makeGrader(sim,blade,root){
     // Return the rounding residue to the ridge, then use the same wet and
     // dry angle-of-repose limits as a bucket deposit. Water stays in the grid.
     bed[peak.i]+=balance
+    if(sim.geology)for(let b=0;b<m;b++){
+      const f=fill[b]
+      if(f.add)sim.geology.place(f.i,f.before,bed[f.i],mix)
+    }
     sim._slump(k0-4,k0+4,j0-4,j0+4)
     return removed*cell
   }

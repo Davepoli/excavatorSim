@@ -226,7 +226,8 @@ export function makeBucketContents(bucket,inner,scale=1){
   }
   let previous=0,clock=0,slump=0,cross=0,heave=0,velX=0,velZ=0,lastPitch=0
   const origin=vec(),last=vec(),velocity=vec(),speed=vec(),accel=vec(),inverse=new T.Quaternion()
-  return function update(load,liquid,moisture,dt){
+  const neutral=soil.color.clone(),reference=new T.Color(0x956b45)
+  return function update(load,liquid,moisture,dt,soilColor=0x956b45){
     const fluid=liquid>.001
     const f=clamp(load),wet=clamp(moisture)
     mesh.visible=f>.001
@@ -283,6 +284,12 @@ export function makeBucketContents(bucket,inner,scale=1){
     mesh.material=fluid?water:soil
     mesh.renderOrder=fluid?5:0
     mesh.castShadow=!fluid
+    if(!fluid){
+      soil.color.setHex(soilColor)
+      soil.color.r*=neutral.r/reference.r
+      soil.color.g*=neutral.g/reference.g
+      soil.color.b*=neutral.b/reference.b
+    }
     soil.roughness=.93-.55*wet
     for(let j=0;j<=rows;j++){
       const v=j/rows,z=(2*v-1)*width

@@ -673,7 +673,7 @@ export function makeMachine(compact=false){
     hose(house,.146,2.32,.235,2.965,.9,1.85,.442,.505,-.35+.17*s,.044,boom,1);
   }
   let prevTravel,prevTurn,prevBoom,prevStick;
-  function update(load=0,travel=0,turn=0,water=0,soilMoisture=0,dt=0){
+  function update(load=0,travel=0,turn=0,water=0,soilMoisture=0,dt=0,soilColor){
     if(prevTravel!==travel||prevTurn!==turn){
       tracks(travel,turn);
       prevTravel=travel;prevTurn=turn;
@@ -683,7 +683,7 @@ export function makeMachine(compact=false){
       prevBoom=boom.rotation.z;prevStick=stick.rotation.z;
     }
     updateHydraulics();
-    updateContents(load,water,soilMoisture,dt);
+    updateContents(load,water,soilMoisture,dt,soilColor);
   }
   update();
   const machine={root,house,boom,stick,bucket,tip,update,scale,cabEye,trackOffset:trackZ*scale};

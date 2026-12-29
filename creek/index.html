@@ -64,6 +64,10 @@
 <button data-material="soil" aria-pressed="false" title="Dig the bed even under water">Soil</button>
 <button data-material="water" aria-pressed="false" title="Scoop and pour water"><svg viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 1 0 14 0c0-4-5-9-7-13Z"/></svg>Water</button>
 </div>
+<div id="placement" role="group" aria-label="Soil placement" hidden>
+<button id="pile" aria-pressed="true" title="Unload a mound">Pile</button>
+<button id="spread" aria-pressed="false" title="Spread a thin layer in the ring (5)">Spread <kbd>5</kbd></button>
+</div>
 <div id="blade" class="line" role="group" aria-label="Front blade" hidden>
   <span title="Cycle blade height (Z)">Blade <kbd>Z</kbd></span>
   <div class="positions">
@@ -76,6 +80,8 @@
 <div id="probe" class="glass" hidden></div>
 <div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
 <div id="tools">
+<div id="clayKey" class="glass" hidden><span>Shallow clay</span><span>Stronger lining</span></div>
+<button id="clayMap" class="glass" aria-pressed="false" title="Find shallow clay and inspect your lining (6)" hidden><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Clay</button>
 <button id="overview" class="glass" hidden title="Survey the whole creek (O)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg><span id="overviewText">Overview</span></button>
 <button id="contours" class="glass on" title="Toggle survey contours at 25 cm intervals" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M5 6Q10 -1 16 5T20 17Q18 23 10 20T5 6Z M9 9Q13 4 16 12T9 15Q6 13 9 9Z"/></svg>Contours</button>
 <button id="timber" class="glass" title="Fell and move trees (L)"><svg><use href="#tree"/></svg>Timber</button>

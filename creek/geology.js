@@ -1,0 +1,187 @@
+// Material order is part of the save format. Fractions are by loose volume.
+//                  intake  pores(m) bite  slope  scour     dry colour
+const strata=[
+  ['Topsoil',      1,      .014,    1,    1,      1,      0x956b45],
+  ['Sand',         2.2,    .009,    1,    .76,    1.15,   0xd9b479],
+  ['Gravel',       3.6,    .006,    .78,  .91,    .79,    0x938e83],
+  ['Clay',         .12,    .018,    .69,  1.27,   .58,    0xb35c3b],
+  ['Peat',         .52,    .034,    1,    .8,     1,      0x513a2a],
+  ['Bedrock',      .15,    .003,    .04,  2.3,    .025,   0x72787c],
+  ['Silt',         .72,    .016,    .96,  .9,     1,      0xb78a58]
+]
+const [TOP,SAND,GRAVEL,CLAY,PEAT,ROCK,SILT]=strata.map((_,k)=>k)
+const {min,max,sin,cos,exp}=Math
+const n=strata.length
+export const blankSoil=()=>Array(n).fill(0)
+const pure=strata.map((_,k)=>blankSoil().map((_,j)=>Number(j===k)))
+export function fractions(amounts){
+  if(amounts?.length!==n||amounts.some(x=>!Number.isFinite(x)||x<0))return pure[TOP]
+  const sum=amounts.reduce((a,b)=>a+b,0)
+  return sum?amounts.map(x=>x/sum):pure[TOP]
+}
+export function combine(a,volume,b,added){
+  return a.map((v,k)=>(v*volume+b[k]*added)/(volume+added))
+}
+export function describe(mix){
+  const k=mix.indexOf(max(...mix))
+  const clay=Math.round(100*mix[CLAY])
+  const label=strata[k][0]
+  return {label,clay,purity:Math.round(100*mix[k]),color:strata[k][6],details:mix.map((v,k)=>v>=.005?strata[k][0]+' '+Math.round(v*100)+'%':'').filter(Boolean).join(' · ')}
+}
+
+// A column consists of fixed native contacts plus a short stack of actual
+// deposits. Removing a placed layer exposes what was underneath, even when
+// the whole stack lies below original grade. All contacts use world heights.
+export function makeGeology(h,N,S){
+  const {bed,original}=h,size=bed.length,half=(N-1)/2
+  const field=()=>new Float32Array(size)
+  const surface=new Uint8Array(size),sub=new Uint8Array(size)
+  const humus=field(),roof=field(),bottom=field(),rock=field(),fracture=field()
+  const capacity=field(),intake=field(),bite=field(),slope=field(),scour=field()
+  const seal=field(),lining=field(),packing=field(),depth=field()
+  const tint=new Float32Array(4*size),stacks=new Map()
+  const palette=strata.map(s=>[16,8,0].map(shift=>((s[6]>>shift&255)/255)**2.2))
+  for(let i=0;i<size;i++){
+    const j=Math.floor(i/N),x=(i%N-half)*S,z=(j-half)*S
+    const base=original[i],bank=base-h.reference[j]
+    const bar=sin(.37*x+.19*z)+cos(.52*z-.21*x)
+    const fold=sin(.18*x-.21*z)+.61*cos(.35*x+.12*z)+.37*sin(.53*z+.15*x)
+    const creek=h.initialWater[i]>.01
+    surface[i]=creek?(bar>.34?SAND:GRAVEL):bank<.27&&bar<-.46?PEAT:TOP
+    sub[i]=bar>.1?SAND:GRAVEL
+    humus[i]=base-(creek?.12:.23+.055*bar)
+    // Undulating clay lenses, with shallow exposures on the starting bank.
+    const exposure=1.48*exp(-((x+4.4)**2/12+(z+4.5)**2/9))
+    const cover=max(0,.99+.65*fold+.18*bar-exposure+(creek?.48:0))
+    roof[i]=base-cover
+    rock[i]=base-3.54-.37*cos(.23*z+.16*x)-.28*sin(.31*x-.27*z)
+    bottom[i]=max(rock[i],roof[i]-max(0,.86+.48*cos(.3*z-.12*x)+.32*sin(.22*x+.18*z)))
+    fracture[i]=.4+1.6*max(0,sin(.8*x+.32*z))**6
+  }
+  // Returns the material and lower contact at an unfilled elevation.
+  function native(i,y){
+    if(y>original[i])return [TOP,original[i]] // legacy spoil
+    if(y<=rock[i])return [ROCK,-Infinity]
+    if(y<=bottom[i])return [GRAVEL,rock[i]]
+    if(y<=roof[i])return [CLAY,bottom[i]]
+    if(y<=humus[i])return [sub[i],max(roof[i],bottom[i])]
+    return [surface[i],max(humus[i],roof[i],bottom[i])]
+  }
+  function refresh(i){
+    const stack=stacks.get(i),top=stack?.at(-1)
+    const base=stack?stack[0].lo:bed[i]
+    const [id]=native(i,base)
+    const mix=top?.mix??pure[id]
+    let clay=0,packed=0,barrier=0,fines=0
+    const nativePerm=strata[id][1]*(id===ROCK?fracture[i]:1)
+    let resistance=0,pores=0
+    if(stack)for(const layer of stack){
+      const d=layer.hi-layer.lo,f=layer.mix[CLAY]
+      clay+=d*f
+      packed+=d*f*layer.pack
+      barrier+=d*f*f*(.36+.64*layer.pack)
+      fines+=d*layer.mix[SILT]
+      // Resolve the top 12 cm as a series of permeable strata. A dusting
+      // of sand or silt must not instantly replace the pore store below.
+      const share=max(0,layer.hi-max(layer.lo,bed[i]-.12))/.12
+      if(share){
+        let permeability=0
+        for(let k=0;k<n;k++){
+          // Excavated rock is loose rubble, unlike rock still in place.
+          const s=strata[k===ROCK?GRAVEL:k]
+          permeability+=layer.mix[k]*s[1]
+          pores+=share*layer.mix[k]*s[2]
+        }
+        resistance+=share/permeability
+      }
+    }
+    lining[i]=clay
+    packing[i]=clay?packed/clay:0
+    // Resistances act in series. A thin skin of fines can help but it
+    // cannot substitute for a continuous compacted clay blanket.
+    seal[i]=min(.993,1-exp(-19*barrier)*(.30+.70*exp(-22*fines)))
+    depth[i]=base>bottom[i]&&roof[i]>bottom[i]?max(0,bed[i]-min(base,roof[i])):-1
+    let cut=0,angle=0,erode=0,r=0,g=0,b=0
+    for(let k=0;k<n;k++)if(mix[k]){
+      const f=mix[k],s=strata[top&&k===ROCK?GRAVEL:k]
+      cut+=f*s[3];angle+=f*s[4];erode+=f*s[5]
+      r+=f*palette[k][0];g+=f*palette[k][1];b+=f*palette[k][2]
+    }
+    const remaining=max(0,1-(bed[i]-base)/.12)
+    capacity[i]=strata[id][2]*remaining+pores
+    intake[i]=(1-seal[i])/(remaining/nativePerm+resistance)
+    bite[i]=cut*(1-.18*packing[i])
+    slope[i]=angle
+    scour[i]=erode*(1-.55*packing[i])
+    const exposed=top||id!==TOP
+    tint[i*4]=exposed?r:0;tint[i*4+1]=exposed?g:0;tint[i*4+2]=exposed?b:0
+    tint[i*4+3]=clay>.001?-max(.04,seal[i]):depth[i]<0?0:max(0,1-depth[i]/1.1)
+  }
+  function take(i,from,to,amounts){
+    if(to>=from)return
+    const stack=stacks.get(i)
+    let y=from
+    while(stack?.length&&y>to){
+      const layer=stack.at(-1),low=max(to,layer.lo)
+      if(amounts)for(let k=0;k<n;k++)amounts[k]+=(y-low)*S*S*layer.mix[k]
+      if(low===layer.lo)stack.pop()
+      else layer.hi=low
+      y=low
+    }
+    if(stack&&!stack.length)stacks.delete(i)
+    while(amounts&&y>to){
+      const [id,contact]=native(i,y),low=max(to,contact)
+      amounts[id]+=(y-low)*S*S
+      y=low
+    }
+    refresh(i)
+  }
+  function place(i,lo,hi,mix=pure[TOP]){
+    if(hi<=lo)return
+    let stack=stacks.get(i)
+    if(!stack){stack=[];stacks.set(i,stack)}
+    const top=stack.at(-1)
+    if(top&&!top.pack&&(top.mix===mix||top.mix.every((v,k)=>v===mix[k])))top.hi=hi
+    else stack.push({lo,hi,mix,pack:0})
+    // Repeated grading can lay hundreds of slivers. Blend the deepest
+    // pair by volume, keeping the surface and recent interfaces intact.
+    if(stack.length>10){
+      const [a,b]=stack,va=a.hi-a.lo,vb=b.hi-b.lo
+      const mix=combine(a.mix,va,b.mix,vb)
+      const pack=mix[CLAY]?(a.pack*va*a.mix[CLAY]+b.pack*vb*b.mix[CLAY])/((va+vb)*mix[CLAY]):0
+      stack.splice(0,2,{lo:a.lo,hi:b.hi,mix,pack})
+    }
+    refresh(i)
+  }
+  function compact(i,work){
+    const stack=stacks.get(i)
+    if(!stack||!lining[i]||work<=0)return
+    for(const layer of stack){
+      const cover=bed[i]-layer.hi
+      if(cover<.32)layer.pack=1-(1-layer.pack)*exp(-work*(1-cover/.32))
+    }
+    refresh(i)
+  }
+  function inspect(i){
+    const stack=stacks.get(i),layer=stack?.at(-1)
+    const [id,low]=native(i,bed[i])
+    return {...describe(layer?.mix??pure[id]),thickness:bed[i]-(layer?.lo??low),
+      depth:depth[i],clay:lining[i],pack:packing[i],seal:seal[i],intake:intake[i],capacity:capacity[i]}
+  }
+  function state(){
+    return Array.from(stacks,([i,layers])=>[i,layers.map(l=>[l.lo,l.hi,l.pack,...l.mix])])
+  }
+  function restore(saved,change){
+    stacks.clear()
+    if(saved)for(const [i,layers] of saved){
+      stacks.set(i,layers.map(([lo,hi,pack,...mix])=>({lo,hi,pack,mix})))
+    }
+    for(let i=0;i<size;i++){
+      if(!saved&&change?.[i]>0)place(i,bed[i]-change[i],bed[i],pure[SILT])
+      else refresh(i)
+    }
+  }
+  restore()
+  return h.geology={capacity,intake,bite,slope,scour,seal,tint,inspect,state,restore,take,place,compact,
+    settle:(i,lo,hi)=>place(i,lo,hi,pure[SILT])}
+}

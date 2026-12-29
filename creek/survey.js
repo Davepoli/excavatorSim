@@ -111,7 +111,10 @@ export function makeSurvey(sim,camera,op,track){
     if(!point)return
     const {x,z}=point,d=sim.depth(x,z)
     const speed=Math.hypot(sample(sim.flowX,x,z),sample(sim.flowZ,x,z))/Math.max(.05,d)
-    const wet=Math.round(100*sample(sim.soilWater,x,z)/capacity)
+    const mid=(N-1)/2
+    const i=clamp(mid+Math.round(x/S),0,N-1)+N*clamp(mid+Math.round(z/S),0,N-1)
+    const layer=sim.geology?.inspect(i)
+    const wet=Math.round(100*sim.soilWater[i]/(layer?.capacity??capacity))
     let text=d>.003?'Depth '+d.toFixed(3)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
     if(d<=.003&&sim.moisture(x,z)>.53)text+=' · Damp soil'
     text+=' · Soil moisture '+Math.min(100,wet)+'%'
@@ -119,6 +122,15 @@ export function makeSurvey(sim,camera,op,track){
     if(d>.003&&loss>.05)text+=' · Evap. + seepage '+loss.toFixed(1)+' mm/h'
     const change=sample(sim.erosion.change,x,z)
     if(Math.abs(change)>.002)text+=(change<0?' · Scour −':' · Silt +')+(Math.abs(change)*100).toFixed(1)+' cm'
+    if(layer){
+      text+='\n'+layer.details
+      if(layer.clay>.001){
+        text+='\nClay '+(layer.clay*100).toFixed(1)+' cm · Packed '+Math.round(layer.pack*100)+'% · Seal '+Math.round(layer.seal*100)+'%'
+      }else if(layer.seal>.01)text+=' · Silt seal '+Math.round(layer.seal*100)+'%'
+      else if(layer.depth<0)text+=' · No clay below'
+      else if(layer.depth>.005)text+=' · Clay at '+layer.depth.toFixed(2)+' m'
+      else text+=' · '+layer.thickness.toFixed(2)+' m thick'
+    }
     if(meter.textContent!==text)meter.textContent=text
     const w=meter.offsetWidth,h=meter.offsetHeight
     const left=cursor.x+18+w>innerWidth-5?cursor.x-w-18:cursor.x+18

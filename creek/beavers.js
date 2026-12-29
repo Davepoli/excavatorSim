@@ -399,7 +399,7 @@ export function makeColony(hydro,timber,sticks) {
       if(!bundle.removed && depth(w.mudX,w.mudZ)>.018){
         const q=hydro.dig(w.mudX,w.mudZ,.61,clamp(w.need*.24,.022,.064))
         if(q>0){
-          hydro.drop(w.slot,w.slotZ,.55,q)
+          hydro.drop(w.slot,w.slotZ,.55,q,hydro.lastSoil)
           bundle.mud=q
           bundle.peak=ground(w.slot,w.slotZ)
         }

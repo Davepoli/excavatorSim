@@ -27,9 +27,17 @@ A sustained pond can raise its own willow at 35% local bank cover and an alder a
 Click the clock or press **U** to see the current conditions, the next two weather events, creek and spring flows, and snow storage. The forecast gives time remaining at the selected speed. Opening the panel pauses the simulation. The calendar cycles through spring, summer, autumn and winter, with 20 minutes per season at 1× or 40 at the default 0.5×. The dashboard time of day runs separately.
 
 - A new valley gets its first light rain after about 5–7 minutes at 1×. Showers recur throughout the game. Dry spells are more likely in summer. Thunderstorms bring gusts and delayed surges. The strongest storms can flood low banks. A peak gust can topple a vulnerable tree.
-- Mist gathers over new wetland on calm, wet mornings. Autumn leaves catch against submerged timber and reduce leakage until faster water clears them. Snow collects through winter, loses a little to sublimation and melts in spring.
+- Mist gathers over new wetland on calm, wet mornings. Autumn leaves catch against submerged timber and reduce leakage until faster water clears them. Snow collects through winter, loses a little to sublimation and melts in spring. Broadleaf trees develop pale blossoms and golden catkins as snow retreats. Flowering peaks in mid-spring and fades before summer.
 - Rain wets banks, seeps into the hillsides and collects in excavations. During a storm, saturated or compacted ground sheds more runoff. Water slowly evaporates from exposed pools and seeps into unsaturated ground. Shade reduces evaporative loss. Saturated ground or a high water table reduces seepage. Pools with an inlet may refill faster than they lose water.
 - Press **V** and hover over the ground or a pond. Soil moisture is the fraction of the shallow store that is full. The loss rate is evaporation plus seepage in millimetres per simulated hour, measured over the last soil update. It excludes incoming rain, currents, spring flow and losses to the special gravel beds.
+
+### Finding clay and lining a pond
+
+1. Press **6** to enter the clay survey. Orange shows native clay within about 1.1 m of the surface. Brighter orange means less material to strip. A shallow seam lies on the starting bank, upstream of the parked excavator. Hover in survey view to check the surface mixture and depth. Press **6** again to hide the overlay, or **V** to leave survey view.
+2. Remove topsoil, sand and gravel separately. Dig into the exposed clay with either machine. The bucket reports the dominant material and shows clay purity on clay-rich loads. Hover over the load name for the breakdown. Cutting through a seam mixes the materials, which weakens a lining.
+3. Haul the clay to your pond. Select **Spread** or press **5** with soil loaded. Click within reach to lay a thin layer inside the ring. A full pass is about 15 cm deep in the middle and tapers at the rim. Overlap the edges and cover the banks up to your intended waterline. Leave the eye of a spring open if you want it to keep feeding the pond. Select **Pile** for a mound.
+4. Drive over the lining to pack it or skim it with the 308 blade in **Grade**. A low blade can remove material. Use **6** to inspect your work. Turquoise shows placed clay, brighter where the seal is stronger. Hover for clay thickness, packing and the local seal. Uncovered gravel can still leak.
+5. The seal measures extra local resistance to seepage. A pond can still evaporate, overflow or drain through gaps. Settling silt also helps over time. Scouring, regrading or digging the lining away opens leaks again. Choose **Soil** to recut a submerged patch.
 
 ### Building dams
 
@@ -41,6 +49,8 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | --- | --- |
 | Click terrain or water | Swing, scoop, then click a destination to empty the bucket |
 | 2 / 3 / 4 | Choose Auto, Soil or Water |
+| 5 | Toggle Pile and Spread with soil loaded |
+| 6 | Enter survey and toggle the clay overlay |
 | W / S, A / D | Drive and turn the tracks |
 | U | Open the weather forecast |
 | Q / E | Swing the upper carriage |
@@ -131,6 +141,8 @@ You can select a different file with `npm start -- --database "/absolute/path/to
 
 #### Save compatibility
 
+Version 9 saves store the excavator's soil mixture, placement mode, deposited layers and compaction. Older saves keep their existing heights, water, weather and load volume. The game regenerates native layers underneath the saved terrain, preserves recorded sediment and treats unidentified above-grade fill and old soil loads as topsoil. It cannot infer the original composition of backfilled cuts. Save in a separate slot if you plan to switch back to an older branch.
+
 Version 8 saves store the weather schedule, random generator position, snowpack, soil moisture, leaf mats and storm state. Earlier saves keep pending showers and their current terrain and water. If the old schedule has ended, expect light rain in 60–120 seconds at 1×. The season follows elapsed simulation time. Loading does not apply past storms, drying or snow accumulation. Save again to store the upgraded state. Use a new name to keep the previous slot intact.
 
 Version 7 snapshots preserve suspended sediment in the creek and bucket, local changes to the bed and cumulative erosion totals. Older saves start with zero sediment and keep their saved terrain. The new flow rules apply when play resumes.
@@ -175,7 +187,7 @@ Select **Eagle**, **Ducks** or **Beavers** below the objective as each species a
 
 The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. New light showers deliver 2.7–4.2 mm. Thunderstorms bring 13–25 mm and rare heavy storms bring 36–54 mm. Snow storage is a valley-wide water equivalent. These are accelerated gameplay settings. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
 
-The model tracks up to 14 mm of shallow soil water per grid cell. This store drains gradually and can contribute to nearby spring reserves. Other deep drainage leaves the model. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. The rest of the map still uses one underlying soil type. Layered geology and a connected underground flow network remain on the roadmap.
+The shallow soil store varies from 3 mm in bedrock to 34 mm in peat. Topsoil holds 14 mm. This store drains gradually and can contribute to nearby spring reserves. Other deep drainage leaves the model. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. Each half-metre cell tracks vertical material contacts and up to ten separate deposits. Further deposits combine the oldest two by volume. Excavation, grading and bank collapse move mixtures. Suspended erosion products become fine silt. Compaction changes resistance without shrinking the grid. The model approximates vertical seepage and local spring recharge. A connected groundwater network remains on the roadmap.
 
 The sediment model moves one class of fine soil with the same currents as the water. A small background supply enters upstream. Fast water and drops can detach more soil, especially from bare cuts. Each local change in bed height adds or removes the corresponding volume in suspension. Fines settle in slow water, gradually raising pond beds. A renewed current can lift them again. The model approximates erosion resistance from the original flow, vegetation and depth of scour. Rates are tuned for gameplay. Brief clouds around the tracks and bucket are visual effects.
 

@@ -150,6 +150,10 @@ export function buildWorld(scene,renderer,sim){
   // Regrowth, bank dampness, original cover and deposited thickness (m).
   const margin=new T.BufferAttribute(new Float32Array(N*N*4),4)
   land.setAttribute('margin',margin)
+  // Linear tint and signed clay survey value. Negative values mark a
+  // placed lining, positive values the proximity of a native seam.
+  const layer=new T.BufferAttribute(sim.geology?.tint??new Float32Array(N*N*4),4)
+  land.setAttribute('layer',layer)
   const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
   const silt=new T.BufferAttribute(new Float32Array(N*N*2),2)
   river.setAttribute('silt',silt)
@@ -162,7 +166,7 @@ export function buildWorld(scene,renderer,sim){
     soil.setZ(i,d);soil.setW(i,bare)
     margin.setZ(i,sim.logged?forestCover(x,z,sim):1)
   }
-  const uniform={season,contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
+  const uniform={season,clayMap:{value:0},contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
   uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
   uniform.creekTime=clock
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
@@ -173,10 +177,10 @@ export function buildWorld(scene,renderer,sim){
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
-    shader.vertexShader='attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
+    shader.vertexShader='attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
+    shader.fragmentShader=`varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
-    uniform vec4 season; uniform vec3 base; uniform float heading,contours,machineScale,creekTime;
+    uniform vec4 season; uniform vec3 base; uniform float heading,contours,clayMap,machineScale,creekTime;
     uniform vec4 seeps[2];
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
@@ -215,6 +219,9 @@ export function buildWorld(scene,renderer,sim){
     float mantle=.22*smoothstep(.0006,.0045,thickness)+.70*smoothstep(.003,.023,thickness);
     vec3 alluvium=mix(vec3(.335,.226,.119),vec3(.246,.149,.071),wet);
     alluvium*=.72+min(.68,mud.r*2.7+gravel.g*.76);
+    float exposed=max(cut,.62*step(.001,vLayer.r)*(1.-pasture));
+    vec3 minerals=vLayer.rgb*(.54+min(1.05,mud.r*2.7+gravel.g*1.35));
+    c=mix(c,minerals,.86*exposed*smoothstep(.0,.06,vLayer.r));
     c=mix(c,alluvium,mantle);
     vec2 rel=(vGround.xz-base.xz)/machineScale;
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
@@ -241,6 +248,13 @@ export function buildWorld(scene,renderer,sim){
       float size=.026+.11*life;
       float shine=(1.-smoothstep(size*.22,size,length(bead)))*smoothstep(.0,.27,life)*(1.-smoothstep(.77,1.,life));
       c+=edge*shine*lens.w*vec3(.48,.73,.77);
+    }
+    if(clayMap>.5){
+      float layerDepth=clamp(vLayer.w,0.,1.);
+      float seal=clamp(-vLayer.w,0.,1.);
+      vec3 shade=vec3(.025,.037,.04)+.42*dot(c,vec3(.30,.57,.13));
+      c=mix(shade,vec3(1.,.28,.046),layerDepth);
+      c=mix(c,vec3(.012,1.,.87),sqrt(seal));
     }
     if(contours>.5){
       // Quarter-metre intervals in true world elevation. Fade the steeper
@@ -269,7 +283,7 @@ export function buildWorld(scene,renderer,sim){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
   }
   const waterMat=new T.ShaderMaterial({
-    uniforms:{rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
+    uniforms:{clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute vec4 fluid;attribute vec2 silt;varying vec2 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
@@ -282,7 +296,7 @@ export function buildWorld(scene,renderer,sim){
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying vec2 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain;
+    varying vec2 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -349,7 +363,7 @@ export function buildWorld(scene,renderer,sim){
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
       tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
-      gl_FragColor=vec4(tone,smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98));
+      gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
@@ -382,7 +396,7 @@ export function buildWorld(scene,renderer,sim){
       const u=flowX[i]/Math.max(.1,d),v=flowZ[i]/Math.max(.1,d)
       fluid.setXYZW(i,depth,u,v,Math.abs((flowX[i]-flowX[i-1]||0)+(flowZ[i]-flowZ[i-N]||0))/Math.max(.1,d))
     }
-    if(dirty){gp.needsUpdate=true;land.computeVertexNormals()}
+    if(dirty){layer.needsUpdate=gp.needsUpdate=true;land.computeVertexNormals()}
     if(sim.logged||dirty)margin.needsUpdate=true
     silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
@@ -425,7 +439,7 @@ export function buildWorld(scene,renderer,sim){
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }
-  return {ground,stream,sync,reflect,imprint,sun,disturb,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,reflect,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

@@ -69,6 +69,10 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.drought=smooth((c.dryFor-440)/220)*(1-c.winter)
     c.thaw=season===0&&c.pack>0
     c.snowCover=clamp(c.pack/.014)
+    // Buds open through the thaw, peak mid-spring and fade before summer.
+    // This is derived from the calendar so loading never rerolls the forecast.
+    const buds=t<seasonSeconds?.46+.54*smooth(phase/.27):smooth(phase/.28)
+    c.bloom=season===0?buds*(1-smooth((phase-.55)/.4))*(1-c.snowCover):0
     c.precipitation=wave*front.intensity
     const hour=(9+t/1800)%24
     c.morning=smooth((hour-4.5)/1.8)*smooth((10.7-hour)/2.3)*(1-wave)*(1-c.drought)

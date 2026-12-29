@@ -850,6 +850,49 @@ function understory(hydro,sites,mesh,kind,rand) {
   };
 }
 
+// A separate transparent patch matches the four broadleaf atlas tiles.
+// The existing canopy clips the clusters to its leaf silhouettes, keeping
+// them attached through gusts, felling and progressive branch removal.
+let springAtlas;
+function blossoms(){
+  if(springAtlas)return springAtlas;
+  const canvas=document.createElement('canvas'),random=rng(52197);
+  canvas.width=canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  function oval(x,y,w,h,angle,color){
+    ctx.beginPath();ctx.ellipse(x,y,w,h,angle,0,TAU);ctx.fillStyle=color;ctx.fill();
+  }
+  for(let id=0;id<4;id++){
+    const far=id>=2,catkins=id%2===0;
+    ctx.save();ctx.translate(id%2*512,far?512:0);
+    for(let i=0;i<(far?115:44);i++){
+      const angle=random(0,TAU),r=sqrt(random())*(far?192:208);
+      const x=256+cos(angle)*r,y=226+sin(angle)*r;
+      const scale=random(.81,1.54)*(far?.59:1);
+      const petals=random()<.47?'#ffbbb4':'#fffae7';
+      for(let j=0;j<(catkins?5:7);j++){
+        const a=j*2.4,d=random(1,21)*scale;
+        const u=x+cos(a)*d,v=y+sin(a)*d;
+        if(catkins){
+          const tilt=random(-.46,.46);
+          oval(u,v,4*scale,11*scale,tilt,'#d68b2a');
+          oval(u-1,v-2,3*scale,9*scale,tilt,'#ffe29a');
+        }else{
+          for(let k=0;k<5;k++){
+            const t=a+TAU*k/5;
+            oval(u+4*scale*cos(t),v+4*scale*sin(t),4.6*scale,3.2*scale,t,petals);
+          }
+          oval(u,v,3*scale,3*scale,0,'#ffb32a');
+        }
+      }
+    }
+    ctx.restore();
+  }
+  springAtlas=new THREE.CanvasTexture(canvas);
+  springAtlas.colorSpace=THREE.SRGBColorSpace;
+  return springAtlas;
+}
+
 export function foliageMaterial(time, focus=null, climate=null) {
   const mat=new THREE.MeshLambertMaterial({
     map:foliageMap(),vertexColors:true,side:THREE.DoubleSide,alphaTest:.32
@@ -858,6 +901,8 @@ export function foliageMaterial(time, focus=null, climate=null) {
   mat.shadowSide=THREE.DoubleSide;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.seconds=time;
+    shader.uniforms.bloom={get value(){return climate?.bloom||0}};
+    shader.uniforms.springAtlas={value:blossoms()};
     shader.uniforms.seasonal={get value(){
       return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0,climate?.wind||0);
     }};
@@ -886,7 +931,7 @@ export function foliageMaterial(time, focus=null, climate=null) {
       transformed.xz+=vec2(.65,.31)*lean*breeze*(1.+2.45*seasonal.w);`);
     // Derive species from the atlas tile. Only broadleaf crowns and
     // undergrowth turn amber. Bark and the evergreen needles stay distinct.
-    shader.fragmentShader='uniform vec4 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform float bloom;uniform sampler2D springAtlas;uniform vec4 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 tile=floor(vec2(vMapUv.x,1.-vMapUv.y)*4.);
       float species=tile.x+4.*tile.y;
@@ -895,6 +940,12 @@ export function foliageMaterial(time, focus=null, climate=null) {
       if(species<14.){
         float leaf=smoothstep(.0,.038,diffuseColor.g-diffuseColor.b);
         float warmth=clamp(diffuseColor.g*5.,0.,1.);
+        if(broad&&bloom>.001){
+          vec4 cluster=texture2D(springAtlas,(vMapUv-.5)*2.);
+          // Preserve small blossom clusters as the mip levels blend.
+          float petals=clamp(1.7*cluster.a-.044,0.,1.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,cluster.rgb*(.62+.58*warmth),bloom*petals*leaf);
+        }
         if(broad||herb){
           vec3 amber=vec3(.53,.105+.22*warmth,.018)*(.28+warmth);
           diffuseColor.rgb=mix(diffuseColor.rgb,amber,seasonal.x*leaf*(herb?.48:.93));

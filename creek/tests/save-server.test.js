@@ -175,3 +175,35 @@ test('existing SQLite valley with exhausted rain upgrades and resumes mid-shower
     assert.ok(restored.rain>0)
   })
 })
+
+test('SQLite persists a v9 clay lining, compaction and mixed load across a restart',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'blackpine-clay-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const database=join(dir,'saves.sqlite')
+  const h=new Hydro('classic',{layers:true})
+  const keys=['bed','water','flowX','flowZ','wet','rutDepth','turbidity']
+  const q=h.dig(-4,-4.5,.9,.42)
+  assert.ok(h.lastSoil[3]>.2)
+  h.drop(-5,5,.9,q,h.lastSoil,true)
+  const i=h.geology.seal.indexOf(Math.max(...h.geology.seal))
+  h.geology.compact(i,3)
+  assert.ok(h.geology.inspect(i).seal>.5)
+  const data={version:9,level:'classic',arrays:keys.map(k=>h[k]),weather:h.weatherState(),
+    geology:h.geology.state(),machine:{load:.25,cargo:[.2,0,0,.8,0,0,0]},eco:{}}
+  let path
+  await withServer(database,async request=>{
+    const created=await request('api/saves',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:encodeSave({meta:{name:'Liner'},data})})
+    assert.equal(created.status,201)
+    path='api/saves/'+(await created.json()).id.slice(3)
+  })
+  await withServer(database,async request=>{
+    const saved=decodeSave(await (await request(path)).text())
+    const restored=new Hydro('classic',{layers:true})
+    keys.forEach((k,j)=>restored[k].set(saved.arrays[j]))
+    restored.geology.restore(saved.geology)
+    assert.deepEqual(restored.geology.inspect(i),h.geology.inspect(i))
+    assert.deepEqual(saved.machine,data.machine)
+    assert.deepEqual(restored.bed,h.bed)
+  })
+})

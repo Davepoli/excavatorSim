@@ -1,3 +1,4 @@
+import {makeGeology,blankSoil,fractions} from './geology.js'
 import {tributaries,tributaryBed,makeWatershed} from './tributaries.js'
 
 // Heights, distances and times are in metres and seconds. Water is a depth,
@@ -287,7 +288,7 @@ function coveredDepth(bands,sill,level) {
 }
 
 export class Hydro {
-  constructor(level='classic') {
+  constructor(level='classic',{layers=false}={}) {
     this.terraced=level==='expert'
     this.logged=this.terraced||level==='logged'||level==='logged-v1'
     const springs=this.terraced||level==='logged'
@@ -335,6 +336,7 @@ export class Hydro {
     const warmup=springs?1850:680
     for (let i=0; i<warmup; i++) this._advance(.0625)
     this.initialWater = this.water.slice()
+    if(layers)makeGeology(this,N,S)
     this.watershed=makeWatershed(this,N,S)
   }
 
@@ -513,12 +515,21 @@ export class Hydro {
       const k=Math.round(tx/S+half),j=Math.round(tz/S+half)
       if(k<4||j<4||k>=N-4||j>=N-4)continue
       const i=k+j*N
+      this.geology?.compact(i,.65)
       const softness=this.wet[i],limit=(.024+.145*softness)*scale
-      const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)
+      const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)*(this.geology?.bite[i]??1)
       if(delta<=.00001)continue
       const q=Math.round(s*1.55*scale)+N*Math.round(c*1.55*scale)
       this.rutDepth[i]+=delta
+      const before=this.bed[i],left=this.bed[i-q],right=this.bed[i+q]
       this.bed[i]-=delta;this.bed[i-q]+=delta*.5;this.bed[i+q]+=delta*.5
+      if(this.geology){
+        const amounts=blankSoil()
+        this.geology.take(i,before,this.bed[i],amounts)
+        const mix=fractions(amounts)
+        this.geology.place(i-q,left,this.bed[i-q],mix)
+        this.geology.place(i+q,right,this.bed[i+q],mix)
+      }
       if(this.water[i]>.01)this.turbidity[i]=1
     }
   }
@@ -532,7 +543,7 @@ export class Hydro {
   }
 
   dig(x,z,radius,amount) { return this._soil(x,z,radius,amount,-1) }
-  drop(x,z,radius,amount) { return this._soil(x,z,radius,amount,1) }
+  drop(x,z,radius,amount,mix,spread=false) { return this._soil(x,z,radius,amount,1,mix,spread) }
 
   // Two world-space tooth edges {left, right}, before and after the linkage
   // moves. Integrate the strip between them, never a disc around the target.
@@ -543,6 +554,7 @@ export class Hydro {
   }
 
   _sweep(from,to,capacity,liquid) {
+    if(!liquid&&this.geology)this.lastSoil=blankSoil()
     if(!(capacity>0) || !Number.isFinite(capacity))return 0
     const a=from.left,b=from.right,c=to.left,d=to.right
     const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)
@@ -591,6 +603,7 @@ export class Hydro {
       let total=0
       for(const cell of cells.values()){
         const available=(field[cell.i]-cell.floor)*area
+        if(!liquid&&this.geology)cell.volume*=this.geology.bite[cell.i]
         cell.volume=Math.min(cell.volume,available)
         total+=cell.volume
       }
@@ -604,6 +617,7 @@ export class Hydro {
         moved+=delta*area
         if(liquid)sediment+=this._withdraw(i,k,j,before)*area
         else{
+          this.geology?.take(i,before,field[i],this.lastSoil)
           this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
           this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
           xmin=Math.min(xmin,k);xmax=Math.max(xmax,k)
@@ -717,7 +731,9 @@ export class Hydro {
     this.maxDepth=peak
   }
 
-  _soil(x,z,radius,amount,sign) {
+  _soil(x,z,radius,amount,sign,mix,spread) {
+    if(sign<0&&this.geology)this.lastSoil=blankSoil()
+    if(sign>0&&this.geology)mix=fractions(mix)
     if (!(amount>0)) return 0
     this._cutFace=null
     const a=x/S+half, b=z/S+half, r=Math.max(.85,radius/S)
@@ -728,8 +744,10 @@ export class Hydro {
     for (let j=zmin; j<=zmax; j++) for (let k=xmin; k<=xmax; k++) {
       const w=1-((k-a)**2+(j-b)**2)/(r*r)
       if (w<=0) continue
-      weights.push(j*N+k,w*w)
-      total+=w*w
+      // A spread pass lays a flat blanket with a feathered rim.
+      const weight=spread?Math.min(1,w*3):w*w
+      weights.push(j*N+k,weight)
+      total+=weight
     }
     if (!total) return 0
     let moved=0
@@ -739,7 +757,11 @@ export class Hydro {
       this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
       this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
       const floor=this.original[i]-4.4
-      bed[i]=sign>0 ? before+delta : Math.max(floor,before-delta)
+      bed[i]=sign>0 ? before+delta : Math.max(floor,before-delta*(this.geology?.bite[i]??1))
+      if(sign>0){
+        this.geology?.place(i,before,bed[i],mix)
+        if(spread)this.projects?.placeCell(i,bed[i]-before)
+      }else this.geology?.take(i,before,bed[i],this.lastSoil)
       moved+=sign*(bed[i]-before)*area
     }
     this._slump(xmin,xmax,zmin,zmax)
@@ -760,13 +782,20 @@ export class Hydro {
           const p=i+(m===0?1:m===1?N:m===2?N-1:N+1)
           const dz=bed[i]-bed[p]
           if (Math.abs(dz)<.33) continue
-          const slope=.99-.32*Math.max(wet[i],wet[p])
+          const high=dz>0?i:p,low=dz>0?p:i
+          const slope=(.99-.32*Math.max(wet[i],wet[p]))*(this.geology?.slope[high]??1)
           const limit=Math.max(Math.abs(original[i]-original[p]),slope*S*(m<2?1:Math.SQRT2))
           const excess=Math.abs(dz)-limit
           if (excess<.0005) continue
           const transfer=.43*excess*Math.sign(dz)
+          const from=bed[high],to=bed[low]
           bed[i]-=transfer
           bed[p]+=transfer
+          if(this.geology){
+            const amounts=blankSoil()
+            this.geology.take(high,from,bed[high],amounts)
+            this.geology.place(low,to,bed[low],fractions(amounts))
+          }
           largest=Math.max(largest,excess)
         }
       }

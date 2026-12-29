@@ -143,3 +143,18 @@ test('forecast uses active play time and resumes without changing the saved time
   assert.match(forecast(h,10),/2m 00s/)
   assert.equal(first,h.climate.front)
 })
+
+test('spring blossoms follow the calendar, snowpack and saved time without consuming weather events',()=>{
+  const {weather,c}=valley()
+  const state=weather.state()
+  function bloom(phase,pack=0){
+    weather.restore({...state,time:phase*seasonSeconds,climate:{...state.climate,pack}})
+    assert.deepEqual(c.forecast(),state.showers)
+    return c.bloom
+  }
+  assert.ok(bloom(0)>0&&bloom(.35)>bloom(0))
+  assert.ok(bloom(.85)<bloom(.45))
+  for(const season of [1,2,3,4])assert.equal(bloom(season),0)
+  assert.equal(bloom(4.32,.02),0)
+  assert.equal(bloom(4.32),1)
+})

@@ -37,7 +37,7 @@ I'd also remove our fixed 14-bundle limit eventually and let hydraulic condition
 
 ## 3. Real groundwater simulation
 
-**In the weather branch** — Pools lose water gradually through evaporation and infiltration. Each cell has a shallow moisture store. A wet lining slows further seepage. Compacted tracks shed more storm runoff, while exposed pools lose more to evaporation. Some deeper drainage near the two spring sites can replenish their reserves. The existing tributary gravel can still absorb a weak stream.
+**In main** — Pools lose water gradually through evaporation and infiltration. Each cell has a shallow moisture store. A wet lining slows further seepage. Compacted tracks shed more storm runoff, while exposed pools lose more to evaporation. Some deeper drainage near the two spring sites can replenish their reserves. The existing tributary gravel can still absorb a weak stream.
 
 **Next steps**
 
@@ -74,11 +74,12 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 5. Different underground materials
 
-**Planned** — Add continuous, uneven layers to the excavatable terrain. The current model handles a shallow water store and local gravel beds. It does not yet distinguish these materials across the map.
+**Implemented on the soil layers branch** — Uneven native layers affect bucket and blade resistance, bank collapse, water storage, infiltration and scour. Sediment settles as silt. Tracks and the 308 grading blade pack deposited clay.
 
-- Give each layer its own pore capacity and permeability. Gravel can transmit water quickly, while a compacted clay lining can keep it near the surface.
-- Preserve the material when digging and dumping. Make the effect of lining a pond depend on thickness, gaps and compaction.
-- Let deposited fine sediment gradually seal a leaky bed. Recutting or scouring it should expose the original material again.
+- **6** opens the clay survey. Check the depth to native clay and look for gaps in a placed lining.
+- The bucket keeps its mixture during excavation, transport, placement and saves. **5** switches between piling and spreading. Purity, thickness and compaction determine the local seal.
+- Water can still evaporate or escape through a gap. Fine sediment gradually seals a bed. Recutting or scouring it exposes the underlying material.
+- Future work includes tracking individual sediment grain sizes in moving water and delayed lateral seepage between cells.
 
 | Material | Excavation | Water retention |
 |---|---|---|
@@ -93,7 +94,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 
 ## 6. Dynamic weather and seasons
 
-**In the weather branch** — Weather recurs indefinitely. A saved random sequence controls the spacing, duration and intensity of each event. Older saves resume with their existing showers or receive a fresh shower if the old schedule has ended. The forecast opens with **U** or a click on the clock.
+**In main** — Weather recurs indefinitely. A saved random sequence controls the spacing, duration and intensity of each event. Older saves resume with their existing showers or receive a fresh shower if the old schedule has ended. The forecast opens with **U** or a click on the clock.
 
 
 - Light rain lasting several minutes.
@@ -106,7 +107,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
 
-The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
+The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. The soil layers branch also adds spring catkins and blossoms on broadleaf trees. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
 ## 7. A living food chain
 

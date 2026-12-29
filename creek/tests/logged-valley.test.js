@@ -144,6 +144,11 @@ test('expert terraces retain water locally and need separate dams and wet cuts',
 
 test('expert restoration is also achievable entirely on the west bank',()=>{
   const h=new Hydro('expert')
+  // Keep rain reproducible. A random upstream flood can wet the east
+  // bank on its own during this fifteen-minute west-bank excavation.
+  const weather=h.weatherState()
+  weather.showers=[350,1200].map(start=>({...weather.showers[0],start,duration:160,intensity:.0035*Math.PI/320}))
+  h.restoreWeather(weather)
   h.projects=makeProjects(h)
   const {station,stroke,guide,outerDams}=rig(h)
   function trench(z){

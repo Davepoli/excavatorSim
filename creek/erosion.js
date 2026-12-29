@@ -66,7 +66,7 @@ export function makeErosion(sim,timber){
 
   function scour(i,receiver,amount){
     const before=bed[i]
-    const resistance=(1-banks.cover[i])**1.5
+    const resistance=(1-banks.cover[i])**1.5*(sim.geology?.scour[i]??1)
     const remaining=min(1,max(0,1+change[i]/.85))
     const cut=min(amount*resistance*remaining,water[receiver]*.025-sediment[receiver],
       before-original[i]+4.4)
@@ -74,6 +74,7 @@ export function makeErosion(sim,timber){
     bed[i]=before-cut
     // Measure the actual Float32 bed movement, including its rounding.
     const moved=before-bed[i]
+    sim.geology?.take(i,before,bed[i])
     change[i]-=moved
     sediment[receiver]+=moved
     model.eroded+=moved*area
@@ -97,6 +98,7 @@ export function makeErosion(sim,timber){
     if(after<=before||after-before>sediment[i])return
     const moved=after-before
     bed[i]=after
+    sim.geology?.settle(i,before,after)
     sediment[i]-=moved
     change[i]+=moved
     model.deposited+=moved*area

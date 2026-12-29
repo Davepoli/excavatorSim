@@ -185,7 +185,7 @@ export class Timber {
     t.vb.copy(forward).multiplyScalar(1.05);t.vb.y=.25
     if(this.h.dig&&this.h.drop){
       const soil=this.h.dig(x,z,.5+r,.42*r*r)
-      this.h.drop(x+forward.x*.86,z+forward.z*.86,.64+r,soil)
+      this.h.drop(x+forward.x*.86,z+forward.z*.86,.64+r,soil,this.h.lastSoil)
     }
     return true
   }

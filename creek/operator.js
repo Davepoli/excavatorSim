@@ -1,3 +1,4 @@
+import {combine,describe,fractions} from './geology.js'
 import * as T from 'three'
 import {N,S} from './hydro.js'
 import {makeMachine} from './machine.js'
@@ -28,6 +29,13 @@ export function operator(scene,sim,world,message,keys){
   }
   rest()
   let water=0,turbidity=0,silt=0,soilMoisture=0
+  let cargo=fractions(),material=describe(cargo),manualRadius=0
+  function setCargo(mix){
+    cargo=mix
+    material=describe(mix)
+  }
+  // The rim tapers over the outer third of the footprint by area.
+  const spreadRadius=()=>Math.max(.63,Math.sqrt(load/(.155*Math.PI*5/6)))
   // Visual parcels are emitted per cubic metre so slow motion and varying
   // frame rates change neither the spray density nor the transferred volume.
   const tmp=new T.Object3D(),parts=[],side=new V(),velocity=new V(),up=new V(0,1,0)
@@ -126,7 +134,7 @@ export function operator(scene,sim,world,message,keys){
         vx:R()*1.8+(fall?(x-point.x)/air:0),vz:R()*1.8+(fall?(z-point.z)/air:0),
         vy:fall?-speed+R():Math.random()*1.92,
         s:scale*(liquid?.014+Math.random()*.034:(.048+Math.random()**2*(fall?.145:.065))*(1+.21*soilMoisture)),
-        liquid,tint:liquid?turbidity:soilMoisture,age:0})
+        liquid,color:material.color,tint:liquid?turbidity:soilMoisture,age:0})
     }
   }
   function debris(dt){
@@ -154,7 +162,7 @@ export function operator(scene,sim,world,message,keys){
       }else{
         tmp.rotation.set(a.y+a.age*3,a.x,a.vy)
         tmp.scale.set(a.s,a.s*.76,a.s)
-        tint.setHex(0x956b45).lerp(clay,a.tint).multiplyScalar(.69+a.s*2.7)
+        tint.setHex(a.color).lerp(clay,a.tint*.64).multiplyScalar(.69+a.s*2.7)
       }
       tmp.updateMatrix();mesh.setColorAt(mesh.count,tint);mesh.setMatrixAt(mesh.count++,tmp.matrix)
     }
@@ -193,14 +201,14 @@ export function operator(scene,sim,world,message,keys){
     const {x,z}=toothPosition.lerpVectors(to.left,to.right,.5)
     return transfer(x,z,0,capacity-load,false,liquid,dt)
   }
-  function transfer(x,z,radius,amount,drop,liquid,dt){
+  function transfer(x,z,radius,amount,drop,liquid,dt,spread=false){
     // Capture the substrate before altering it. Contents are homogeneous:
     // toggling modes with a loaded bucket never converts soil into water.
     if(!(amount>0))return false
     const wet=liquid?1:wetness(x,z,sim.depth(x,z))
     if(drop&&!liquid)sim.projects?.observeFill(x,z)
     const q=drop
-      ? liquid?sim.pourWater(x,z,amount,turbidity,silt):sim.drop(x,z,radius,amount)
+      ? liquid?sim.pourWater(x,z,amount,turbidity,silt):sim.drop(x,z,radius,amount,cargo,spread)
       : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount)
     // Float32 elevation writes lose precision high on the slopes, sometimes
     // leaving a final few mL too small to register in any destination cell.
@@ -211,7 +219,7 @@ export function operator(scene,sim,world,message,keys){
     }
     if(drop){
       motion.dump+=q
-      if(!liquid){moved+=q;sim.projects?.place(x,z,radius,q)}
+      if(!liquid){moved+=q;if(!spread)sim.projects?.place(x,z,radius,q)}
       load=Math.max(0,load-q)
       if(emptying&&load<.00001)load=0
     }else{
@@ -221,7 +229,10 @@ export function operator(scene,sim,world,message,keys){
         // visual tracer. A partial pour keeps the mixture in the bucket.
         turbidity=(turbidity*load+(sim.lastScoopTurbidity||0)*q)/(load+q)
         silt=(silt*load+(sim.lastScoopSilt||0)*q)/(load+q)
-      }else soilMoisture=(soilMoisture*load+wet*q)/(load+q)
+      }else{
+        setCargo(combine(cargo,load,fractions(sim.lastSoil),q))
+        soilMoisture=(soilMoisture*load+wet*q)/(load+q)
+      }
       load=Math.min(capacity,load+q)
     }
     water=liquid?load:0
@@ -308,6 +319,7 @@ export function operator(scene,sim,world,message,keys){
     task={x,z,h,drop,water:liquid,mt:0,j:0}
     if(drop){
       task.volume=load
+      task.spread=!liquid&&world.spread?spreadRadius():0
       task.poses=[a,loaded?carry(a[0]):lift,loaded?carry(open[0]):open,
         solve(x,h+1.22*scale,z,-.8),solve(x,h+1.4*scale,z,-.58),hoist]
       task.dur=[.29,duration,loaded?.85:.42,liquid?.96:.71,.55]
@@ -360,7 +372,7 @@ export function operator(scene,sim,world,message,keys){
       const amount=(r-(a.done||0))*a.volume
       a.done=r
       const requested=fraction===1?load:Math.min(load,amount)
-      changed=transfer(a.x,a.z,1.32*scale,requested,true,a.water,dt)
+      changed=transfer(a.x,a.z,a.spread||1.32*scale,requested,true,a.water,dt,!!a.spread)
     }
     if(fraction===1 || (drawing && load>=capacity-1e-7)){
       if(drawing)a.poses[j+1]=read()
@@ -434,10 +446,13 @@ export function operator(scene,sim,world,message,keys){
     const engage=!world.woodMode&&cutting&&reach>2.65*scale&&attack<-.5&&attack>-3.24&&load<capacity
     const limit=ground-(engage&&!liquid?.26:.025)*scale
     if(point.y<limit)boom.rotation.z+=Math.min(1.42*dt*armRate,(limit-point.y)/Math.max(1.5*scale,reach-.9*scale))
+    if(!keys.has('KeyY')||!world.spread||!load)manualRadius=0
     if(engage){
       changed=cut(liquid,dt)||changed
     }else if(keys.has('KeyY')&&attack>-.97&&load>0&&reach>2.7*scale){
-      changed=transfer(point.x,point.z,1.26*scale,Math.min(load,dt*2.35*volumeScale*armRate),true,liquid,dt)||changed
+      const spread=world.spread&&!liquid
+      if(spread&&!manualRadius)manualRadius=spreadRadius()
+      changed=transfer(point.x,point.z,spread?manualRadius:1.26*scale,Math.min(load,dt*2.35*volumeScale*armRate),true,liquid,dt,spread)||changed
     }
     active=Boolean(speed||spin||motion.dig||motion.dump||read().some((v,i)=>Math.abs(a[i]-v)>.00001))
     return changed
@@ -450,7 +465,7 @@ export function operator(scene,sim,world,message,keys){
     if(task){dirty=advanceTask(dt);active=true}
     else dirty=drive(dt)
     align(dt)
-    m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt)
+    m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt,material.color)
     const hz=dt>0?1/dt:0
     const spin=Math.abs(turn-startTurn)*hz
     motion.advance=travel-startTravel
@@ -478,21 +493,23 @@ export function operator(scene,sim,world,message,keys){
     return dirty
   }
   function restore(s){
-    task=null;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
+    task=null;manualRadius=0;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
     grader?.restore(s.blade)
     motion.blade=motion.bladeWet=motion.woodLoad=motion.advance=0
     parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
+    setCargo(fractions(s.cargo))
     soilMoisture=s.soilMoisture??0;turbidity=s.turbidity??0
     silt=water?s.silt??0:0
-    pose(s.pose);align(1);m.update(load/capacity,0,yaw,water/capacity,soilMoisture,0)
+    pose(s.pose);align(1);m.update(load/capacity,0,yaw,water/capacity,soilMoisture,0,material.color)
     motion.water=false;stream.visible=false
     motion.drive=motion.turn=motion.swing=motion.hydraulic=motion.dig=motion.dump=motion.wet=0
     locateTip()
   }
-  function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
+  function state(){return {x:p.x,z:p.z,yaw,load,water,cargo:load&&!water?[...cargo]:undefined,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
   return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
     setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
+    get material(){return material},get spreadRadius(){return task?.spread||manualRadius||spreadRadius()},
     get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get silt(){return silt},get moved(){return moved},get yaw(){return yaw}}
 }
