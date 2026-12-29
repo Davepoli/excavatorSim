@@ -1,3 +1,4 @@
+import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
 import { N, S, channel } from './hydro.js'
@@ -57,6 +58,9 @@ export function buildWorld(scene,renderer,sim){
   const clock={value:0},rain={value:0},overcast={value:0}
   const fairFog=scene.fog.color.clone(),mist=new T.Color(0xa6b8bf)
   const streaks=makeShower(clock,rain)
+  const air=atmosphere(scene,sim,clock)
+  const season={value:new T.Vector4()}
+  const ambient=new T.HemisphereLight(0xd8eeff,0xd3be9c,1.47)
   scene.add(streaks)
   const sun=new T.DirectionalLight(0xffedce,3.5)
   sun.position.copy(sunPosition)
@@ -67,16 +71,16 @@ export function buildWorld(scene,renderer,sim){
   sun.shadow.normalBias=.023
   sun.shadow.bias=-.0002
   sun.shadow.radius=2
-  scene.add(sun,sun.target,new T.HemisphereLight(0xd8eeff,0xd3be9c,1.47))
+  scene.add(sun,sun.target,ambient)
   const sky=new T.Mesh(new T.SphereGeometry(220,48,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{overcast,sun:{value:sunPosition.clone().normalize()}},
+    side:T.BackSide,depthWrite:false,uniforms:{overcast,clock,sun:{value:sunPosition.clone().normalize()}},
     vertexShader:`varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader:`varying vec3 dir; uniform vec3 sun; uniform float overcast;
+    fragmentShader:`varying vec3 dir; uniform vec3 sun; uniform float overcast,clock;
     float hash(vec2 p){return fract(sin(dot(mod(p,1000.),vec2(123.4,247.7)))*4375.312);}
     float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
     void main(){vec3 v=normalize(dir);float h=max(0.,v.y);
       vec3 color=mix(vec3(.91,1.14,1.34),vec3(.11,.38,.77),pow(h,.53));
-      vec2 uv=2.2*v.xz/(h+.09);float n=noise(uv)*.56+noise(uv*2.7)*.29+noise(uv*6.)*.11+noise(uv*14.)*.04;
+      vec2 uv=2.2*v.xz/(h+.09)+clock*vec2(.004,.0015);float n=noise(uv)*.56+noise(uv*2.7)*.29+noise(uv*6.)*.11+noise(uv*14.)*.04;
       color=mix(color,vec3(1.7,1.65,1.58),smoothstep(.51,.74,n)*smoothstep(0.,.26,h));
       color+=vec3(1.,.75,.44)*(.4*pow(max(0.,dot(v,sun)),8.)+4.*pow(max(0.,dot(v,sun)),600.));
       vec3 cloud=mix(vec3(.69,.78,.85),vec3(.29,.36,.45),h)*(.65+.59*n);
@@ -158,7 +162,7 @@ export function buildWorld(scene,renderer,sim){
     soil.setZ(i,d);soil.setW(i,bare)
     margin.setZ(i,sim.logged?forestCover(x,z,sim):1)
   }
-  const uniform={contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
+  const uniform={season,contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
   uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
   uniform.creekTime=clock
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
@@ -172,7 +176,7 @@ export function buildWorld(scene,renderer,sim){
     shader.vertexShader='attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
     shader.fragmentShader=`varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
-    uniform vec3 base; uniform float heading,contours,machineScale,creekTime;
+    uniform vec4 season; uniform vec3 base; uniform float heading,contours,machineScale,creekTime;
     uniform vec4 seeps[2];
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
@@ -216,6 +220,14 @@ export function buildWorld(scene,renderer,sim){
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
     float ao=smoothstep(.60,1.55,length(rel*vec2(.42,.64)));
     c*=mix(.32,1.,ao)*(1.-stripe*.48)*(1.-wet*.48)*(.91+var1*1.15);
+    // Weathered grasses turn ochre before the first snows. Wind scours
+    // exposed hummocks and treads reveal dark earth under the powder.
+    c*=mix(vec3(1.),vec3(1.17,.83,.57),season.x*pasture*(1.-cut));
+    c=mix(c,vec3(dot(c,vec3(.30,.57,.13))),season.y*.51);
+    c*=vec3(1.+season.z*.18,1.,1.-season.z*.14);
+    float cover=smoothstep(.03,.85,season.w+var2*.62+var1*.48-.21)*(1.-.94*stripe)*(1.-.45*cut);
+    cover*=smoothstep(.0,.18,season.w);
+    c=mix(c,vec3(.67,.78,.85)*(.82+.55*var1+.28*var2)*mix(.5,1.,ao),cover);
     // At an exposed lens, tiny beads collect on the cut face. Their
     // highlights disappear as the face floods or the seep dries up.
     vec4 lens=seeps[vGround.z<0.?0:1];
@@ -377,10 +389,15 @@ export function buildWorld(scene,renderer,sim){
   sync()
   function reflect(camera,t,root,yaw,refresh,focus){
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
-    rain.value=sim.rain||0
-    overcast.value=T.MathUtils.smoothstep(rain.value,0,.84)
-    sun.intensity=3.5-1.42*overcast.value
-    scene.fog.color.lerpColors(fairFog,mist,overcast.value)
+    const c=sim.climate
+    season.value.set(c.autumn,c.winter,c.drought,c.snowCover)
+    air.update(camera)
+    rain.value=sim.rain*(c.storm?.98:.64)
+    overcast.value=c.cloud
+    sun.intensity=3.5-2.15*c.cloud-.66*c.winter+.48*c.flash
+    ambient.intensity=1.47-.27*c.cloud+.76*c.flash
+    scene.fog.color.lerpColors(fairFog,mist,c.cloud)
+    scene.fog.density*=1+.34*c.cloud+.31*c.storm
     streaks.visible=rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
     sun.target.position.copy(root.position);sun.position.copy(root.position).add(sunPosition)
@@ -401,10 +418,10 @@ export function buildWorld(scene,renderer,sim){
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
     stream.visible=ground.visible=skirt.visible=false
     renderer.shadowMap.autoUpdate=false
-    const raining=streaks.visible
-    streaks.visible=false
+    const raining=streaks.visible,snowing=air.snow.visible,foggy=air.fog.visible
+    streaks.visible=air.snow.visible=air.fog.visible=false
     renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null)
-    streaks.visible=raining
+    streaks.visible=raining;air.snow.visible=snowing;air.fog.visible=foggy
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }

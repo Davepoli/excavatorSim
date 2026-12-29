@@ -20,9 +20,16 @@ In Logged Valley and High Valley, press **I** or select **Springs** to track eit
 4. Watch how far the trickle travels. Dry gravel absorbs some water. Protect the banks as they recover and allow time for the pond to refill. The tracker reports delivery to the creek in litres per second after eight seconds of continuous flow. A blockage or drying bed can break the connection.
 5. Press **I** to stop tracking or choose the other spring. With the 330F, press **B** for directions back to the starter dam.
 
-Two showers pass automatically in these levels. The first starts roughly 5–7 minutes into the simulation and the second 16–22 minutes in. Each lasts 44–64 simulated seconds. Rain wets the soil, replenishes groundwater and collects in existing pools and excavations. You can dig before, during or after the showers.
-
 A sustained pond can raise its own willow at 35% local bank cover and an alder at 62%, provided there is a suitable exposed rim. Under ideal conditions the rim takes about 21 simulated minutes to recover fully. These pioneer trees can appear before the main 50% restoration threshold. They help the spring retain moisture and sustain flow, but they do not count toward the three new trees in the restoration goals. Digging away their roots or flooding them can remove that benefit.
+
+### Weather, seasons and drying ponds
+
+Click the clock or press **U** to see the current conditions, the next two weather events, creek and spring flows, and snow storage. The forecast gives time remaining at the selected speed. Opening the panel pauses the simulation. The calendar cycles through spring, summer, autumn and winter, with 20 minutes per season at 1× or 40 at the default 0.5×. The dashboard time of day runs separately.
+
+- A new valley gets its first light rain after about 5–7 minutes at 1×. Showers recur throughout the game. Dry spells are more likely in summer. Thunderstorms bring gusts and delayed surges. The strongest storms can flood low banks. A peak gust can topple a vulnerable tree.
+- Mist gathers over new wetland on calm, wet mornings. Autumn leaves catch against submerged timber and reduce leakage until faster water clears them. Snow collects through winter, loses a little to sublimation and melts in spring.
+- Rain wets banks, seeps into the hillsides and collects in excavations. During a storm, saturated or compacted ground sheds more runoff. Water slowly evaporates from exposed pools and seeps into unsaturated ground. Shade reduces evaporative loss. Saturated ground or a high water table reduces seepage. Pools with an inlet may refill faster than they lose water.
+- Press **V** and hover over the ground or a pond. Soil moisture is the fraction of the shallow store that is full. The loss rate is evaporation plus seepage in millimetres per simulated hour, measured over the last soil update. It excludes incoming rain, currents, spring flow and losses to the special gravel beds.
 
 ### Building dams
 
@@ -35,6 +42,7 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | Click terrain or water | Swing, scoop, then click a destination to empty the bucket |
 | 2 / 3 / 4 | Choose Auto, Soil or Water |
 | W / S, A / D | Drive and turn the tracks |
+| U | Open the weather forecast |
 | Q / E | Swing the upper carriage |
 | R / F | Raise or lower the boom |
 | T / G | Extend or retract the stick |
@@ -123,6 +131,8 @@ You can select a different file with `npm start -- --database "/absolute/path/to
 
 #### Save compatibility
 
+Version 8 saves store the weather schedule, random generator position, snowpack, soil moisture, leaf mats and storm state. Earlier saves keep pending showers and their current terrain and water. If the old schedule has ended, expect light rain in 60–120 seconds at 1×. The season follows elapsed simulation time. Loading does not apply past storms, drying or snow accumulation. Save again to store the upgraded state. Use a new name to keep the previous slot intact.
+
 Version 7 snapshots preserve suspended sediment in the creek and bucket, local changes to the bed and cumulative erosion totals. Older saves start with zero sediment and keep their saved terrain. The new flow rules apply when play resumes.
 
 Snapshots also include difficulty, the selected excavator, rain and aquifer state, spring tracking, pioneer trees, bank recovery, terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. The game rechecks working dams and channels from the loaded terrain and flow. Earlier 90 m maps retain their excavations in the centre of the expanded terrain. Logged Valley saves from before version 5 use their original flow and terrain without the spring projects. Legacy quicksaves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules.
@@ -163,7 +173,9 @@ Select **Eagle**, **Ducks** or **Beavers** below the objective as each species a
 
 ## Model limits
 
-The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. Showers deliver about 3–7 mm each, with accelerated timing. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
+The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. New light showers deliver 2.7–4.2 mm. Thunderstorms bring 13–25 mm and rare heavy storms bring 36–54 mm. Snow storage is a valley-wide water equivalent. These are accelerated gameplay settings. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
+
+The model tracks up to 14 mm of shallow soil water per grid cell. This store drains gradually and can contribute to nearby spring reserves. Other deep drainage leaves the model. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. The rest of the map still uses one underlying soil type. Layered geology and a connected underground flow network remain on the roadmap.
 
 The sediment model moves one class of fine soil with the same currents as the water. A small background supply enters upstream. Fast water and drops can detach more soil, especially from bare cuts. Each local change in bed height adds or removes the corresponding volume in suspension. Fines settle in slow water, gradually raising pond beds. A renewed current can lift them again. The model approximates erosion resistance from the original flow, vegetation and depth of scour. Rates are tuned for gameplay. Brief clouds around the tracks and bucket are visual effects.
 
@@ -182,7 +194,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

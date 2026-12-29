@@ -76,7 +76,7 @@ function trial(blade){
   for(let i=0;i<240;i++)tick()
   assert.ok(op.root.position.x>=center-2.13)
   assert.ok(Math.abs(volume(h.bed)-soil)<.0001)
-  assert.ok(Math.abs(volume(h.water)-expected)<.001)
+  assert.ok(Math.abs(volume(h.water)+h.surfaceLoss-expected)<.001)
   const result={
     rise:level()-start,retained:stored()-pool,relativeFlow:discharge()/flow,
     berm:h.ground(center,0)-h.original[index(center,0)]

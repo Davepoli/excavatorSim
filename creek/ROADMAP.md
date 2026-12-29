@@ -37,7 +37,15 @@ I'd also remove our fixed 14-bundle limit eventually and let hydraulic condition
 
 ## 3. Real groundwater simulation
 
-Something I particularly like for your original restoration concept.
+**In the weather branch** — Pools lose water gradually through evaporation and infiltration. Each cell has a shallow moisture store. A wet lining slows further seepage. Compacted tracks shed more storm runoff, while exposed pools lose more to evaporation. Some deeper drainage near the two spring sites can replenish their reserves. The existing tributary gravel can still absorb a weak stream.
+
+**Next steps**
+
+- Model groundwater moving between neighbouring cells with a delay. A pond that leaks into permeable ground could feed a spring downslope days later.
+- Track the water table under both banks. Let a pond gain water from the ground or lose it depending on the difference in water levels.
+- Separate a bare logging clearing from the compacted paths through it. Let roots restore pore space over time, and account for water consumed by trees.
+- Show a pond's net gain or loss over time, separating inflow, overflow, seepage and evaporation. Test the same pit through repeated storms and droughts.
+- Keep changes slow enough to work on another creek without returning to a suddenly empty pond. Compare an isolated, dry pit with a shaded pond and a spring-fed pool over an entire season.
 
 | Ground condition | Proposed behavior |
 |---|---|
@@ -66,7 +74,11 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 5. Different underground materials
 
-Currently, excavation could benefit from geological layers.
+**Planned** — Add continuous, uneven layers to the excavatable terrain. The current model handles a shallow water store and local gravel beds. It does not yet distinguish these materials across the map.
+
+- Give each layer its own pore capacity and permeability. Gravel can transmit water quickly, while a compacted clay lining can keep it near the surface.
+- Preserve the material when digging and dumping. Make the effect of lining a pond depend on thickness, gaps and compaction.
+- Let deposited fine sediment gradually seal a leaky bed. Recutting or scouring it should expose the original material again.
 
 | Material | Excavation | Water retention |
 |---|---|---|
@@ -81,6 +93,9 @@ You might discover that your newly excavated pond keeps draining because you rea
 
 ## 6. Dynamic weather and seasons
 
+**In the weather branch** — Weather recurs indefinitely. A saved random sequence controls the spacing, duration and intensity of each event. Older saves resume with their existing showers or receive a fresh shower if the old schedule has ended. The forecast opens with **U** or a click on the clock.
+
+
 - Light rain lasting several minutes.
 - Occasional intense thunderstorms.
 - Extended dry periods.
@@ -91,7 +106,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
 
-Weather should create meaningful challenges without constantly destroying progress.
+The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
 ## 7. A living food chain
 

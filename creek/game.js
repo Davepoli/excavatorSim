@@ -1,3 +1,4 @@
+import {forecast,weatherIcon} from './forecast.js'
 import * as T from 'three'
 import {Timber} from './timber.js'
 import {makeWoodTools} from './woodTools.js'
@@ -59,7 +60,7 @@ const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 let angle=-.51,elev=.345,radius=op.compact?11:15.6,mode=0,zoom=op.compact?15:21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
-let sawCatch=false,sawRepair=false
+let sawCatch=false,sawRepair=false,warnedFront=null
 const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects,level==='logged',sim.habitatRecovery??0)
 let score=measureScore()
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
@@ -376,7 +377,7 @@ const modal=$('panel')
 const controls=[
   ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
-controls.push(['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
+controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
 function report(){
   const target=sim.terraced?expertGoals:goals
@@ -468,9 +469,10 @@ $('machine').onclick=equipment
 machineHUD()
 function panel(page='pause'){
   paused=true;keys.clear();sound.pause(true)
-  const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment
-  $('heading').textContent=equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
-  $('summary').textContent=equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
+  const weather=page==='weather'
+  const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment||weather
+  $('heading').textContent=weather?sim.climate.season+' · '+sim.climate.condition:equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
+  $('summary').textContent=weather?'':equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
     help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':
     reset?'Starting a new game replaces unsaved progress. Your named saves stay available.':
     success?'Your floodplain supports new trees, bank flowers and reeds. Ducks have settled and beavers are building dams. You can keep shaping the creek.':objective(score,sim.logged)
@@ -479,7 +481,7 @@ function panel(page='pause'){
   if(reset)document.querySelector('[name=level][value='+(level==='logged-v1'?'logged':level)+']').checked=true
   $('savePanel').hidden=true
   $('menu').hidden=$('details').hidden=false
-  $('details').innerHTML=equipment?'':streams?'<div class="sources">'+springs.inspect()+'</div><p>Dig a broad pond with gently sloping banks. Use Soil to deepen a wet cut. When amber rings appear, grade an outlet downhill. Dry gravel absorbs weak flows. Two passing showers and new roots help the banks hold moisture.</p>':help?lines(controls):reset?'':report()
+  $('details').innerHTML=weather?forecast(sim,rate):equipment?'':streams?'<div class="sources">'+springs.inspect()+'</div><p>Dig a broad pond with gently sloping banks. Use Soil to deepen a wet cut. When amber rings appear, grade an outlet downhill. Dry gravel absorbs weak flows. Recurring showers and new roots help the banks hold moisture.</p>':help?lines(controls):reset?'':report()
   if(streams)for(const button of $('details').querySelectorAll('[data-source]')){
     const i=Number(button.dataset.source)
     button.onclick=()=>{resume();trackSpring(springs.selected===i?-1:i)}
@@ -497,6 +499,7 @@ function panel(page='pause'){
 }
 function resume(){modal.close();last=performance.now();paused=false;sound.pause(false);refresh=true}
 $('report').onclick=()=>panel()
+$('forecast').onclick=()=>panel('weather')
 $('dismiss').onclick=()=>{if(!saves.busy)resume()}
 modal.oncancel=e=>{e.preventDefault();if(!$('savePanel').hidden)saves.leave();else resume()}
 $('difficulty').onclick=$('reset').onclick=()=>panel('reset')
@@ -507,7 +510,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:7,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:8,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
@@ -530,11 +533,11 @@ async function restoreOnStart(){
     const data=await readGame(id)
     if(!data||saveLevel(data)!==level)throw Error('Wrong terrain')
     const grids=arrays.map((k,i)=>expandGrid(data.arrays[i],sim[k]))
-    if(recovery)data.recovery.green=expandGrid(data.recovery?.green,sim.recovery)
+    if(recovery&&data.recovery)data.recovery.green=expandGrid(data.recovery.green,sim.recovery)
     arrays.forEach((k,i)=>sim[k].set(grids[i]))
-    if(data.weather)sim.restoreWeather(data.weather)
+    sim.restoreWeather(data.weather,data.tick)
     springs.select(data.spring??-1,true)
-    recovery?.restore(data.recovery)
+    if(data.recovery)recovery?.restore(data.recovery)
     if(data.tracks)world.restoreTracks(data.tracks)
     sim.maxDepth=Math.max(...sim.water)
     if(!!data.compact!==!!op.compact)fleet.select(!!data.compact)
@@ -578,6 +581,7 @@ addEventListener('keydown',e=>{
     case 'KeyB':startGuide();break
     case 'KeyN':equipment();break
     case 'KeyZ':setBlade((op.bladeMode+1)%3);break
+    case 'KeyU':panel('weather');break
     case 'KeyI':if(sim.tributaries.length)panel('springs');break
     case 'KeyL':toggleTimber();break
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
@@ -619,9 +623,17 @@ function hud(){
   survey.hud(mode===2&&!watching,zoom,guide)
   $('quick').hidden=mode===2||!!watching
   $('clock').textContent=clockText()
-  const raining=sim.rain>.01
-  $('weatherIcon').setAttribute('href',raining?'#showers':'#sun')
-  $('weatherIcon').parentElement.classList.toggle('rain',raining)
+  const sky=sim.climate
+  const lead=sky.front.start-sky.time
+  if(sky.front!==warnedFront&&lead>0&&lead<=55&&['storm','flood'].includes(sky.front.kind)){
+    warnedFront=sky.front
+    toast(sky.front.kind==='flood'?'Heavy storm approaching · check spillways':'Thunderstorm approaching · watch rising water',4400)
+  }
+  $('season').textContent=sky.season
+  $('weatherIcon').setAttribute('href','#'+weatherIcon(sky))
+  $('weatherIcon').parentElement.classList.toggle('rain',sky.active||sky.thaw)
+  $('forecast').title=sky.condition+' · Weather forecast (U)'
+  $('forecast').setAttribute('aria-label',sky.season+' · '+sky.condition+' · Weather forecast')
   if(guide){
     const label=(op.task?op.task.drop:op.load)?'Place at the bright gold ring':'Dig at the green ring'
     const distance=Math.hypot(staging.x-op.root.position.x,staging.z-op.root.position.z)

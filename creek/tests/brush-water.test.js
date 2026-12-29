@@ -51,7 +51,7 @@ test('lodged brush throttles a real creek gap without creating water, soil or lo
     sim.setWood(logs,brush)
     assert.deepEqual(reported,logs)
     const volume=()=>sim.water.reduce((total,d)=>total+d,0)*S*S
-    let budget=volume(),flux
+    let budget=volume()+sim.surfaceLoss,flux
     for(let n=0;n<steps;n++){
       sim.step(dt)
       if(!n)flux=sim.flowZ[centre]
@@ -59,7 +59,7 @@ test('lodged brush throttles a real creek gap without creating water, soil or lo
       for(let i=N*(N-1);i<N*N;i++)out+=sim.flowZ[i]*S
       budget+=(sim.inflow-out)*dt
     }
-    assert.ok(Math.abs(volume()-budget)<.0001)
+    assert.ok(Math.abs(volume()+sim.surfaceLoss-budget)<.0001)
     return {flux,depth:sim.depth(0,-1.5)}
   }
   const open=run([],510)

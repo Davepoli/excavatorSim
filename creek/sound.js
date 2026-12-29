@@ -28,6 +28,24 @@ function makeShower(ac){
   return buffer
 }
 
+// A short distant crack followed by several low, scattered reflections.
+function thunderRoll(ac){
+  const rate=24000,n=6*rate,buf=ac.createBuffer(2,n,rate)
+  for(let side=0;side<2;side++){
+    const channel=buf.getChannelData(side)
+    let low=0,deep=0
+    for(let i=0;i<n;i++){
+      const t=i/rate,x=random()*2-1
+      low+=.052*(x-low)
+      deep+=.025*(low-deep)
+      const roll=Math.exp(-.78*t)*(1+.22*sin(t*8.4)+.17*sin(t*13.9))+.36*Math.exp(-3*(t-1.6)**2)
+      const air=.56*Math.exp(-7*Math.abs(t-.22))
+      channel[i]=(2.4*deep*roll+low*air)*Math.min(1,28*t,6-t)
+    }
+  }
+  return buf
+}
+
 // Keep only the sustained part of a mono soil or water recording. Blend
 // the tail into the head so a long push has no repeated impact or click.
 function bladeLoop(ac,clip,start,end){
@@ -47,6 +65,7 @@ export function makeSound(sim,op){
   let ac,master,gate,enabled=false,ready=false,paused=false
   const samples={},layers={},last={}
   const ear={x:0,z:0,rx:1,rz:0,cab:false,high:0}
+  let heard=0,due=Infinity
   let prev={},nextWater=0,nextCall=0,flow={stream:0,rapids:0,pan:0}
   function smooth(param,value,tc){
     param.setTargetAtTime(value,ac.currentTime,tc)
@@ -86,9 +105,11 @@ export function makeSound(sim,op){
     }))
     for(const id of ['diesel','tracks','pump','creek','woods','gnaw'])layer(id)
     layer('rapids','creek');layer('load','diesel');layer('swing','pump')
-    if(sim.tributaries?.length&&ac.createBuffer){
+    if(sim.climate&&ac.createBuffer){
       samples.shower=makeShower(ac)
       layer('shower')
+      samples.thunder=thunderRoll(ac)
+      heard=sim.climate.thunder
     }
     ready=true;volume()
   }
@@ -159,7 +180,16 @@ export function makeSound(sim,op){
     const outside=(cab?.46:1)/(1+ear.high*.095)
     if(layers.shower){
       const rain=sim.rain||0
-      mix('shower',rain*(cab?.125:.16),.84+.16*rain+.027*sin(t*.71),0,.22)
+      const sky=sim.climate
+      if(sky.thunder!==heard){
+        heard=sky.thunder
+        due=t+.8+random()*1.9
+      }
+      if(t>=due){
+        play('weather','thunder',ear,.53,.9,2)
+        due=Infinity
+      }
+      mix('shower',rain*(.74+.84*sky.storm)*(cab?.125:.16),.84+.16*rain+.027*sin(t*.71),0,.22)
     }
     // Keep distant woodland calls out of the barren starting valley. The
     // stream, individual animals and machine keep their own sound sources.

@@ -14,6 +14,7 @@ export function makeErosion(sim,timber){
   const next=new Float64Array(count), change=new Float32Array(count)
   const previous=bed.slice(), reference=new Float32Array(count)
   const banks=makeBankCover(sim,timber)
+  sim.bankCover=banks.cover
   let pending=0,coverTime=0
   const model=sim.erosion={change,transport,exchange,state,restore,revision:0,
     eroded:0,deposited:0,imported:0,exported:0}

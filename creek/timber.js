@@ -354,7 +354,24 @@ export class Timber {
       a.x+=dx;b.x+=dx;a.z+=dz;b.z+=dz;va.setScalar(0);vb.setScalar(0)
     }
   }
+  stormGust(climate){
+    // A single exposed tree can fail at a gust peak. Favour tall slender
+    // stems with wet or undermined roots. Stumps and young shoots stay put.
+    let candidate,limit=1
+    for(const t of this.byId.values()){
+      if(t.kind!=='tree'||t.state!=='rooted'||t.length<4)continue
+      const {x,z}=t.a
+      if(Math.abs(x)>bound||Math.abs(z)>bound)continue
+      const exposure=.83+.17*Math.sin(x*5.7+z*2.9+climate.windAngle*3)
+      const load=climate.gust*exposure*(.23+Math.min(.62,t.length*.037)+.15*this.h.moisture(x,z))
+      const risk=load+.7*t.loss+.55*t.waterStress+.35*t.notch
+      if(risk>limit){limit=risk;candidate=t}
+    }
+    if(candidate)this.fell(candidate,new V(cos(climate.windAngle),0,sin(climate.windAngle)),'Storm damage')
+    climate.gust=0
+  }
   step(dt,tools=[]){
+    if(this.h.climate?.gust)this.stormGust(this.h.climate)
     this.age+=dt
     if(this.age>=this.nextRoots){
       const elapsed=this.nextRoots?this.age-this.nextRoots+.28:0

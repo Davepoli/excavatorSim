@@ -335,11 +335,11 @@ export class Hydro {
     const warmup=springs?1850:680
     for (let i=0; i<warmup; i++) this._advance(.0625)
     this.initialWater = this.water.slice()
-    this.watershed=springs?makeWatershed(this,N,S):null
+    this.watershed=makeWatershed(this,N,S)
   }
 
   weatherState() { return this.watershed?.state()??null }
-  restoreWeather(saved) { this.watershed?.restore(saved) }
+  restoreWeather(saved,tick=0) { this.watershed.restore(saved,tick) }
 
   ground(x,z) { return sample(this.bed,x,z) }
   depth(x,z) { return sample(this.water,x,z) }
@@ -416,7 +416,7 @@ export class Hydro {
     this.watershed?.advance(dt)
     const b = this.bed, d = this.water, fx = this.flowX, fz = this.flowZ
     const wet = this.wet, scale = dt/S, last = count-N
-    // Upstream source has a fixed discharge. Downstream is an open boundary
+    // Weather modulates upstream discharge. Downstream is an open boundary
     // with an extrapolated bed slope and a one-way rating curve.
     for (let k=0;k<N;k++) {
       d[k] += scale*this.inflow*this.inlet[k]
@@ -437,7 +437,7 @@ export class Hydro {
     // Apply quadratic form drag to the shared face flux, never to the water
     // storage or soil. Both the gap beneath a trunk and water spilling over
     // it remain open. A small residual aperture represents leaks in a jam.
-    for(const face of this.woodFaces.values()){
+    for(const [key,face] of this.woodFaces){
       const {i,stride}=face, j=i+stride
       const flow=stride===1?fx:fz
       if(!flow[i])continue
@@ -453,7 +453,10 @@ export class Hydro {
         const blocked=covered/h, open=Math.max(.07,1-blocked)
         loss+=1.1*weight*blocked/(open*open)
       }
-      if(loss)flow[i]/=1+dt*loss*Math.abs(flow[i])/(2*S*h)
+      if(loss){
+        const seal=this.climate.seals.get(key)||0
+        flow[i]/=1+dt*loss*(1+2.6*seal)*Math.abs(flow[i])/(2*S*h)
+      }
     }
     // A donor can only export the water it owns. Limit each outgoing face
     // exactly once so deposits displace water without creating or losing it.
@@ -474,7 +477,7 @@ export class Hydro {
     // Machine disturbance has its own short-lived visual turbidity tracer.
     this.erosion?.transport(dt)
     const tracers=this.turbidity, next=this.tracer, settling=Math.exp(-dt/7)
-    const dry = Math.exp(-dt/65)
+    const dry = Math.exp(-dt*(1+(this.climate?.drought||0))/65)
     let maximum=0
     for (let i=0; i<count; i++) {
       const h = Math.max(0,d[i]+scale*((i ? fx[i-1] : 0)+(i>=N ? fz[i-N] : 0)-fx[i]-fz[i]))

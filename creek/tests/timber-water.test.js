@@ -88,6 +88,6 @@ test('moving and crossing tree trunks preserve the water budget',()=>{
     expected+=(sim.inflow-outflow)*dt
   }
   assert.ok(sim.water.every(h=>Number.isFinite(h)&&h>=0))
-  assert.ok(Math.abs(volume()-expected)<.0001)
+  assert.ok(Math.abs(volume()+sim.surfaceLoss-expected)<.0001)
   assert.deepEqual(sim.bed,sim.original)
 })

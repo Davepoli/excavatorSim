@@ -13,19 +13,22 @@ function flow(h,z){
   return q
 }
 
-test('classic and previous logged saves keep their original flow and no springs',()=>{
+test('classic and previous logged saves gain weather and keep their original flow and no springs',()=>{
   for(const name of ['classic','logged-v1']){
     const h=new Hydro(name)
     assert.equal(h.inflow,1.75)
     assert.equal(h.logged,name==='logged-v1')
     assert.deepEqual(h.tributaries,[])
-    assert.equal(h.weatherState(),null)
+    assert.equal(h.weatherState().showers.length,2)
+    assert.deepEqual(h.weatherState().sites,[])
   }
 })
 
 function season(h){
   const state=h.weatherState()
-  state.showers=[{start:360,duration:50,intensity:.00014},{start:1030,duration:55,intensity:.00015}]
+  // Hold the third front until after the dry, unrooted comparison.
+  state.showers=[{start:360,duration:50,intensity:.00014},{start:1030,duration:55,intensity:.00015},
+    {start:2100,duration:140,intensity:.00006}]
   h.restoreWeather(state)
 }
 
@@ -119,7 +122,7 @@ test('a narrow seep fades, a larger pond needs a channel, rooted soil supports l
   const {totals,event}=h.weatherState()
   assert.equal(event,2)
   assert.ok(totals.rain>0&&totals.absorbed>0)
-  assert.ok(Math.abs(volume(h)-initial-net-totals.rain-totals.springs+totals.absorbed)<.002)
+  assert.ok(Math.abs(volume(h)-initial-net-totals.rain-totals.springs+totals.absorbed+totals.evaporated+totals.seeped)<.002)
   const mature=north.outflow
   north.treeCover=0
   wait(180)
@@ -153,8 +156,9 @@ test('shower times persist and recharge excavated ponds without flooding untouch
   for(const key of ['bed','water','turbidity','flowX','flowZ','wet'])restored[key].set(h[key])
   restored.maxDepth=h.maxDepth
   restored.restoreWeather(state)
-  h.step(34)
-  restored.step(34)
+  const finish=showers[0].duration/2+2
+  h.step(finish)
+  restored.step(finish)
   assert.deepEqual(restored.weatherState(),h.weatherState())
   assert.deepEqual(restored.water,h.water)
   assert.equal(h.flooded(),0)

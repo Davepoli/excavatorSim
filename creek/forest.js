@@ -850,13 +850,17 @@ function understory(hydro,sites,mesh,kind,rand) {
   };
 }
 
-export function foliageMaterial(time, focus=null) {
+export function foliageMaterial(time, focus=null, climate=null) {
   const mat=new THREE.MeshLambertMaterial({
     map:foliageMap(),vertexColors:true,side:THREE.DoubleSide,alphaTest:.32
   });
+  const tones=new THREE.Vector4();
   mat.shadowSide=THREE.DoubleSide;
   mat.onBeforeCompile=shader=>{
     shader.uniforms.seconds=time;
+    shader.uniforms.seasonal={get value(){
+      return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0,climate?.wind||0);
+    }};
     if(focus){
       // Dither only the intervening canopy when orbiting through the woods.
       shader.uniforms.focusDepth=focus;
@@ -872,14 +876,33 @@ export function foliageMaterial(time, focus=null) {
         if(hide>dith)discard;
       `);
     }
-    shader.vertexShader='uniform float seconds; attribute float breeze;\n'+shader.vertexShader.replace(
+    shader.vertexShader='uniform float seconds; uniform vec4 seasonal; attribute float breeze;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       vec3 at = position;
       #ifdef USE_INSTANCING
         at = instanceMatrix[3].xyz;
       #endif
       float lean=sin(seconds*2.35+at.x*.9+at.z*.53)+.51*sin(seconds*3.25-at.z*.81);
-      transformed.xz+=vec2(.65,.31)*lean*breeze;`);
+      transformed.xz+=vec2(.65,.31)*lean*breeze*(1.+2.45*seasonal.w);`);
+    // Derive species from the atlas tile. Only broadleaf crowns and
+    // undergrowth turn amber. Bark and the evergreen needles stay distinct.
+    shader.fragmentShader='uniform vec4 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 tile=floor(vec2(vMapUv.x,1.-vMapUv.y)*4.);
+      float species=tile.x+4.*tile.y;
+      bool broad=species==2.||species==3.||species==6.||species==7.;
+      bool herb=species>=8.&&species<=12.;
+      if(species<14.){
+        float leaf=smoothstep(.0,.038,diffuseColor.g-diffuseColor.b);
+        float warmth=clamp(diffuseColor.g*5.,0.,1.);
+        if(broad||herb){
+          vec3 amber=vec3(.53,.105+.22*warmth,.018)*(.28+warmth);
+          diffuseColor.rgb=mix(diffuseColor.rgb,amber,seasonal.x*leaf*(herb?.48:.93));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.11,.08)*(.35+warmth),seasonal.y*.88);
+          if(broad&&seasonal.y>.36&&warmth>.96-.60*seasonal.y)discard;
+        }
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.73,.77),seasonal.z*warmth*(herb?.79:.65));
+      }`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
@@ -1164,7 +1187,7 @@ function makePioneers(hydro,timber,material,add){
 }
 
 export function makeForest(scene,hydro,timberSim) {
-  const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth);
+  const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth,hydro.climate);
   const bodies=bindTimber(timberSim,hydro,material,add);
   // Sample the original bed even when loading a previously excavated valley.
   const original=Object.create(hydro);
@@ -1179,7 +1202,7 @@ export function makeForest(scene,hydro,timberSim) {
   }
   const [near,far,trunks,clearcut]=makeTrees(original);
   trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
-  const focus={value:0},crowns=foliageMaterial(time,focus);
+  const focus={value:0},crowns=foliageMaterial(time,focus,hydro.climate);
   add(new THREE.Mesh(near,crowns),'Forest fringe');
   add(new THREE.Mesh(far,crowns),'Distant woods',false);
   function scatter(geometry,mat,sites,name,shadows,slope=false,herb=null){

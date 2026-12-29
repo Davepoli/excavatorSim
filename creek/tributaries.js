@@ -1,3 +1,5 @@
+import {makeSoilWater} from './soilWater.js'
+import {makeClimate} from './weather.js'
 // Old watercourses run east from two perched aquifers. Both the buried
 // gravel and the obstructed spillways are ordinary excavatable bed cells.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
@@ -50,8 +52,6 @@ export function tributaryBed(site,x,z,y,head) {
   return y+(profile-y)*smooth(-10,-4,r)*(1-tail)*(1-shoulder)
 }
 
-// One short wet season. Pick the showers once per new valley. Times, water
-// stores and the absorbing gravel layer are all part of a named save.
 export function makeWatershed(h,N,S){
   const area=S*S,mid=(N-1)/2,index=(x,z)=>Math.round(x/S)+mid+N*(Math.round(z/S)+mid)
   const sites=h.tributaries
@@ -79,36 +79,38 @@ export function makeWatershed(h,N,S){
     }
     return {cells,pond,damp,gravel,sections,moist:new Float32Array(gravel.length)}
   })
-  let time=0,event=0,soil=0
-  let showers=[295+Math.random()*145,960+Math.random()*360].map(start=>
-    ({start,duration:44+Math.random()*20,intensity:.00011+Math.random()*.000065}))
-  const totals={rain:0,springs:0,infiltration:0,absorbed:0}
+  const sky=makeClimate(h),climate=h.climate
+  let soil=0
+  const totals={rain:0,springs:0,infiltration:0,absorbed:0,evaporated:0,snow:0,melt:0,
+    sublimated:0,seeped:0,percolated:0,soilDrying:0}
+  h.surfaceLoss=0
+  const ground=makeSoilWater(h,N,S,totals)
   function rainfall(dt){
-    time+=dt
-    const front=showers[event]
-    if(front&&time>=front.start+front.duration)event++
-    h.rain=front&&time>front.start&&event<showers.length&&front===showers[event]?
-      Math.sin(Math.PI*(time-front.start)/front.duration):0
+    const amount=sky.advance(dt)
+    sky.leaves(dt)
     h.rainRate=0
-    if(h.rain>0){
-      const amount=front.intensity*h.rain*dt
-      let runoff=0,infiltrated=0
-      const {water,wet,bed,original}=h
+    totals.sublimated+=climate.sublimation*area*h.water.length
+    if(climate.snow)totals.snow+=climate.precipitation*dt*area*h.water.length
+    totals.melt+=climate.melt*dt*area*h.water.length
+    if(amount>0){
+      let runoff=0,infiltrated=0,drip=0
+      const {water,bed,original}=h
       for(let i=0;i<water.length;i++){
         const before=water[i]
         if(before>.002||original[i]-bed[i]>.12){
           water[i]=before+amount
-          runoff+=water[i]-before
         }else{
-          wet[i]=Math.min(1,wet[i]+amount*64)
-          infiltrated+=amount
+          drip+=ground.receive(i,amount,climate.storm)
+          infiltrated+=amount-(water[i]-before)
         }
+        runoff+=water[i]-before
       }
       h.rainRate=runoff*area/dt
       totals.rain+=runoff*area
       totals.infiltration+=infiltrated*area
-      soil+=infiltrated*area
+      soil+=drip*area
     }
+    ground.advance(dt,climate)
     const drainage=soil*(1-Math.exp(-dt/105))
     soil-=drainage
     return drainage
@@ -158,11 +160,11 @@ export function makeWatershed(h,N,S){
     const damp=smooth(.08,1.3,s.pondWater)
     const capture=.075+.12*habitat+.09*s.bankGrowth+.12*roots
     s.reserve+=drainage*capture
-    s.reserve*=Math.exp(-dt/(175+245*habitat+180*s.bankGrowth+420*roots))
+    s.reserve*=Math.exp(-dt*(1+climate.drought)/(175+245*habitat+180*s.bankGrowth+420*roots))
     const recharge=smooth(.05,5,s.reserve)
     const target=Math.min(1,damp*(.31+.25*habitat+.27*roots)+.57*recharge)
     s.soil+=(target-s.soil)*(1-Math.exp(-dt/(target>s.soil?72:155+220*roots)))
-    s.table=s.base-.085+.055*s.soil+.1*recharge+.035*roots
+    s.table=s.base-.085+.055*s.soil+.1*recharge+.035*roots-.065*climate.drought*(1-.65*roots)
     let deficit=0
     s.exposed=false
     for(const cell of cells){
@@ -179,7 +181,7 @@ export function makeWatershed(h,N,S){
     const early=Math.min(s.firstSeep/dt,.00028)
     const pulse=Math.min(s.reserve/dt,s.reserve*(.00032+.0012*habitat))
     const regional=.00026+.00185*habitat+bank*(.00085+.094*roots*roots)
-    const capacity=early+pulse+regional
+    const capacity=early+pulse+regional*(1-.5*climate.drought*(1-.7*roots))
     const factor=deficit>0?dt*Math.min(.17,capacity/deficit):0
     let added=0
     if(factor)for(const {i,share} of cells){
@@ -248,17 +250,18 @@ export function makeWatershed(h,N,S){
     }
   }
   function state(){
-    return {time,showers:structuredClone(showers),event,soil,totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
+    return {...sky.state(),soil,ground:ground.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
       moist:beds.map(b=>Array.from(b.moist)),sites:sites.map(({spots,...site})=>structuredClone(site))}
   }
-  function restore(saved){
+  function restore(saved,tick){
+    sky.restore(saved||{},tick)
+    Object.assign(totals,saved?.totals)
+    ground.restore(saved?.ground)
     if(!saved)return
-    ;({time,event,soil}=saved)
-    if(saved.showers)showers=structuredClone(saved.showers)
-    h.rain=saved.rain;h.rainRate=saved.rainRate;h.springRate=saved.springRate
-    Object.assign(totals,saved.totals)
+    soil=saved.soil??0
+    h.rainRate=saved.rainRate??0;h.springRate=saved.springRate??0
     sites.forEach((s,j)=>{
-      Object.assign(s,structuredClone(saved.sites[j]))
+      if(saved.sites?.[j])Object.assign(s,structuredClone(saved.sites[j]))
       if(saved.moist)beds[j].moist.set(saved.moist[j])
     })
   }

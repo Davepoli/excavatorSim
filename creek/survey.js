@@ -1,3 +1,4 @@
+import {capacity} from './soilWater.js'
 import {Vector3,MathUtils} from 'three'
 import {N,S,sample} from './hydro.js'
 import {$} from './hud.js'
@@ -110,8 +111,12 @@ export function makeSurvey(sim,camera,op,track){
     if(!point)return
     const {x,z}=point,d=sim.depth(x,z)
     const speed=Math.hypot(sample(sim.flowX,x,z),sample(sim.flowZ,x,z))/Math.max(.05,d)
-    let text=d>.03?'Depth '+d.toFixed(2)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
-    if(d<.03&&sim.moisture(x,z)>.53)text+=' · Damp soil'
+    const wet=Math.round(100*sample(sim.soilWater,x,z)/capacity)
+    let text=d>.003?'Depth '+d.toFixed(3)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
+    if(d<=.003&&sim.moisture(x,z)>.53)text+=' · Damp soil'
+    text+=' · Soil moisture '+Math.min(100,wet)+'%'
+    const loss=sample(sim.lossRate,x,z)
+    if(d>.003&&loss>.05)text+=' · Evap. + seepage '+loss.toFixed(1)+' mm/h'
     const change=sample(sim.erosion.change,x,z)
     if(Math.abs(change)>.002)text+=(change<0?' · Scour −':' · Silt +')+(Math.abs(change)*100).toFixed(1)+' cm'
     if(meter.textContent!==text)meter.textContent=text

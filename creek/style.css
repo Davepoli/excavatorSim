@@ -296,3 +296,26 @@ nav{scale:.66}
 @media(max-width:640px),(max-height:480px){
  #hud:has(#blade:not([hidden])) :is(#tools,#grip){margin-bottom:30px}
 }
+
+/* The calendar shares the clock face, including during survey and cab views. */
+#forecast{padding:0 12px;gap:8px;line-height:1.04;border-radius:10px 0 0 10px!important}
+#forecast>span{display:grid;justify-items:start;gap:3px}
+#season{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#cedcd7;font-weight:650}
+.outlook{background:#102527;border:1px solid #a2dcdb2b;border-radius:12px;padding:14px;margin:12px 0}
+.forecastHead,.front{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.forecastHead{color:#a7c7c4;font-size:10px;letter-spacing:.11em;text-transform:uppercase;font-weight:700}
+.front{border-top:1px solid #d5efee1c;margin-top:12px;padding-top:12px;font-size:12px}
+.front svg,#details .front strong{color:#98e6f4}
+.front strong{flex:1;font-size:14px}
+.front span:last-child{color:#bed0cc;min-width:85px;text-align:right}
+#details .weatherHint{color:#abc2bd;font-size:12px}
+@media(max-width:640px),(max-height:480px){
+ .cluster #forecast{display:flex;padding:0 6px;min-width:34px}
+ #forecast>span{display:none}
+}
+@media(max-width:460px){
+ .front{flex-wrap:wrap;gap:5px;font-size:11px}
+ .front strong{font-size:12px}
+ .front span:last-child{width:100%}
+ .outlook{padding:10px}
+}

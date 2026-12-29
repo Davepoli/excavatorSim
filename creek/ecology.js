@@ -140,7 +140,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   root.name='Stream life'; scene.add(root)
   let seed=18237
   function rand(a,b){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a+(b-a)*seed/4294967296}
-  const clock={value:0}, plantMat=foliageMaterial(clock,wildlifeDepth)
+  const clock={value:0}, plantMat=foliageMaterial(clock,wildlifeDepth,hydro.climate)
   const pose=new T.Object3D()
   const geometry={}
   function animal(kind,cast=true){

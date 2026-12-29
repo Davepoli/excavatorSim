@@ -1,0 +1,145 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {makeClimate,seasonSeconds} from '../weather.js'
+import {Hydro} from '../hydro.js'
+import {Timber} from '../timber.js'
+import {encodeSave,decodeSave} from '../saveCodec.js'
+import {forecast} from '../forecast.js'
+
+function valley(seed=47){
+  const sim={inflow:1,woodFaces:new Map()}
+  const weather=makeClimate(sim,seed)
+  return {sim,weather,c:sim.climate}
+}
+
+test('forecasts recur over many years with bounded state, seasons, droughts and rare floods',()=>{
+  const {weather,c,sim}=valley()
+  const counts={},seasons=new Set()
+  let low=1,high=1
+  assert.notDeepEqual(c.forecast(),valley(48).c.forecast())
+  for(let i=0;i<4*seasonSeconds*20;i++){
+    const current=c.front
+    weather.advance(1)
+    if(current!==c.front){
+      counts[current.kind]=(counts[current.kind]||0)+1
+      const [a,b]=c.forecast()
+      assert.equal(c.forecast().length,2)
+      assert.ok(b.start>a.start+a.duration)
+    }
+    seasons.add(c.season)
+    assert.ok(c.pack>=0&&sim.rain>=0&&sim.rain<=1)
+    low=Math.min(low,sim.inflow);high=Math.max(high,sim.inflow)
+  }
+  assert.ok(c.event>100)
+  assert.deepEqual([...seasons],['Spring','Summer','Autumn','Winter'])
+  assert.ok(counts.snow>0&&counts.storm>0&&counts.flood>0&&counts.rain>counts.storm)
+  assert.ok(high>2&&low<.8)
+})
+
+test('old saves keep a pending or active shower and get new ones after their last shower',()=>{
+  const showers=[{start:310,duration:50,intensity:.00014},{start:1030,duration:60,intensity:.00015}]
+  for(const time of [155,335,1060,6173]){
+    const {weather,c,sim}=valley()
+    const event=Number(time>=360)+Number(time>=1090)
+    const old={time,event,showers}
+    weather.restore(old)
+    assert.equal(c.time,time)
+    assert.equal(sim.inflow,1)
+    if(event<2)assert.deepEqual(c.front,showers[event])
+    else assert.ok(c.front.start-time>=60&&c.front.start-time<=120)
+    if(time===335||time===1060)assert.equal(sim.rain,1)
+    for(let i=0;i<2500;i++)weather.advance(1)
+    assert.ok(c.event>2)
+    assert.equal(showers.length,2)
+  }
+  const {weather,c}=valley()
+  weather.restore(undefined,7200)
+  assert.equal(c.time,7200)
+  assert.equal(c.season,'Autumn')
+  assert.equal(c.pack,0)
+})
+
+test('mid-storm loads preserve future strikes, water level changes and spent gusts',()=>{
+  const a=valley(),b=valley(20)
+  const state=a.weather.state()
+  state.showers[0]={start:1,duration:145,intensity:.0004,kind:'flood',force:1,strike:13,gustAt:60}
+  a.weather.restore(state)
+  for(let i=0;i<85;i++)a.weather.advance(1)
+  assert.ok(a.sim.inflow>2&&a.c.thunder>=2&&a.c.gust>1)
+  a.c.gust=0
+  b.weather.restore(decodeSave(encodeSave(a.weather.state())))
+  for(let i=0;i<7000;i++){
+    assert.equal(a.weather.advance(1),b.weather.advance(1))
+    assert.equal(a.sim.inflow,b.sim.inflow)
+    if(i<55)assert.equal(b.c.gust,0)
+  }
+  assert.deepEqual(a.weather.state(),b.weather.state())
+})
+
+test('finite snow storage loses a little to sublimation and thaws into water with a delayed crest',()=>{
+  const {weather,c,sim}=valley()
+  const state=weather.state()
+  state.time=4550
+  state.showers=[{kind:'snow',start:4552,duration:180,intensity:.00009},
+    {kind:'rain',start:5700,duration:170,intensity:.00003}]
+  weather.restore(state)
+  let snow=0,melt=0,vapor=0,peak=0
+  for(let i=0;i<1000;i++){
+    const depth=weather.advance(1)
+    if(c.time<4800)assert.equal(depth,0)
+    snow+=c.precipitation
+    vapor+=c.sublimation
+    melt+=depth
+    peak=Math.max(peak,sim.inflow)
+  }
+  assert.ok(peak>1.2&&snow>.009&&vapor>0&&melt>0)
+  assert.equal(c.pack,0)
+  assert.ok(Math.abs(snow-vapor-melt)<1e-10)
+})
+
+test('autumn seals build on submerged branches and are washed away or released',()=>{
+  const {weather,c,sim}=valley()
+  Object.assign(sim,{water:[.2,.2],bed:[0,0],flowX:[.05]})
+  sim.woodFaces.set(0,{i:0,stride:1,strips:[{bottom:.1,top:.21}]})
+  c.leafFall=1
+  for(let i=0;i<180;i++)weather.leaves(1)
+  const cover=c.seals.get(0)
+  assert.ok(cover>.3)
+  const restored=valley()
+  restored.weather.restore(weather.state())
+  assert.equal(restored.c.seals.get(0),cover)
+  sim.flowX[0]=.6
+  for(let i=0;i<45;i++)weather.leaves(1)
+  assert.ok(c.seals.get(0)<cover/3)
+  sim.woodFaces.clear();weather.leaves(1)
+  assert.equal(c.seals.size,0)
+})
+
+test('storm gusts can topple a damaged tree once and preserve timber on reload',()=>{
+  const {sim,c}=valley()
+  Object.assign(sim,{ground:()=>0,depth:()=>0,moisture:()=>1})
+  const timber=new Timber(sim)
+  const tree=timber.add({kind:'tree',id:'a',a:[0,0,0],b:[0,14,0],radius:.2})
+  tree.loss=.78
+  c.gust=1;c.windAngle=Math.PI/2
+  timber.stormGust(c)
+  assert.equal(tree.cause,'Storm damage')
+  assert.equal(c.gust,0)
+  assert.ok(tree.fall.z>.99)
+  const saved=timber.state()
+  const fresh=new Timber(sim)
+  fresh.add({kind:'tree',id:'a',a:[0,0,0],b:[0,14,0],radius:.2})
+  fresh.restore(saved)
+  assert.equal(fresh.byId.get('a').cause,'Storm damage')
+})
+
+test('forecast uses active play time and resumes without changing the saved timeline',()=>{
+  const h=new Hydro('expert')
+  h.restoreWeather({time:6200,event:2,showers:[]})
+  const first=h.climate.front
+  const report=forecast(h,.5)
+  assert.match(report,/Light rain/)
+  assert.match(report,/40m 00s/)
+  assert.match(forecast(h,10),/2m 00s/)
+  assert.equal(first,h.climate.front)
+})

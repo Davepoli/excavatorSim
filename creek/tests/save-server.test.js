@@ -131,3 +131,47 @@ test('SQLite saves survive restart, keep duplicate names distinct and reject inv
     assert.deepEqual(remaining.map(item=>item.id),[ids[1]])
   })
 })
+
+test('existing SQLite valley with exhausted rain upgrades and resumes mid-shower after a restart',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'blackpine-weather-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const database=join(dir,'saves.sqlite')
+  const h=new Hydro('expert'),grids=['bed','water','flowX','flowZ','wet','rutDepth','turbidity']
+  h.dig(-6,0,1.3,1.5)
+  const weather=h.weatherState()
+  delete weather.climate
+  delete weather.ground
+  weather.time=6173
+  weather.showers=[{start:320,duration:50,intensity:.00011},{start:999,duration:55,intensity:.00013}]
+  weather.event=2
+  const meta={name:'Upper creek'},data={version:7,level:'expert',weather,arrays:grids.map(k=>h[k].slice()),machine:{},eco:{}}
+  const send=(method,d)=>({method,headers:{'Content-Type':'application/json'},body:encodeSave({meta,data:d})})
+  let id,next
+  await withServer(database,async request=>{
+    const created=await request('api/saves',send('POST',data))
+    assert.equal(created.status,201)
+    id='api/saves/'+(await created.json()).id.slice(3)
+    const old=decodeSave(await (await request(id)).text())
+    const restored=new Hydro('expert')
+    grids.forEach((g,i)=>restored[g].set(old.arrays[i]))
+    restored.restoreWeather(old.weather)
+    grids.forEach((g,i)=>assert.deepEqual(restored[g],old.arrays[i]))
+    const delay=restored.climate.front.start-weather.time
+    assert.ok(delay>=60&&delay<=120)
+    restored.step(delay+6)
+    assert.ok(restored.rain>0)
+    next={...old,version:8,weather:restored.weatherState(),arrays:grids.map(g=>restored[g].slice())}
+    assert.equal((await request(id,send('PUT',next))).status,200)
+  })
+  await withServer(database,async request=>{
+    const loaded=decodeSave(await (await request(id)).text())
+    assert.equal(loaded.version,8)
+    const restored=new Hydro('expert')
+    grids.forEach((g,i)=>restored[g].set(loaded.arrays[i]))
+    restored.restoreWeather(loaded.weather)
+    assert.deepEqual(restored.weatherState(),next.weather)
+    assert.deepEqual(restored.water,next.arrays[1])
+    restored.step(2)
+    assert.ok(restored.rain>0)
+  })
+})
