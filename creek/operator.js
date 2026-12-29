@@ -166,7 +166,7 @@ export function operator(scene,sim,world,message,keys){
   function pose(a){[house.rotation.y,boom.rotation.z,stick.rotation.z,bucket.rotation.z]=a}
   // Physical rates for the mixer. Keep this object stable across frames and
   // measure against machine time, even when the game runs in slow motion.
-  const motion={drive:0,turn:0,swing:0,hydraulic:0,dig:0,dump:0,x:0,y:0,z:0,wet:0,water:false}
+  const motion={drive:0,advance:0,woodLoad:0,turn:0,swing:0,hydraulic:0,dig:0,dump:0,x:0,y:0,z:0,wet:0,water:false}
   const toothPosition=new V()
   function wetness(x,z,depth){
     return clamp(Math.max(.68*sim.moisture(x,z),depth/.1),0,1)
@@ -385,7 +385,7 @@ export function operator(scene,sim,world,message,keys){
     let changed=false
     const wet=sim.moisture(p.x,p.z),traction=1-.5*wet
     const driveAxis=axis('KeyW','KeyS')
-    const v=driveAxis*forwardRate*traction*(driveAxis>0&&grader?grader.speedFactor:1)
+    const v=driveAxis*forwardRate*traction*(driveAxis>0&&grader?grader.speedFactor*(1-.64*motion.woodLoad):1)
     const spin=axis('KeyA','KeyD')*turnRate*dt*traction
     yaw+=spin;turn+=spin
     speed+=(v-speed)*Math.min(1,dt*(v?2.95:6))
@@ -449,6 +449,7 @@ export function operator(scene,sim,world,message,keys){
     m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt)
     const hz=dt>0?1/dt:0
     const spin=Math.abs(turn-startTurn)*hz
+    motion.advance=travel-startTravel
     // Outer tread speed includes differential steering around the pivot.
     motion.drive=Math.min(1,(Math.abs(travel-startTravel)*hz+trackOffset*spin)/forwardRate)
     motion.turn=Math.min(1,spin/turnRate)
@@ -475,7 +476,7 @@ export function operator(scene,sim,world,message,keys){
   function restore(s){
     task=null;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
     grader?.restore(s.blade)
-    motion.blade=motion.bladeWet=0
+    motion.blade=motion.bladeWet=motion.woodLoad=motion.advance=0
     parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
@@ -486,7 +487,7 @@ export function operator(scene,sim,world,message,keys){
     locateTip()
   }
   function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,moved,pose:read(),blade:grader?.state()}}
-  return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,
+  return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
     setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
     get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get moved(){return moved},get yaw(){return yaw}}
 }

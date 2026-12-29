@@ -417,7 +417,7 @@ function setBlade(mode){
   op.setBlade(mode)
   bladeHUD()
   toast(['Blade raised · ready for travel','Grade · drive forward to skim high spots and fill dips',
-    'Push · drive forward to build a ridge, then raise the blade'][mode],3000)
+    'Push · drive forward to move soil and timber or pry out stumps'][mode],3000)
 }
 for(const button of bladeButtons)button.onclick=()=>setBlade(+button.dataset.blade)
 function machineHUD(){
@@ -495,7 +495,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:6,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:6,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
@@ -530,7 +530,7 @@ async function restoreOnStart(){
     // The old flood-only win condition is superseded by the living habitat score.
     won=data.version>=3&&data.won
     forest.syncSprings()
-    timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    timber.restore(data.wood);forest.restoreBrush(data.brush);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
     changeRate(data.rate)
     material=data.material||'auto'
     if(data.view)({mode,angle,elev,radius,zoom,cabYaw,cabPitch}=data.view)
@@ -593,7 +593,7 @@ function hud(){
   $('plantBar').style.width=100*score.greenery/35+'%'
   $('animalBar').style.width=100*score.wildlife/30+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
-  $('blade').classList.toggle('cutting',op.compact&&op.motion.blade>.04)
+  $('blade').classList.toggle('cutting',op.compact&&(op.motion.blade>.04||op.motion.woodLoad>0))
   $('fill').textContent=op.load>0&&op.load<.005?'<0.01':op.load.toFixed(op.compact||op.load>0&&op.load<.05?2:1);$('amount').style.width=op.load/op.capacity*100+'%'
   const water=op.task?.water||op.water>0
   $('payload').textContent=water?'Water':op.load?'Soil':'Bucket'
@@ -636,7 +636,9 @@ function step(now){
   const prev=op.task
   if(!prev)world.waterMode=wantWater(op.motion.x,op.motion.z)
   let dirty=op.update(dt)
-  const bucketContact=wood.move(dt,prev)
+  const toolContacts=wood.move(dt,prev)
+  if(wood.uprooted)dirty=true
+  if(op.bladeMode&&op.motion.advance>0)forest.pushBrush(op.blade,op.motion.advance)
   if(prev&&!op.task&&guide&&prev.drop){
     const [x,z]=channelSites[index]
     if(Math.hypot(x-prev.x,z-prev.z)<.7)index++
@@ -651,7 +653,7 @@ function step(now){
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
   tick+=elapsed
   recovery?.update(elapsed)
-  timber.step(realDt*rate,bucketContact)
+  timber.step(realDt*rate,toolContacts)
   if(elapsed||dirty){
     area=sim.flooded()
     const growing=eco.growing

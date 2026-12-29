@@ -61,7 +61,11 @@ Select **Up**, **Grade** or **Push** under the bucket controls, or press **Z** t
 - **Grade** skims high spots and spreads loose soil into nearby dips. Approach a pond edge on the slope you want to keep. Make short, overlapping passes along the bank. Add a bucket of soil ahead of the blade if a hollow needs more fill.
 - **Push** takes a shallow cut about 12 cm below track level. For a small dam, start a few metres back from a narrow stream. Push bank soil toward the channel, raise the blade when the ridge reaches your intended line, then reverse. Repeat beside the first pass to close any gaps. Watch the upstream water level in Survey.
 
-The blade can work while the bucket carries water or soil. Its lift cylinder compensates for bumps within their travel. A heavy push slows the tracks and the sides of a wet ridge can slump. A named save keeps the blade position. Changing machines starts the compact excavator with its blade raised.
+To clear a bank, use **Grade** to push loose logs and sweep up fallen branches. Approach the middle of a log to move it straight ahead or catch an end to turn it. Even in **Up**, the steel can catch timber taller than the raised edge.
+
+To uproot a stump, select **Push** and drive forward into the base. The tracks slow under load. Larger stumps resist longer, while wet or undercut roots give way sooner. The stump breaks free, leaving a hollow and pushing the loosened soil ahead. Lowering in place or backing away does not pry out a stump. Use the bucket for standing trees.
+
+The blade can work while the bucket carries water or soil. Its lift cylinder compensates for bumps within its travel. A heavy push slows the tracks and the sides of a wet ridge can slump. A named save keeps the blade position, uprooted stumps and displaced branches. Changing machines starts the compact excavator with its blade raised.
 
 ### Moving soil, water and timber
 

@@ -149,6 +149,26 @@ export class Timber {
       if(t.strain+t.loss+t.waterStress+t.notch>=1)this.fell(t,direction)
     }
   }
+  pryStump(t,forward,advance,mode){
+    const {x,z}=t.a,r=t.radius
+    // Breakaway distance grows with root size. A deeper bite gets under
+    // the roots sooner, especially on wet or previously undercut banks.
+    const wet=clamp(this.h.moisture?.(x,z)??0,0,1)
+    const resistance=(.025+.32*r)*(1-.35*wet)
+    t.strain+=advance*[.75,1,1.4][mode]/resistance
+    if(t.strain+t.loss<1)return false
+    this.fell(t,forward,'Blade push')
+    // A short root ball breaks free immediately. Waiting for the long
+    // tree-fall animation would let the tracks drive over its pivot.
+    t.state='loose';t.version++;this.nextWater=0
+    t.va.copy(forward).multiplyScalar(.45);t.va.y=.55
+    t.vb.copy(forward).multiplyScalar(1.05);t.vb.y=.25
+    if(this.h.dig&&this.h.drop){
+      const soil=this.h.dig(x,z,.5+r,.42*r*r)
+      this.h.drop(x+forward.x*.86,z+forward.z*.86,.64+r,soil)
+    }
+    return true
+  }
   grip(t,point){
     if(this.held||t.state!=='loose'||nearest(t,point,contact).distanceTo(point)>1.42)return false
     this.held=t;t.state='held'
@@ -201,7 +221,7 @@ export class Timber {
     const k=(len-t.length)*.5/len
     t.a.addScaledVector(d,k);t.b.addScaledVector(d,-k)
   }
-  drift(t,dt,bucket,alpha,seconds){
+  drift(t,dt,contacts,alpha,seconds){
     const {a,b,va,vb,radius:r}=t
     const count=Math.ceil(t.length/.63)+1
     let wet=0,ground=0
@@ -223,7 +243,7 @@ export class Timber {
     if(wet&&!t.wet)this.disturb((a.x+b.x)*.5,(a.z+b.z)*.5)
     t.wet=wet>0
     a.addScaledVector(va,dt);b.addScaledVector(vb,dt)
-    bucket?.resolve(t,this.h,alpha,seconds)
+    for(const tool of contacts)tool.resolve(t,this.h,alpha,seconds)
     // Resolve the segment against terrain along its whole span. The two
     // endpoints receive impulses in proportion to their contact leverage.
     for(let iter=0;iter<3;iter++){
@@ -262,7 +282,7 @@ export class Timber {
       a.x+=dx;b.x+=dx;a.z+=dz;b.z+=dz;va.setScalar(0);vb.setScalar(0)
     }
   }
-  step(dt,bucket){
+  step(dt,tools=[]){
     this.age+=dt
     if(this.age>=this.nextRoots){
       const elapsed=this.nextRoots?this.age-this.nextRoots+.28:0
@@ -270,10 +290,15 @@ export class Timber {
       for(const t of this.byId.values())if(t.state==='rooted')this.inspect(t,elapsed)
     }
     const steps=Math.max(1,Math.ceil(dt*60))
+    const nearby=[]
     for(const t of this.dynamic){
       if(t.state==='held')continue
-      const nearby=dt>0&&bucket?.near(t,dt)?bucket:null
-      const n=nearby?max(steps,nearby.steps):steps
+      nearby.length=0
+      let n=steps
+      if(dt>0)for(const tool of tools)if(tool.near(t,dt)){
+        nearby.push(tool)
+        n=max(n,tool.steps)
+      }
       const x=t.a.x,y=t.a.y,z=t.a.z,u=t.b.x,v=t.b.y,w=t.b.z
       for(let i=0;i<n;i++){
         t.age+=dt/n

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {nearest} from './timber.js'
-import {BucketContact} from './bucketContact.js'
+import {BladeContact,BucketContact} from './toolContact.js'
 import {$} from './hud.js'
 
 const V=T.Vector3
@@ -9,8 +9,14 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     new T.MeshBasicMaterial({transparent:true,opacity:.87,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide}),100)
   flags.count=0;flags.frustumCulled=false;flags.renderOrder=10;scene.add(flags)
   const gold=new T.Color(0xffc248),green=new T.Color(0x82ffdb),white=new T.Color(0xffffff)
-  const transform=new T.Object3D(),prev=op.tip.getWorldPosition(new V()),tip=new V()
-  const contact=new BucketContact(op.tip.parent)
+  const transform=new T.Object3D(),prev=new V(),tip=new V(),contacts=[]
+  let bucket,blade,uprooted
+  function syncPosition(){
+    op.tip.getWorldPosition(prev)
+    bucket=new BucketContact(op.tip.parent)
+    blade=op.blade?new BladeContact(op.blade,op.motion):null
+  }
+  syncPosition()
   let selected=null
   function toggle(){
     if(op.task){toast('Finish the current stroke first');return}
@@ -99,12 +105,20 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
   }
   function move(dt,previousTask){
     op.tip.getWorldPosition(tip)
-    contact.move(op.tip.parent)
+    bucket.move()
+    contacts.length=0
+    uprooted=false
+    if(blade){
+      blade.move()
+      uprooted=blade.pry(timber,op.root,op.bladeMode)
+      contacts.push(blade)
+    }
     if(timber.held)timber.carry(tip,Number(keys.has('KeyJ'))-Number(keys.has('KeyK')),dt)
     else if(!previousTask&&!op.task&&op.active)timber.push(prev,tip)
     prev.copy(tip)
     // Let the timber tool hook and release a log without pushing it away.
-    if(!timber.held&&!previousTask?.wood&&!op.task?.wood)return contact
+    if(!timber.held&&!previousTask?.wood&&!op.task?.wood)contacts.push(bucket)
+    return contacts
   }
   function updateHUD(){
     $('grip').hidden=!timber.held
@@ -116,8 +130,5 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
       (op.check(target(selected).x,target(selected).z,true)||actionName+' '+(selected.state==='loose'?'log':selected.kind)):
       'Amber · fell or uproot    /    Mint · lift timber'
   }
-  return {toggle,move,highlight,activate,updateHUD,syncPosition(){
-    op.tip.getWorldPosition(prev)
-    contact.reset(op.tip.parent)
-  }}
+  return {toggle,move,highlight,activate,updateHUD,syncPosition,get uprooted(){return uprooted}}
 }

@@ -783,8 +783,67 @@ function loggingDebris(stumps,clearcut,logs,scatter,material,hydro) {
   twigs.wood(V(.18,.1,-.09),V(.23,.18,-.34),.009,.003,white,3);
   twigs.wood(V(-.24,.043,.083),V(-.12,.18,.39),.015,.004,white,3);
   scatter(chip.build(),material,chips,'Saw chips',false,true);
-  scatter(twigs.build(),material,brush,'Logging slash',true,true);
-  return stumps;
+  const place=scatter(twigs.build(),material,brush,'Logging slash',true,true);
+  return {stumps,brush,place};
+}
+
+// Loose slash is too small to catch a hook or dam a stream. Slide the
+// existing instances across the ground, saving only the forks we touched.
+function makeBrush(hydro,debris){
+  const left=V(),right=V(),moved=new Set();
+  function pushBrush(blade,advance){
+    if(!debris||!(advance>0))return;
+    blade.left.getWorldPosition(left);
+    blade.right.getWorldPosition(right);
+    const span=hypot(right.x-left.x,right.z-left.z);
+    if(span<.01)return;
+    const dx=(right.z-left.z)/span,dz=(left.x-right.x)/span;
+    const x=(left.x+right.x)*.5,z=(left.z+right.z)*.5;
+    const roll=(right.y-left.y)/span;
+    for(let i=0;i<debris.brush.length;i++){
+      const s=debris.brush[i],u=s.x-x,v=s.z-z;
+      if(abs(u)>3||abs(v)>3)continue;
+      const along=u*dx+v*dz,side=v*dx-u*dz;
+      if(along<-.1||along>1.3)continue;
+      // Project the twig's long axis onto the direction of travel and
+      // the face. Off-centre contacts turn it broadside as it slides.
+      const forward=cos(s.angle)*dx-sin(s.angle)*dz;
+      const across=-sin(s.angle)*dx-cos(s.angle)*dz;
+      const half=.56*s.sx;
+      if(abs(side)>span*.5+half*abs(across)+.08*s.sz)continue;
+      const ground=hydro.ground(s.x,s.z),rise=ground-s.y;
+      const edge=(left.y+right.y)*.5+roll*max(-span*.5,min(side,span*.5));
+      if(edge>ground+.09*s.sy||edge<ground-.64||rise<-.2||rise>.47)continue;
+      // A fresh windrow reaches loose brush before the steel does. Catch
+      // shallowly covered pieces even if the scatter pass has hidden them.
+      const reach=max(.07+.09*s.sz+half*abs(forward),min(.91,6*rise));
+      if(along>=reach)continue;
+      const step=min(.16,advance*1.35,reach-along),drift=step*side*.17;
+      s.x+=dx*step-dz*drift;s.z+=dz*step+dx*drift;
+      s.angle-=step*forward*(across*2.7+.17*side);
+      s.y=hydro.ground(s.x,s.z);
+      debris.place(i,hydro);
+      moved.add(i);
+    }
+  }
+  function brushState(){
+    return Array.from(moved,i=>{
+      const {x,y,z,angle}=debris.brush[i];
+      return [i,x,y,z,angle];
+    });
+  }
+  function restoreBrush(data){
+    if(!debris||!Array.isArray(data))return;
+    for(const entry of data){
+      if(!Array.isArray(entry)||entry.length!==5||!entry.every(Number.isFinite))continue;
+      const [i,x,y,z,angle]=entry;
+      if(!debris.brush[i]||max(abs(x),abs(z))>extent)continue;
+      Object.assign(debris.brush[i],{x,y,z,angle});
+      debris.place(i,hydro);
+      moved.add(i);
+    }
+  }
+  return {pushBrush,brushState,restoreBrush};
 }
 
 // Keep the full seeded site list but pack only visible growth into the draw.
@@ -1167,21 +1226,26 @@ export function makeForest(scene,hydro,timberSim) {
   add(new THREE.Mesh(far,crowns),'Distant woods',false);
   function scatter(geometry,mat,sites,name,shadows,slope=false,herb=null){
     const mesh=new THREE.InstancedMesh(geometry,mat,sites.length);
-    const transform=new THREE.Object3D();
-    for(let i=0;i<sites.length;i++){
+    const transform=new THREE.Object3D(),up=V(0,1,0),normal=V();
+    function place(i,terrain){
       const s=sites[i];
-      s.y=original.ground(s.x,s.z);
       transform.position.set(s.x,s.y+s.offset,s.z);
       if(slope){
         const {x,z}=s;
-        const slopeNormal=V(original.ground(x-.2,z)-original.ground(x+.2,z),.4,
-          original.ground(x,z-.2)-original.ground(x,z+.2)).normalize();
-        transform.quaternion.setFromUnitVectors(V(0,1,0),slopeNormal);
+        normal.set(terrain.ground(x-.2,z)-terrain.ground(x+.2,z),.4,
+          terrain.ground(x,z-.2)-terrain.ground(x,z+.2)).normalize();
+        transform.quaternion.setFromUnitVectors(up,normal);
         transform.rotateY(s.angle);
       }else transform.rotation.y=s.angle;
       transform.scale.set(s.sx,s.sy,s.sz);
       transform.updateMatrix();
       mesh.setMatrixAt(i,transform.matrix);
+      if(terrain!==original)mesh.instanceMatrix.needsUpdate=true;
+    }
+    for(let i=0;i<sites.length;i++){
+      const s=sites[i];
+      s.y=original.ground(s.x,s.z);
+      place(i,original);
       mesh.setColorAt(i,s.color);
     }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1190,6 +1254,7 @@ export function makeForest(scene,hydro,timberSim) {
       update();growing.push(update);
     }else items.push({sites,mesh,slope});
     add(mesh,name,shadows);
+    return place;
   }
   const {plants,stones,timber}=cover(logged?original:hydro);
   for(let i=0;i<6;i++){
@@ -1215,7 +1280,8 @@ export function makeForest(scene,hydro,timberSim) {
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.
   const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
-  const stumpSites=logged?loggingDebris(timber,clearcut,decks,scatter,material,original):timber;
+  const debris=logged?loggingDebris(timber,clearcut,decks,scatter,material,original):null;
+  const stumpSites=debris?.stumps??timber;
   const stumpBatch=new Batch(),rootRand=rng(8254);
   const stumps=stumpSites.map(({x,z,sx:radius,sy:height,color})=>{
     const a=V(x,original.ground(x,z),z),b=a.clone().add(V(0,height,0));
@@ -1262,7 +1328,7 @@ export function makeForest(scene,hydro,timberSim) {
   add(wood,'Fallen logs');
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1;
-  return {wildlifeDepth,syncSprings,update(t,distance=0){
+  return {wildlifeDepth,syncSprings,...makeBrush(hydro,debris),update(t,distance=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
     time.value=t;

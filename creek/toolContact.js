@@ -32,23 +32,25 @@ function shellPads({bowl,inner,toothCount}){
   return pads
 }
 
-export class BucketContact{
-  constructor(bucket){
+// Both tools use the same sweep and contact response. Bounds, pad centres
+// and thickness are measured in each linkage's local frame.
+class SteelContact{
+  constructor(node,pads,origin,bound,thickness){
     this.center=new V()
-    this.reset(bucket)
+    this.node=node
+    this.origin=origin
+    this.bound=bound
+    this.thickness=thickness
+    this.pads=pads
+    this.move()
   }
-  reset(bucket){
-    // On load or machine swap, never sweep from the old bucket position.
-    this.pads=shellPads(bucket.userData.shell)
-    this.move(bucket,true)
-  }
-  move(bucket,reset=false){
-    bucket.updateWorldMatrix(true,false)
-    const matrix=bucket.matrixWorld
+  move(){
+    this.node.updateWorldMatrix(true,false)
+    const matrix=this.node.matrixWorld,reset=!this.pose
     if(!reset&&!this.travel&&matrix.equals(this.pose))return
     if(reset)this.pose=matrix.clone()
     else this.pose.copy(matrix)
-    this.center.set(.55,.45,0).applyMatrix4(matrix)
+    this.center.copy(this.origin).applyMatrix4(matrix)
     this.scale=point.setFromMatrixColumn(matrix,0).length()
     let travel=0
     for(const p of this.pads){
@@ -65,12 +67,12 @@ export class BucketContact{
     const f=clamp(offset.subVectors(this.center,t.a).dot(axis)/axis.lengthSq(),0,1)
     const drift=Math.max(t.va.length(),t.vb.length(),1)*seconds
     return point.lerpVectors(t.a,t.b,f).distanceToSquared(this.center)<
-      (1.4*this.scale+this.travel+t.radius+drift)**2
+      (this.bound*this.scale+this.travel+t.radius+drift)**2
   }
   resolve(t,terrain,alpha,seconds){
     const {a,b,va,vb,radius}=t
     axis.subVectors(b,a)
-    const len2=axis.lengthSq(),reach=radius+.06*this.scale
+    const len2=axis.lengthSq(),reach=radius+this.thickness*this.scale
     if(len2<1e-10)return
     let depth=0,weight=0,along=0
     normal.setScalar(0);motion.setScalar(0)
@@ -105,5 +107,65 @@ export class BucketContact{
     const speed=velocity.lerpVectors(va,vb,f).dot(normal)
     const impulse=Math.max(0,target-speed)*k
     va.addScaledVector(normal,g*impulse);vb.addScaledVector(normal,f*impulse)
+    return true
+  }
+}
+
+export class BucketContact extends SteelContact{
+  constructor(bucket){
+    super(bucket,shellPads(bucket.userData.shell),new V(.55,.45,0),1.4,.06)
+  }
+}
+
+export class BladeContact extends SteelContact{
+  constructor({left,right,profile},drive){
+    const pads=[],r=.078,half=right.position.z-r
+    const columns=Math.ceil(2*half/(2*r))
+    for(let i=1;i<profile.length;i++){
+      const a=profile[i-1],b=profile[i]
+      const rows=Math.ceil(a.distanceTo(b)/(2*r))
+      for(let j=0;j<=rows;j++){
+        if(i>1&&!j)continue
+        const p=new V().lerpVectors(a,b,j/rows)
+        p.x-=r*.8
+        p.y=Math.max(p.y,left.position.y+r)
+        for(let k=0;k<=columns;k++){
+          pads.push({local:new V(p.x,p.y,half*(2*k/columns-1)),start:new V(),end:new V()})
+        }
+      }
+    }
+    super(left.parent,pads,profile[2],right.position.z+.15,r)
+    this.drive=drive
+  }
+  resolve(t,terrain,alpha,seconds){
+    if(super.resolve(t,terrain,alpha,seconds)&&this.drive.advance>0)
+      this.drive.woodLoad=Math.max(this.drive.woodLoad,.28)
+  }
+  // Compare the face to the actual saw cut. A short stump can pass under
+  // a raised blade. Lowering in place or reversing cannot break roots.
+  pry(timber,root,mode){
+    this.drive.woodLoad=0
+    if(this.drive.advance<=0)return false
+    const forward=axis.setFromMatrixColumn(root.matrixWorld,0)
+    forward.y=0;forward.normalize()
+    let dirty=false
+    for(const t of timber.byId.values()){
+      if(t.kind!=='stump'||t.state!=='rooted'||this.center.distanceToSquared(t.a)>4)continue
+      const r=this.thickness*this.scale,reach=t.radius+r
+      let pressure=0
+      for(const {start,end} of this.pads){
+        if(end.y-r>t.b.y||end.y+r<t.a.y-.12)continue
+        offset.subVectors(t.a,end);offset.y=0
+        if(offset.dot(forward)<0)continue
+        const depth=reach-offset.length()
+        if(depth<=0)continue
+        const advance=motion.subVectors(end,start).dot(forward)
+        pressure=Math.max(pressure,Math.min(depth,advance,this.drive.advance))
+      }
+      if(!pressure)continue
+      this.drive.woodLoad=1
+      dirty=timber.pryStump(t,forward,pressure,mode)||dirty
+    }
+    return dirty
   }
 }

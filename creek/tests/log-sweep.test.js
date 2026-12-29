@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Scene,Vector3} from 'three'
 import {makeMachine} from '../machine.js'
 import {Timber} from '../timber.js'
-import {BucketContact} from '../bucketContact.js'
+import {BucketContact} from '../toolContact.js'
 import {makeWoodTools} from '../woodTools.js'
 import {operator} from '../operator.js'
 import {Hydro} from '../hydro.js'
@@ -26,8 +26,8 @@ function sweep({root,boom,stick,bucket,tip},fps,rate){
   for(let i=0;i<2*fps;i++){
     root.position.x+=stride
     tip.getWorldPosition(tooth)
-    contact.move(bucket)
-    timber.step(rate/fps,contact)
+    contact.move()
+    timber.step(rate/fps,[contact])
     center=(log.a.x+log.b.x)/2
     if(center>.0001)first??=tooth.x
     assert.ok(center>=tooth.x+radius-.01,'teeth crossed into the log')
@@ -58,8 +58,8 @@ test('a fast side sweep pushes the log with the cheek and backing off does not p
   const contact=new BucketContact(bucket)
   function shift(dz){
     root.position.z+=dz
-    contact.move(bucket)
-    timber.step(1/18,contact)
+    contact.move()
+    timber.step(1/18,[contact])
   }
   for(let i=0;i<4;i++){
     shift(.44)
@@ -81,11 +81,11 @@ test('a log sliding into a parked bucket stops against the steel',()=>{
   root.position.set(-.55,y,0).sub(start)
   const contact=new BucketContact(bucket)
   log.va.x=log.vb.x=-4
-  for(let i=0;i<60;i++)timber.step(1/60,contact)
+  for(let i=0;i<60;i++)timber.step(1/60,[contact])
   assert.ok(Math.abs((log.a.x+log.b.x)/2+.55-radius)<.01)
   assert.ok(Math.abs(log.va.x)<.01&&Math.abs(log.vb.x)<.01)
   const a=log.a.clone(),b=log.b.clone()
-  for(let i=0;i<30;i++)timber.step(1/60,contact)
+  for(let i=0;i<30;i++)timber.step(1/60,[contact])
   assert.ok(log.a.distanceTo(a)<.001&&log.b.distanceTo(b)<.001)
 })
 

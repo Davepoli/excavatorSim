@@ -170,7 +170,7 @@ export function makeSound(sim,op){
     const source=spatial(base,7),engine=(watch?source.gain*.57:cab?.93:1)*(op.compact?.75:1)
     const pan=watch?source.pan:cab?-.11:source.pan*.5
     const blade=op.compact?clamp(m.blade||0):0
-    const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic+.34*blade)
+    const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic+.34*blade+.38*(m.woodLoad||0))
     const rpm=(op.compact?1.12:.88)+.48*demand+.011*sin(2.46*t)+.006*sin(6.15*t)
     mix('diesel',engine*(.29+.12*demand),rpm,pan,.24)
     mix('load',engine*(.19*demand+.04*blade),rpm*.727,pan,.165)

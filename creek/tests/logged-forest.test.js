@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene } from 'three'
+import { Object3D, Scene } from 'three'
 import { Hydro, N, S } from '../hydro.js'
 import { Timber } from '../timber.js'
 import { makeForest, forestCover } from '../forest.js'
@@ -46,6 +46,48 @@ test('the logged cut keeps timber interactive, spare forage and sheltered island
   assert.ok(bodies.filter(t=>t.kind==='stump'&&t.state==='rooted').length>90)
   assert.ok(bodies.filter(t=>t.kind==='log'&&t.state==='loose').length>10)
   for(const name of ['Logging slash','Saw chips'])assert.ok(scene.getObjectByName(name).count>0)
+})
+
+test('a grading pass carries loose slash through a windrow and saves only displaced branches',()=>{
+  const {scene,hydro,forest,timber}=valley('logged')
+  const wood=timber.byId.size,slash=scene.getObjectByName('Logging slash')
+  const matrix=slash.instanceMatrix.array
+  const i=Array.from({length:slash.count},(_,i)=>i).find(i=>
+    Math.abs(matrix[16*i+12]+8)<5&&Math.abs(matrix[16*i+14])<6)
+  const offset=i*16+12,x=matrix[offset],z=matrix[offset+2]
+  const y=hydro.ground(x,z)+.1
+  hydro.ground=()=>y
+  forest.restoreBrush(undefined)
+  forest.update(1)
+  const chips=scene.getObjectByName('Saw chips').instanceMatrix.array.slice()
+  assert.ok(matrix[offset+1]<y-2)
+  const blade={left:new Object3D(),right:new Object3D()}
+  function push(distance,height,advance){
+    blade.left.position.set(x+distance,y+height,z-1.17)
+    blade.right.position.set(x+distance,y+height,z+1.17)
+    forest.pushBrush(blade,advance)
+  }
+  push(-.1,.24,.05)
+  push(-.1,0,0)
+  push(-.1,0,-.05)
+  assert.deepEqual(forest.brushState(),[])
+  for(let n=0;n<40;n++){
+    const before=matrix[offset]
+    push(-.1+.05*n,0,.05)
+    assert.ok(matrix[offset]-before<.07)
+  }
+  forest.update(2)
+  assert.ok(matrix[offset]>x+1.8&&matrix[offset+1]>y)
+  assert.deepEqual(scene.getObjectByName('Saw chips').instanceMatrix.array, chips)
+  assert.equal(timber.byId.size,wood)
+  const saved=JSON.parse(JSON.stringify(forest.brushState()))
+  assert.ok(saved.length>0&&saved.length<slash.count/10)
+  const reload=valley('logged')
+  reload.hydro.ground=hydro.ground
+  reload.forest.restoreBrush(saved)
+  reload.forest.update(2)
+  assert.deepEqual(reload.forest.brushState(),saved)
+  assert.deepEqual(reload.scene.getObjectByName('Logging slash').instanceMatrix.array,matrix)
 })
 
 test('logged ground cover emerges locally in stages and leaves the classic forest unchanged',()=>{

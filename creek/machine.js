@@ -222,8 +222,8 @@ export function makeMachine(compact=false){
     const pinX=2.579,pinY=.671;
     // The replaceable steel strip ends in a sharp full-width cutting
     // edge. Its two lower vertices are also the soil-contact markers.
-    poly([[2.81,.32],[2.685,.51],[2.66,.745],[2.75,1.075],[2.86,1.075],
-      [2.77,.742],[2.791,.533],[2.952,.316]],0,3.65,gold,.021);
+    const face=[[2.86,1.075],[2.77,.742],[2.791,.533],[2.952,.316]];
+    poly([[2.81,.32],[2.685,.51],[2.66,.745],[2.75,1.075],...face],0,3.65,gold,.021);
     box(2.751,1.076,0,.172,.074,3.69,trim,.012);
     poly([[2.748,.428],[2.872,.428],[edgeX,edgeY],[2.89,.23]],0,2*halfWidth,0x64645f,0);
     box(2.604,.703,0,.17,.19,3.47,trim,.023);
@@ -253,7 +253,9 @@ export function makeMachine(compact=false){
       lift(px+(pinX-px)*c-(pinY-py)*s,py+(pinX-px)*s+(pinY-py)*c);
     }
     setHeight(.24);
-    return {left,right,setHeight,width:2*halfWidth*scale};
+    // Front profile in the moving arms' coordinates, down to the steel lip.
+    const profile=[...face,[edgeX,edgeY]].map(([x,y])=>v(x-px,y-py,0));
+    return {left,right,profile,setHeight,width:2*halfWidth*scale};
   }
 
   if(compact){
