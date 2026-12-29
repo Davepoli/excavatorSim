@@ -7,9 +7,9 @@ import { makeEcology } from '../ecology.js'
 
 // The scene meshes use a shared foliage atlas. Painting it is irrelevant to
 // tree growth, so use a no-op canvas context in these headless tests.
-function shoreline(logged=false) {
+function shoreline(logged=false,projects=null) {
   const h={
-    logged,habitatRecovery:0,recoveryAt:()=>h.habitatRecovery,
+    logged,projects,habitatRecovery:0,recoveryAt:()=>h.habitatRecovery,
     flood:0,moist:1,flowZ:new Float32Array(N*N),
     ground:x=>Math.abs(x)<4?-.24:.12,
     depth:x=>Math.abs(x)<4?.24:h.flood,
@@ -230,4 +230,102 @@ test('logged banks need local cover, long wet periods and 50% restoration to gro
   advance(200,125,50)
   assert.ok(eco.habitat().trees>0)
   assert.ok(trees().every(s=>s.x>0&&h.depth(s.x,s.z)===0))
+})
+
+const reaches={zoneAt:z=>z< -11?0:z<7?1:2,zones:[{area:90},{area:90},{area:90}]}
+const full={flowers:60,reeds:60,trees:3},empty={flowers:0,reeds:0,trees:0}
+
+test('a wet trace in a separate reach does not establish a whole shoreline',()=>{
+  const project={...reaches,zones:[{area:.25},{area:90},{area:45}]}
+  const {h,eco,advance}=shoreline(true,project)
+  h.habitatRecovery=1
+  h.recoveryAt=x=>Math.abs(x-4)<.45?1:0
+  advance(600,135.25)
+  assert.deepEqual(eco.habitat().zones,[empty,full,{flowers:30,reeds:30,trees:0}])
+})
+
+test('one recovered narrow bank leaves room for both later projects',()=>{
+  const {h,eco,advance}=shoreline(true,reaches)
+  let northOnly=true
+  h.habitatRecovery=1
+  h.recoveryAt=(x,z)=>Math.abs(x-4)<.45 && (!northOnly||reaches.zoneAt(z)===0)?1:0
+  advance(600)
+  assert.deepEqual(eco.habitat().zones,[full,empty,empty])
+  northOnly=false
+  advance(500)
+  const {zones,flowers,reeds,trees}=eco.habitat()
+  assert.deepEqual(zones,[full,full,full])
+  assert.deepEqual([flowers,reeds,trees],[180,180,9])
+})
+
+test('project credit follows establishment, save restoration and loss in the affected reach only',()=>{
+  const a=shoreline(true,reaches),b=shoreline(true,reaches)
+  for(const {h} of [a,b]){
+    h.habitatRecovery=1
+    h.recoveryAt=x=>Math.abs(x-4)<.45?1:0
+  }
+  a.advance(180)
+  assert.deepEqual(a.eco.habitat().zones,[empty,empty,empty])
+  assert.ok(a.trees().length>0)
+  b.eco.restore(JSON.parse(JSON.stringify(a.eco.state())))
+  a.advance(190)
+  b.advance(190)
+  assert.deepEqual(a.eco.habitat(),b.eco.habitat())
+  assert.ok(b.eco.habitat().zones.every(z=>z.flowers&&z.reeds&&!z.trees))
+  b.advance(300)
+  assert.deepEqual(b.eco.habitat().zones,[full,full,full])
+  const tree=[...b.timber.byId.values()].find(t=>reaches.zoneAt(t.a.z)===2)
+  b.timber.fell(tree,tree.a.clone().set(1,0,0),'Bucket push')
+  assert.deepEqual(b.eco.habitat().zones,[full,full,{...full,trees:2}])
+  b.h.recoveryAt=(x,z)=>Math.abs(x-4)<.45&&reaches.zoneAt(z)!==1?1:0
+  b.advance(45)
+  assert.deepEqual(b.eco.habitat().zones,[full,{...empty,trees:3},{...full,trees:2}])
+})
+
+test('classic and old logged saves retain valley-wide habitat counts',()=>{
+  for(const {eco} of [shoreline(false,reaches),shoreline(true)]){
+    assert.deepEqual(eco.habitat(),{...empty,loads:0})
+  }
+})
+
+test('expert bank recovery starts on the first pond independently of beaver arrival',()=>{
+  const project={...reaches,zones:[{area:0}, {area:300,dam:true,channel:true}, {area:0}]}
+  const a=shoreline(true,project),b=shoreline(true,project)
+  for(const {h} of [a,b]){
+    h.habitatRecovery=.3
+    h.recoveryAt=(_,z)=>project.zoneAt(z)===1?1:0
+  }
+  a.advance(104.5,300)
+  assert.equal(a.eco.growing,false)
+  a.advance(.5,300)
+  assert.equal(a.eco.growing,true)
+  a.advance(190,300)
+  assert.equal(a.eco.stage,1)
+  assert.equal(a.eco.watch(),null)
+  assert.equal(a.eco.workers.length,0)
+  const {zones}=a.eco.habitat()
+  assert.deepEqual(zones[0],empty)
+  assert.ok(zones[1].flowers>0&&zones[1].reeds>0)
+  assert.deepEqual(zones[2],empty)
+  const saved=a.eco.state()
+  b.eco.restore(JSON.parse(JSON.stringify(saved)))
+  assert.equal(b.eco.growing,true)
+  assert.deepEqual(b.eco.habitat(),a.eco.habitat())
+  project.zones[1].channel=false
+  project.zones[0].dam=true
+  b.advance(100,300)
+  assert.equal(b.eco.watch(),null)
+  project.zones[2].channel=true
+  b.advance(100,269.99)
+  assert.equal(b.eco.watch(),null)
+  b.advance(84.5,270)
+  assert.equal(b.eco.watch(),null)
+  b.advance(.5,270)
+  assert.ok(b.eco.watch())
+  assert.equal(b.eco.workers.length,2)
+  assert.equal(b.eco.stage,3)
+  assert.equal(b.eco.state().growth,saved.growth)
+  project.zones[0].dam=false
+  b.advance(100,40)
+  assert.equal(b.eco.workers.length,2)
 })

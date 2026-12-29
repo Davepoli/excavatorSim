@@ -59,7 +59,10 @@
 <button data-material="water" aria-pressed="false" title="Scoop and pour water"><svg viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 1 0 14 0c0-4-5-9-7-13Z"/></svg>Water</button>
 </div>
 </div>
+<div id="probe" class="glass" hidden></div>
+<div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
 <div id="tools">
+<button id="overview" class="glass" hidden title="Survey the whole creek (O)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg><span id="overviewText">Overview</span></button>
 <button id="contours" class="glass on" title="Toggle survey contours at 25 cm intervals" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M5 6Q10 -1 16 5T20 17Q18 23 10 20T5 6Z M9 9Q13 4 16 12T9 15Q6 13 9 9Z"/></svg>Contours</button>
 <button id="timber" class="glass" title="Fell and move trees (L)"><svg><use href="#tree"/></svg>Timber</button>
 <button id="guide" class="glass" title="Show five placements for a starter dam (B)"><svg><use href="#flag"/></svg>Dam guide</button>
@@ -80,6 +83,7 @@
 <div id="details"></div>
 <fieldset id="levels" hidden>
   <legend>Difficulty</legend>
+  <label><input type="radio" name="level" value="expert"><span><strong>Three Reaches <b>Expert</b></strong>Build three low dams and feed three wetlands on a stepped creek. Beavers arrive after the second pond.</span></label>
   <label><input type="radio" name="level" value="logged"><span><strong>Logged Valley <b>Hard</b></strong>Cut through two ridges on the east bank. Bring a dry logging site back to life, one wet patch at a time.</span></label>
   <label><input type="radio" name="level" value="classic"><span><strong>Forest Creek <b>Classic</b></strong>Build in the original forest with low banks, quicker growth and an eagle overhead.</span></label>
 </fieldset>

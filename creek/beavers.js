@@ -159,7 +159,7 @@ export function makeColony(hydro,timber,sticks) {
         const a=j*2.4+visit*1.53+w.side,r=1.5+(j%7)*.7
         const x=snap(w.homeX+cos(a)*r),z=snap(w.homeZ+sin(a)*r)
         const dist=hypot(x-w.x,z-w.z)
-        if(max(abs(x),abs(z))>43 || dist<1.6 || hypot(x-other.x,z-other.z)<1.2)continue
+        if(max(abs(x),abs(z))>(N-1)*S/2-2 || dist<1.6 || hypot(x-other.x,z-other.z)<1.2)continue
         const d=depth(x,z), wet=d>.11
         const shore=!wet && max(depth(x+1,z),depth(x-1,z),depth(x,z+1),depth(x,z-1))>.09
         const current=wet?flow(x,z)/d:0
@@ -184,7 +184,7 @@ export function makeColony(hydro,timber,sticks) {
   function nearby(w,tree){
     const t=tree.state==='loose'?trimPoint(tree):0
     const x=tree.a.x+(tree.b.x-tree.a.x)*t,z=tree.a.z+(tree.b.z-tree.a.z)*t
-    if(max(abs(x),abs(z))>43 || w.avoid===tree.id)return Infinity
+    if(max(abs(x),abs(z))>(N-1)*S/2-2 || w.avoid===tree.id)return Infinity
     const dist=hypot(w.slot-x,dams[w.task].z-z)
     return dist<=(tree.harvest>0?24:18)?dist:Infinity
   }

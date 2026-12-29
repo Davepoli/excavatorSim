@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Hydro, N } from '../hydro.js'
+import { Hydro, N, S } from '../hydro.js'
 import { sampleCreek } from '../creekAudio.js'
 
 function pool(){
@@ -43,9 +43,10 @@ test('a moving spill is audible at moderate speed, a static height difference is
 test('fast local flow stays bounded at the edge and cannot wrap to the opposite bank',()=>{
   const h=pool()
   h.flowX.fill(30,0,N)
-  const near=sampleCreek(h,0,-43,0,1)
+  const bank=(N-1)*S/2-2
+  const near=sampleCreek(h,0,-bank,0,1)
   assert.ok(near.pan<-.2)
   assert.ok(near.stream>0 && near.stream<=1)
   assert.ok(near.rapids>.5 && near.rapids<=1)
-  assert.deepEqual(sampleCreek(h,0,43,0,1),{stream:0,rapids:0,pan:0})
+  assert.deepEqual(sampleCreek(h,0,bank,0,1),{stream:0,rapids:0,pan:0})
 })

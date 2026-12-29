@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Hydro, S, N } from '../hydro.js'
 
+const middle=(N*N-1)/2
 function volume(field){return field.reduce((a,b)=>a+b,0)*S*S}
 function simulate(sim,seconds){
   for(let i=0;i<seconds*18;i++)sim.step(1/18)
@@ -45,14 +46,14 @@ test('crawler ruts move soil sideways and leave a deeper imprint on saturated gr
   const sim=new Hydro(),soil=volume(sim.bed)
   for(let i=0;i<50;i++)sim.rut(-2,0,Math.PI/2)
   assert.ok(Math.abs(volume(sim.bed)-soil)<.0001)
-  assert.ok(sim.rutDepth[90*N+88]>sim.rutDepth[90*N+84])
+  assert.ok(sim.rutDepth[middle-2]>sim.rutDepth[middle-6])
   assert.ok(Math.max(...sim.rutDepth)<.18)
 })
 test('silt travels downstream then clears',()=>{
   const sim=new Hydro()
   sim.dig(0,0,1.35,.2)
   simulate(sim,3)
-  assert.ok(sim.turbidity[(90+4)*N+90]>.025)
+  assert.ok(sim.turbidity[middle+4*N]>.025)
   simulate(sim,42)
   assert.ok(Math.max(...sim.turbidity)<.01)
 })

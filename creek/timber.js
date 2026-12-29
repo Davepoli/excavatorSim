@@ -1,6 +1,6 @@
 import {Vector3 as V, MathUtils} from 'three'
 import {N,S,channel} from './hydro.js'
-const clamp=MathUtils.clamp
+const clamp=MathUtils.clamp,half=(N-1)/2,bound=half*S-1
 const {min,max,sin,cos,hypot,abs,round}=Math
 const vec=(p)=>new V().fromArray(p)
 const up=new V(0,1,0)
@@ -219,7 +219,7 @@ export class Timber {
       if(d<.006||y-r>=h+d)continue
       const immersion=clamp((h+d+r-y)/(2*r),0,1)
       wet+=immersion
-      const idx=clamp(round(z/S)+90,0,N-1)*N+clamp(round(x/S)+90,0,N-1)
+      const idx=clamp(round(z/S)+half,0,N-1)*N+clamp(round(x/S)+half,0,N-1)
       const boost=dt*immersion*2/count
       const u=clamp(this.h.flowX[idx]/max(.1,d),-2,2),v=clamp(this.h.flowZ[idx]/max(.1,d),-2,2)
       const force=off.lerpVectors(va,vb,f)
@@ -261,9 +261,9 @@ export class Timber {
     va.addScaledVector(direction,radial);vb.addScaledVector(direction,-radial)
     const drag=Math.exp(-dt*(ground?6.7:.17))
     va.multiplyScalar(drag);vb.multiplyScalar(drag)
-    if(max(abs(a.x),abs(b.x),abs(a.z),abs(b.z))>44){
-      const dx=clamp(min(a.x,b.x),-44,44)-min(a.x,b.x)+min(0,44-max(a.x,b.x))
-      const dz=clamp(min(a.z,b.z),-44,44)-min(a.z,b.z)+min(0,44-max(a.z,b.z))
+    if(max(abs(a.x),abs(b.x),abs(a.z),abs(b.z))>bound){
+      const dx=clamp(min(a.x,b.x),-bound,bound)-min(a.x,b.x)+min(0,bound-max(a.x,b.x))
+      const dz=clamp(min(a.z,b.z),-bound,bound)-min(a.z,b.z)+min(0,bound-max(a.z,b.z))
       a.x+=dx;b.x+=dx;a.z+=dz;b.z+=dz;va.setScalar(0);vb.setScalar(0)
     }
   }

@@ -3,12 +3,14 @@ import {Timber} from './timber.js'
 import {makeWoodTools} from './woodTools.js'
 import {makeMallards} from './mallards.js'
 import {makeEagle} from './eagle.js'
-import {Hydro} from './hydro.js'
+import {Hydro,N,S} from './hydro.js'
+import {makeSurvey} from './survey.js'
+import {reachArea,holdTime} from './projects.js'
 import {makeRecovery} from './recovery.js'
 import {makeForest} from './forest.js'
 import {makeEcology} from './ecology.js'
-import {goals,restoration,objective} from './restoration.js'
-import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel} from './saves.js'
+import {goals,expertGoals,restoration,objective} from './restoration.js'
+import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,expandGrid} from './saves.js'
 import {buildWorld} from './world.js'
 import {operator} from './operator.js'
 import {makeRadar,$} from './hud.js'
@@ -26,8 +28,8 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02
 const level=startingLevel(location.search)
 const sim=new Hydro(level),recovery=makeRecovery(sim),world=buildWorld(scene,renderer,sim)
-$('levelName').textContent=sim.logged?'Logged Valley':'Forest Creek'
-$('valleyName').textContent='BLACKPINE CREEK  /  '+(sim.logged?'HARD':'CLASSIC')
+$('levelName').textContent=sim.terraced?'Three Reaches':sim.logged?'Logged Valley':'Forest Creek'
+$('valleyName').textContent='BLACKPINE CREEK  /  '+(sim.terraced?'EXPERT':sim.logged?'HARD':'CLASSIC')
 const timber=new Timber(sim,(t,why)=>{
   if(!watching&&(t.a.distanceTo(op.root.position)<16||why==='Beaver cut'))toast(why+' · '+(t.kind==='stump'?'stump loosened':'tree falling'),1800)
   sound.play('fall','split',t.a,t.kind==='tree'?.53:.23,.83)
@@ -45,11 +47,13 @@ function toast(text,ms=2400){
 }
 const keys=new Set(),op=operator(scene,sim,world,toast,keys)
 const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys)
+const survey=makeSurvey(sim,camera,op)
 const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 let angle=-.51,elev=.345,radius=15.6,mode=0,zoom=21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
-let score=restoration(0)
+const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects)
+let score=measureScore()
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
 const watchFocus=new V(),watchers={Eagle:eagle,Ducks:ducks,Beavers:eco}
 function observe(name){
@@ -93,7 +97,8 @@ $('contours').onclick=()=>{
   toast(contours?'Survey contours · 25 cm intervals':'Survey contours off',1500)
 }
 function setCamera(){
-  const surveying=sim.logged && mode===2 && !watching
+  const surveying=mode===2 && !watching
+  scene.fog.density=surveying?Math.min(.011,.26/(survey.wide?94:zoom)):.015
   if($('contours').hidden===surveying)$('contours').hidden=!surveying
   world.contours.value=Number(surveying && contours)
   const p=op.root.position
@@ -118,9 +123,7 @@ function setCamera(){
     v.transformDirection(op.house.matrixWorld)
     camera.lookAt(v.add(camera.position));camera.fov=73
   }else if(mode===2){
-    const focus=new V(p.x+3.45,p.y-.35,p.z-1.6)
-    camera.position.copy(focus).add(new V(0,zoom*factor,zoom*.28))
-    camera.lookAt(focus);camera.fov=53
+    survey.position(zoom,factor)
   }else{
     const focus=new V(p.x+Math.cos(op.yaw)*3.34,p.y+1.87,p.z-Math.sin(op.yaw)*3.34)
     const dist=radius*Math.min(1.09,factor)
@@ -133,17 +136,18 @@ function setCamera(){
 function view(n){
   if(watching)observe('')
   mode=(n+3)%3;refresh=true;cursor.show=false
+  survey.reset()
   if(mode===1){cabYaw=.238;cabPitch=-.31}
-  toast(['Orbit camera','Cab camera',sim.logged&&contours?'Survey · 25 cm contours':'Survey camera'][mode],1500)
+  toast(['Orbit camera','Cab camera',contours?'Survey · 25 cm contours':'Survey camera'][mode],1500)
 }
 function hit(x,y){
   ndc.set(2*x/innerWidth-1,1-2*y/innerHeight)
   ray.setFromCamera(ndc,camera)
   const {origin,direction}=ray.ray
   let prev=0
-  for(let t=.05;t<90;t+=.165){
+  for(let t=.05;t<Math.min(300,camera.position.y+100);t+=.165){
     const a=origin.x+direction.x*t,b=origin.z+direction.z*t
-    if(Math.max(Math.abs(a),Math.abs(b))>45)continue
+    if(Math.max(Math.abs(a),Math.abs(b))>(N-1)*S/2)continue
     if(origin.y+direction.y*t<sim.ground(a,b)+sim.depth(a,b)){
       let hi=t,lo=prev
       for(let j=0;j<7;j++){
@@ -178,6 +182,7 @@ function chooseMaterial(value){
 for(const button of modes)button.onclick=()=>chooseMaterial(button.dataset.material)
 function marker(mesh,x,z){mesh.visible=true;mesh.position.set(x,sim.ground(x,z)+sim.depth(x,z)+.075,z)}
 function refreshAim(){
+  if(watching||mode!==2||!cursor.show||paused||world.woodMode||op.task)survey.inspect(null)
   aim.visible=borrow.visible=false;markers.forEach(m=>m.visible=false)
   if(watching){wood.highlight(null,null,true);return}
   if(world.woodMode){
@@ -197,6 +202,7 @@ function refreshAim(){
   if(op.task){marker(aim,op.task.x,op.task.z);aim.material.color.setHex(op.task.water?0x76e3ff:0xffc042);return}
   if(!cursor.show||paused)return
   const point=hit(cursor.x,cursor.y)
+  if(mode===2)survey.inspect(point,cursor)
   if(point&&point.distanceTo(op.root.position)<15){
     marker(aim,point.x,point.z)
     aim.material.color.setHex(op.check(point.x,point.z,op.load>0,wantWater(point.x,point.z))?0xf28269:wantWater(point.x,point.z)?0x76e3ff:op.load?0xffbe41:0xfaf8da)
@@ -253,7 +259,10 @@ canvas.onpointerdown=e=>{
 const distance=()=>Math.hypot(...[0,1].map(i=>[...touch.values()][0][i]-[...touch.values()][1][i]))
 function magnify(f){
   if(watching)watchDistance=clamp(watchDistance*f,1.35,21)
-  else if(mode===2)zoom=clamp(zoom*f,9,47)
+  else if(mode===2){
+    if(survey.wide){if(f>=1)return;survey.leaveWide();zoom=Math.min(80,94/clamp(1.33/size(),1,2.25))}
+    zoom=clamp(zoom*f,9,80)
+  }
   else if(mode===0)radius=clamp(radius*f,5.9,31)
   else cabPitch=clamp(cabPitch+(1-f)*.5,-1.23,.54)
   refresh=true
@@ -270,7 +279,11 @@ canvas.onpointermove=e=>{
   drag={x,y,moved:true}
   if(watching){watchAngle-=dx*.006;watchHeight=clamp(watchHeight+dy*.005,.035,1.46)}
   else if(mode===1){cabYaw+=dx*.004;cabPitch=clamp(cabPitch+dy*.004,-1.23,.54)}
-  else if(mode===2){magnify(Math.exp(dy*.006))}
+  else if(mode===2){
+    const factor=clamp(1.33/size(),1,2.25)
+    if(survey.wide){survey.leaveWide();zoom=Math.min(80,94/factor)}
+    survey.pan(dx,dy,zoom,factor)
+  }
   else{angle-=dx*.006;elev=clamp(elev+dy*.005,.035,1.46)}
   refresh=true
 }
@@ -301,15 +314,23 @@ $('faster').onclick=()=>shiftRate(1)
 $('guide').onclick=startGuide
 $('cam').onclick=()=>view(mode+1)
 $('map').onclick=()=>view(mode===2?0:2)
+function overview(){
+  if(mode!==2||watching)view(2)
+  survey.toggle()
+  refresh=true
+  toast(survey.wide?(sim.terraced?'Whole creek · select a reach to inspect':'Whole creek · drag to inspect'):'Survey · tracking machine',1600)
+}
+$('overview').onclick=overview
 $('sound').onclick=sound.toggle
 $('stop').onclick=()=>panel()
 $('help').onclick=()=>panel('help')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V','Cycle view · survey'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 function report(){
-  const ratio=k=>Math.floor(score[k])+' / '+goals[k]
+  const target=sim.terraced?expertGoals:goals
+  const ratio=k=>Math.floor(score[k])+' / '+target[k]
   const totals=[['Wetland',score.water,35,'aqua'],['Plants',score.greenery,35,'green'],['Wildlife',score.wildlife,30,'gold']]
   const captions=[
     ratio('area')+' m² of new wetland',
@@ -331,7 +352,16 @@ function report(){
   if(beaver||flood||stage>=2){
     stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
   }
-  return sections.join('')+'<div class="records">'+lines(stats)+'</div>'
+  let works=''
+  if(sim.terraced){
+    const status=(z,key,title)=>z[key]?'<span class="ok">✓ '+title+'</span>':z[key+'Time']?
+      '<span class="building">'+title+' '+z[key+'Time']+'/'+holdTime+' s</span>':'<span>○ '+title+'</span>'
+    works='<div class="works">'+score.zones.map(z=>'<section><b>'+z.name+'</b><small>'+Math.floor(z.area)+' / '+reachArea+' m²</small>'+
+      status(z,'dam','Dam')+status(z,'channel','Channel')+'<span>'+Math.min(z.flowers,40)+' / 40 flowers</span><span>'+Math.min(z.reeds,40)+' / 40 reeds</span>'+
+      '<span>'+Math.min(z.trees,1)+' / 1 tree</span></section>').join('')+'</div>'
+    if(stage<2)stats.unshift(['Beavers','2 dams · 1 channel · 270 m² for 85 s'])
+  }
+  return works+sections.join('')+'<div class="records">'+lines(stats)+'</div>'
 }
 function lines(items){
   return items.map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
@@ -371,9 +401,9 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:3,level,recovery:recovery?.state(),wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:4,level,recovery:recovery?.state(),wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
-        view:{mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
+        view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
     }
   }
@@ -391,18 +421,21 @@ async function restoreOnStart(){
     const id=pendingLoad()
     if(id===null)return
     const data=await readGame(id)
-    if(!data||(data.level||'classic')!==level||arrays.some((k,i)=>data.arrays[i]?.length!==sim[k].length))throw Error('Missing grid')
-    arrays.forEach((k,i)=>sim[k].set(data.arrays[i]))
+    if(!data||(data.level||'classic')!==level)throw Error('Wrong terrain')
+    const grids=arrays.map((k,i)=>expandGrid(data.arrays[i],sim[k]))
+    if(recovery)data.recovery.green=expandGrid(data.recovery?.green,sim.recovery)
+    arrays.forEach((k,i)=>sim[k].set(grids[i]))
     recovery?.restore(data.recovery)
     if(data.tracks)world.restoreTracks(data.tracks)
     sim.maxDepth=Math.max(...sim.water)
     op.restore(data.machine);eco.restore(data.eco);stage=eco.stage;tick=data.tick;index=data.index
     // The old flood-only win condition is superseded by the living habitat score.
-    won=data.version===3&&data.won
+    won=data.version>=3&&data.won
     timber.restore(data.wood);eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
     changeRate(data.rate)
     material=data.material||'auto'
     if(data.view)({mode,angle,elev,radius,zoom,cabYaw,cabPitch}=data.view)
+    survey.restore(data.view?.survey)
     setContours(data.view?.contours??true)
     if(data.view?.watching&&watchers[data.view.watching]?.watch()){
       observe(data.view.watching)
@@ -411,7 +444,7 @@ async function restoreOnStart(){
     if(timber.held){world.woodMode=true;$('timber').classList.add('on')}
     if(data.guide&&!timber.held){guide=true;$('guide').classList.add('on')}
     area=sim.flooded()
-    score=restoration(area,eco.habitat(),ducks.settled)
+    score=measureScore()
     world.sync(true);toast('Valley loaded')
   }catch{toast('Saved valley unavailable')}
 }
@@ -426,6 +459,7 @@ addEventListener('keydown',e=>{
     case 'Escape':case 'KeyP':e.preventDefault();if(watching)observe('');else panel();break
     case 'Slash':panel('help');break
     case 'KeyC':view(mode+1);break
+    case 'KeyO':overview();break
     case 'KeyV':$('map').click();break
     case 'KeyB':startGuide();break
     case 'KeyL':toggleTimber();break
@@ -463,7 +497,9 @@ function hud(){
   $('instrument').classList.toggle('water',!!water)
   for(const button of modes)button.setAttribute('aria-pressed',String(!world.woodMode&&button.dataset.material===(guide?'soil':material)))
   $('action').textContent=op.task?(op.task.drop?(water?'Pouring':'Placing'):(water?'Scooping':'Digging')):op.load?(water?'Pour':'Place'):guide||material==='soil'?'Dig':'Scoop'
-  $('objective').textContent=score.percent===100?'Valley restored':'Restoration'
+  $('objective').textContent=score.percent===100?'Valley restored':sim.terraced?score.dams+'/3 dams  ·  '+score.channels+'/3 channels':'Restoration'
+  survey.hud(mode===2&&!watching,zoom)
+  $('quick').hidden=mode===2||!!watching
   $('clock').textContent=clockText()
   if(guide){
     const label=(op.task?op.task.drop:op.load)?'Place at the bright gold ring':'Dig at the green ring'
@@ -497,7 +533,7 @@ function step(now){
     if(Math.hypot(x-prev.x,z-prev.z)<.7)index++
     if(index>=5){
       guide=false;$('guide').classList.remove('on');$('prompt').textContent=''
-      toast(sim.logged?'Dam in place · cut the low ridges on the east bank':'Dam in place · watch the upstream floodplain',5200)
+      toast(sim.terraced?'Check the pond · cut the east bank 5 m upstream':sim.logged?'Dam in place · cut the low ridges on the east bank':'Dam in place · watch the upstream floodplain',5200)
     }
   }
   dtAccum+=realDt*rate
@@ -509,7 +545,8 @@ function step(now){
   timber.step(realDt*rate)
   if(elapsed||dirty){
     area=sim.flooded()
-    dirty=eco.update(elapsed,area,restoration(area,eco.habitat(),ducks.settled).percent)||dirty
+    const growing=eco.growing
+    dirty=eco.update(elapsed,area,measureScore().percent)||dirty
     const threats=[]
     if(op.active){
       const base=op.root.position,tip=op.tip.getWorldPosition(new V())
@@ -519,18 +556,18 @@ function step(now){
     const raptor=eagle.watch()
     if(raptor&&raptor.y-sim.ground(raptor.x,raptor.z)<4)threats.push({x:raptor.x,z:raptor.z,radius:5.4})
     ducks.update(elapsed,eco.stage,threats)
-    score=restoration(area,eco.habitat(),ducks.settled)
-    if(eco.stage!==stage){
-      stage=eco.stage
-      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Reeds and bank flowers are returning'][stage],4200)
-    }
+    score=measureScore()
+    if(eco.stage>=2&&stage<2)toast('Beavers are surveying the creek',4200)
+    else if(eco.stage===1&&!stage)toast('Waterfowl are arriving',4200)
+    else if(eco.growing&&!growing)toast('Reeds and bank flowers are returning',4200)
+    stage=eco.stage
   }
   if(elapsed||dirty)world.sync(dirty)
   setCamera();refreshAim()
   if(sound.active)sound.update(camera,mode,watching?watchFocus:null,ducks.watch(),eagle.watch(),eco.workers)
   forest.update(time,watching?-camera.position.distanceTo(watchFocus):mode===0?radius*Math.min(1.09,1.33/Math.min(size(),1.33)):0)
   if(frame%5===1||frame===1)hud()
-  world.reflect(camera,time,op.root,op.yaw,refresh||frame%4===0)
+  world.reflect(camera,time,op.root,op.yaw,refresh||frame%4===0,mode===2&&!watching?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)
   if(!ready){$('loading').remove();ready=true}

@@ -66,6 +66,7 @@ export async function readGame(id){
 // Bookmarked builds from before the logged valley keep their original terrain.
 export function startingLevel(query){
   const flags=new URLSearchParams(query)
+  if(flags.has('expert'))return 'expert'
   return ['classic','habitat','trees'].some(key=>flags.has(key))?'classic':'logged'
 }
 export function startLevel(level){
@@ -85,6 +86,17 @@ export function pendingLoad(){
   if(!raw)return null
   sessionStorage.removeItem(requestKey)
   return JSON.parse(raw)
+}
+
+// Early 90 m maps use the same half-metre cells centred on the same origin.
+// Keep all saved samples verbatim and use the fresh outer terrain as a collar.
+export function expandGrid(saved,base){
+  if(saved?.length===base.length)return saved
+  const side=Math.sqrt(base.length),old=181,offset=(side-old)/2
+  if(saved?.length!==old*old||offset<0||!Number.isInteger(offset))throw Error('Missing grid')
+  const out=base.slice()
+  for(let j=0;j<old;j++)out.set(saved.subarray(j*old,j*old+old),(j+offset)*side+offset)
+  return out
 }
 
 export function preview(renderer,scene,camera){
@@ -143,7 +155,7 @@ export function saveMenu({snapshot,back,finish}){
     text.append(element('strong',item.name))
     if(item.date){
       const date=new Date(item.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
-      text.append(element('span',(item.level==='logged'?'Logged':'Classic')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
+      text.append(element('span',(item.level==='expert'?'Expert':item.level==='logged'?'Logged':'Classic')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
     }else text.append(element('span','Earlier version · progress recalculated on load'))
     pick.append(text)
     pick.onclick=async()=>{

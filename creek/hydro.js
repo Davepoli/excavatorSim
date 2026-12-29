@@ -1,6 +1,6 @@
 // Heights, distances and times are in metres and seconds. Water is a depth,
 // while flowX[i] and flowZ[i] are face discharges (m²/s) towards +x and +z.
-export const N = 181, S = 0.5
+export const N = 209, S = 0.5
 const half = (N - 1) / 2, count = N * N, area = S * S
 const sea = z => -0.008 * z
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
@@ -87,6 +87,41 @@ function loggedBed(x,z,y) {
   return blended+(gravel-blended)*outside
 }
 
+// Two rock riffles drop the stream between three logging benches. The
+// reference level sets the initial water profile and capillary wetness;
+// subsequent inflow, head and overtopping are solved on the usual grid.
+function shelf(z) {
+  return 1-smooth(-13,-9,z)-smooth(5,9,z)
+}
+
+function terracedBed(x,z,y) {
+  const across=x-channel(z),d=Math.abs(across)
+  const step=shelf(z),base=sea(z)
+  const bank=smooth(2.5,4.4,d)*(1-smooth(8,16,d))
+  const natural=y+step+.31*bank*smooth(6,11,Math.abs(z))
+  if(across<0 || z< -35 || z>31)return natural
+  const reach=z< -11?-18:z<7?0:18
+  const along=z-reach
+  const spill=Math.exp(-along*along/10)
+  const chute=smooth(1.9,3,across)*(1-smooth(4.5,6.6,across))*spill
+  const gravel=natural+(base+step+.045-natural)*chute
+  const notch=Math.exp(-((along+5)**2)/3.2)
+  const levee=4.1+.2*noise(x,z,5)+2.4*spill
+  const inland=across-levee
+  const rim=Math.max(x-26+1.5*noise(x,z,7),Math.abs(along+2)-9+.5*Math.sin(.53*x))
+  const ridge=Math.max(-inland,rim)
+  // The intervening rock spurs retain the upper bench's elevation as
+  // the creek drops away. A full pocket mustn't spill into the next one.
+  const spur=.76*smooth(6.6,9,Math.abs(along+2))
+  const crest=base+step+1.06+.08*noise(x,z,4)-.27*notch+spur
+  const hummocks=.42*smooth(.25,.91,noise(x,z,2.4))
+  const basin=base+step+.215+.09*noise(x,z,4)+.04*noise(x,z,1.3)+hummocks
+  const width=1.8+(reach===0?-.3:.5)*notch
+  const height=crest+(basin-crest)*smooth(.1,width,-ridge)
+  const outside=Math.max(smooth(.1,1.9,-inland),smooth(.1,6,rim))
+  return height+(gravel-height)*outside
+}
+
 export function sample(field, x, z) {
   const a = clamp(x/S+half,0,N-1), b = clamp(z/S+half,0,N-1)
   const ix = Math.min(N-2,Math.floor(a)), iz = Math.min(N-2,Math.floor(b))
@@ -146,7 +181,9 @@ function woodStrips(faces,a,b,r,along,across,stride) {
 
 export class Hydro {
   constructor(level='classic') {
-    this.logged=level==='logged'
+    this.terraced=level==='expert'
+    this.logged=this.terraced||level==='logged'
+    this.reference=new Float64Array(N)
     this.bed = new Float32Array(count)
     this.water = new Float32Array(count)
     this.turbidity = new Float32Array(count)
@@ -158,24 +195,27 @@ export class Hydro {
     this.flowZ = new Float32Array(count)
     this.woodFaces = []
     this.inlet = new Float32Array(N)
-    this.inflow = 1.75 // m³/s, shared across the upstream channel
+    this.inflow = this.terraced?1.3:1.75 // m³/s, shared across the upstream channel
     let weights = 0
     for (let j=0; j<N; j++) {
       const z = (j-half)*S
+      const head=this.reference[j]=sea(z)+(this.terraced?shelf(z):0)
       for (let k=0; k<N; k++) {
         const x = (k-half)*S, i = j*N+k
         const natural=elevation(x,z)
-        const base = this.bed[i] = this.logged?loggedBed(x,z,natural):natural
-        const depth = this.water[i] = Math.max(0,sea(z)-base)
-        this.wet[i] = 1-smooth(.015,.39,base-sea(z))
+        const base = this.bed[i] = this.terraced?terracedBed(x,z,natural):this.logged?loggedBed(x,z,natural):natural
+        const depth = this.water[i] = Math.max(0,head-base)
+        this.wet[i] = 1-smooth(.015,.39,base-head)
         this.flowZ[i] = depth**(5/3)*Math.sqrt(.008)/.047
         if (!j) weights += this.inlet[k] = depth**(5/3)
       }
     }
     for (let k=0; k<N; k++) this.inlet[k] /= S*weights
     this.original = this.bed.slice()
-    // Start with a moving stream instead of a dry-valley filling animation.
-    for (let i=0; i<680; i++) this._advance(.0625)
+    // Let the lower expert discharge travel past both riffles and reach
+    // the downstream boundary before taking the initial flood reference.
+    const warmup=this.terraced?1600:680
+    for (let i=0; i<warmup; i++) this._advance(.0625)
     this.initialWater = this.water.slice()
   }
 
@@ -273,7 +313,7 @@ export class Hydro {
       if(h>maximum)maximum=h
       if (h>.002) wet[i]=1
       else if (wet[i]>0) {
-        const base = 1-smooth(.015,.39,b[i]-sea((Math.floor(i/N)-half)*S))
+        const base = 1-smooth(.015,.39,b[i]-this.reference[Math.floor(i/N)])
         wet[i] = base + (wet[i]-base)*dry
       }
     }

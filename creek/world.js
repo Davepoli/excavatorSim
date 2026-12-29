@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {forestCover} from './forest.js'
-import { N, S, channel, elevation } from './hydro.js'
+import { N, S, channel } from './hydro.js'
 
-const V=T.Vector3, SIZE=(N-1)*S
+const V=T.Vector3, SIZE=(N-1)*S,edge=SIZE/2
 const sunPosition=new V(-19,32,18)
 export function buildWorld(scene,renderer,sim){
   scene.background=new T.Color(0xc8e1eb)
@@ -39,11 +39,22 @@ export function buildWorld(scene,renderer,sim){
   const pos=skirt.attributes.position
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i),r=Math.max(Math.abs(x),Math.abs(z))
-    const y=elevation(T.MathUtils.clamp(x,-45,45),T.MathUtils.clamp(z,-45,45))
-    pos.setY(i,r<45?-9:y-1+(r-45)*(.39+.105*Math.sin(x*.063)+.08*Math.sin(z*.091)+.013*Math.sin(x*.64+z*.37)))
+    const y=sim.ground(x,z)
+    pos.setY(i,r<edge?-9:y-1+(r-edge)*(.39+.105*Math.sin(x*.063)+.08*Math.sin(z*.091)+.013*Math.sin(x*.64+z*.37)))
   }
   skirt.computeVertexNormals()
-  scene.add(new T.Mesh(skirt,new T.MeshLambertMaterial({color:0x364b37})))
+  const surrounding=new T.MeshLambertMaterial({color:0x50684b})
+  // Give the wooded hills beyond the grid a canopy texture in survey view.
+  surrounding.onBeforeCompile=shader=>{
+    shader.uniforms.canopy=uniform.sod
+    shader.fragmentShader='uniform sampler2D canopy;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 tile=vMapUv;
+      vec3 crowns=texture2D(canopy,tile*36.).rgb;
+      float shade=texture2D(canopy,tile*9.).r;
+      diffuseColor.rgb*=vec3(.11)+crowns*vec3(3.1,3.8,4.6)*(1.+2.*shade);
+    `)
+  }
+  scene.add(new T.Mesh(skirt,surrounding))
   const loader=new T.TextureLoader()
   function tex(name,col=false){
     const src='assets/'+name+'.jpg'
@@ -62,6 +73,7 @@ export function buildWorld(scene,renderer,sim){
     trackHistory.push([Math.round(x*100)/100,Math.round(z*100)/100,Math.round(yaw*100)/100])
     if(trackHistory.length>5000)trackHistory.splice(0,500)
     pen.save();pen.translate(1024+x*2048/SIZE,1024+z*2048/SIZE);pen.rotate(-yaw)
+    pen.scale(90/SIZE,90/SIZE)
     for(const side of [-26,26]){
       pen.fillStyle='#575757';pen.fillRect(-3,side-9,6,18)
       pen.fillStyle='#fafafa';pen.fillRect(-1,side-7,1.8,14)
@@ -94,6 +106,7 @@ export function buildWorld(scene,renderer,sim){
     uniform[k]={value:tex(n+'_diff',true)}
     uniform[k+'N']={value:tex(n+'_nor_gl')}
   }
+  surrounding.map=uniform.sod.value
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
@@ -103,7 +116,7 @@ export function buildWorld(scene,renderer,sim){
     uniform vec3 base; uniform float heading,contours;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
-    float stripe=texture2D(stamp,p/90.+.5).r;
+    float stripe=texture2D(stamp,p/${SIZE.toFixed(1)}+.5).r;
     float var1=texture2D(sod,p*.053).r, var2=texture2D(rock,p*.27).g;
     float wet=clamp(vSoil.x+stripe*.33+smoothstep(.03,.25,vSoil.y)*.29,0.,1.);
     float cut=smoothstep(.02,.17,vSoil.y);
@@ -148,8 +161,8 @@ export function buildWorld(scene,renderer,sim){
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
-      float track=texture2D(stamp,(p+vec2(.045,0.))/90.+.5).r;
-      float tread=texture2D(stamp,(p+vec2(0.,.045))/90.+.5).r;
+      float track=texture2D(stamp,(p+vec2(.045,0.))/${SIZE.toFixed(1)}+.5).r;
+      float tread=texture2D(stamp,(p+vec2(0.,.045))/${SIZE.toFixed(1)}+.5).r;
       mapped.xy=mapped.xy*.87+vec2(stripe-track,stripe-tread)*.46;normal=normalize(tbn*mapped);`)
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
@@ -187,7 +200,8 @@ export function buildWorld(scene,renderer,sim){
       vec2 n=(mix(b,a,1.-abs(2.*phase-1.))-.5)*.49;
       n+=(texture2D(normalTex,uv.yx*vec2(.23,.095)-time*.018).rg-.5)*.21;
       n+=.018*vec2(sin(uv.x*9.+uv.y*5.-time*2.),sin(uv.y*13.+uv.x*4.-time*3.4));
-      n*=.64+.51*speed;
+      // Current-driven distortion recedes as an impoundment broadens.
+      n*=.28+.85*smoothstep(.04,1.15,speed);
       vec2 offset=uv-splash.xy;
       float age=time-splash.z;
       float radial=length(offset)-age*1.72;
@@ -236,13 +250,14 @@ export function buildWorld(scene,renderer,sim){
     sediment.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
-  function reflect(camera,t,root,yaw,refresh){
+  function reflect(camera,t,root,yaw,refresh,focus){
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw
     sky.position.copy(camera.position)
     sun.target.position.copy(root.position);sun.position.copy(root.position).add(sunPosition)
     if(!refresh)return
-    const h=sim.ground(channel(-4),-4)+sim.depth(channel(-4),-4)
-    mirror.copy(camera);mirror.position.y=2*Math.min(.8,h)-camera.position.y
+    const z=sim.terraced?(focus.z< -11?-23:focus.z<7?-5:13):-4
+    const h=sim.ground(channel(z),z)+sim.depth(channel(z),z)
+    mirror.copy(camera);mirror.position.y=2*h-camera.position.y
     const dir=camera.getWorldDirection(new V());dir.y*=-1
     mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld()
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)

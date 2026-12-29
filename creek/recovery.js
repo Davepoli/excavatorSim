@@ -1,4 +1,5 @@
 import {N,S,sample} from './hydro.js'
+import {makeProjects} from './projects.js'
 
 // Root-zone recovery belongs to the terrain. A full reservoir is no help
 // to plants on the dry side of a levee. Spread moisture a short distance
@@ -6,6 +7,9 @@ import {N,S,sample} from './hydro.js'
 export function makeRecovery(sim){
   if(!sim.logged)return null
   const {bed,water,initialWater}=sim
+  const projects=sim.terraced?(sim.projects=makeProjects(sim)):null
+  const bands=projects?.zones.map(()=>({established:0,fringe:0}))
+  const byRow=bands&&Array.from({length:N},(_,j)=>bands[projects.zoneAt((j-(N-1)/2)*S)])
   const green=sim.recovery=new Float32Array(bed.length)
   const damp=sim.bankDamp=new Float32Array(bed.length)
   const previous=bed.slice(),front=new Int32Array(bed.length),next=new Int32Array(bed.length)
@@ -42,6 +46,8 @@ export function makeRecovery(sim){
       n=m
       const tmp=from;from=to;to=tmp
     }
+    projects?.update(dt)
+    if(bands)for(const b of bands)b.established=b.fringe=0
     let established=0,fringe=0
     for(let i=0;i<green.length;i++){
       const depth=water[i],supply=damp[i]*Math.min(1,(.44-depth)/.16)
@@ -51,11 +57,24 @@ export function makeRecovery(sim){
       if(supply>0){
         established+=green[i]*S*S
         fringe+=S*S
+        if(bands){
+          const b=byRow[Math.floor(i/N)]
+          b.established+=green[i]*S*S
+          b.fringe+=S*S
+        }
       }
     }
     previous.set(bed)
     // A broad but newly flooded basin still needs time to establish.
-    sim.habitatRecovery=Math.min(1,established/Math.max(135,fringe*.58))
+    if(projects){
+      let sum=0
+      for(const z of projects.zones){
+        const b=bands[z.id]
+        z.cover=Math.min(1,b.established/Math.max(68,b.fringe*.58))
+        sum+=z.cover
+      }
+      sim.habitatRecovery=sum/3
+    }else sim.habitatRecovery=Math.min(1,established/Math.max(135,fringe*.58))
   }
   return {
     update(dt){
@@ -64,9 +83,10 @@ export function makeRecovery(sim){
       measure(Math.floor(pending))
       pending%=1
     },
-    state:()=>({green:green.slice(),pending}),
+    state:()=>({green:green.slice(),pending,projects:projects?.state()}),
     restore(saved){
       if(saved?.green?.length!==green.length)throw Error('Missing bank recovery')
+      projects?.restore(saved.projects)
       green.set(saved.green)
       pending=saved.pending
       previous.set(bed)

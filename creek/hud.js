@@ -4,12 +4,13 @@ import {forestCover} from './forest.js'
 export const $=id=>document.getElementById(id)
 export function makeRadar(sim,op){
   const c=$('radar').getContext('2d')
-  const base=document.createElement('canvas');base.width=base.height=720
+  const extent=(N-1)*4
+  const base=document.createElement('canvas');base.width=base.height=extent
   const b=base.getContext('2d'),U=8
   const cover=sim.logged?sim.bed.map((_,i)=>forestCover((i%N-(N-1)/2)*S,((i/N|0)-(N-1)/2)*S)):null
   function land(){
     const a=sim.bed
-    b.fillStyle='#414c39';b.fillRect(0,0,720,720)
+    b.fillStyle='#414c39';b.fillRect(0,0,extent,extent)
     for(let i=0;i<a.length;i++){
       const x=i%N,z=(i/N)|0,d=sim.water[i],h=a[i]
       const hash=()=>{let f=Math.sin(47.33*i+Math.PI)*4578.113;return f-Math.floor(f)}
@@ -28,7 +29,7 @@ export function makeRadar(sim,op){
     }
     for(let i=0;i<a.length;i++){
       const x=i%N,z=(i/N)|0,t=Math.sin(i*37.261)
-      if((cover?cover[i]>.4:(x<50||x>114||z<58||z>129))&&t>.83&&sim.water[i]<.01){
+      if((cover?cover[i]>.4:((x-(N-1)/2)*S< -20||(x-(N-1)/2)*S>12||(z-(N-1)/2)*S< -16||(z-(N-1)/2)*S>19))&&t>.83&&sim.water[i]<.01){
         b.fillStyle=t>.91?'#192e237d':'#36432aaf';b.beginPath();b.arc(x*4,z*4,2+t*4,0,2*Math.PI);b.fill()
       }
     }
@@ -61,7 +62,8 @@ export function makeRadar(sim,op){
     }
     circle(202,'#101919df');circle(200,'#fff6',1.8)
     c.save();circle(173,'#263221');c.clip();c.rotate(angle)
-    c.drawImage(base,-360-x*U,-360-z*U);c.drawImage(mask,-362-x*U,-362-z*U,724,724)
+    const l=-extent/2-x*U,t=-extent/2-z*U
+    c.drawImage(base,l,t);c.drawImage(mask,l-2,t-2,extent+4,extent+4)
     const shade=c.createRadialGradient(0,0,45,0,0,174)
     shade.addColorStop(0,'#0000');shade.addColorStop(1,'#0e201d87');circle(174,shade)
     c.setLineDash([6,7]);circle(80,'#fdfde986',2);c.setLineDash([])

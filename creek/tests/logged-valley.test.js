@@ -18,8 +18,8 @@ test('default and explicit classic levels keep the original creek and flow',()=>
   }
 })
 
-test('logged valley needs connected channels to flood the two eastern basins',()=>{
-  const h=new Hydro('logged'),keys=new Set()
+function rig(h){
+  const keys=new Set()
   const world={waterMode:false,disturb(){},imprint(){}}
   const op=operator(new Scene(),h,world,()=>{},keys)
   function tick(){op.update(1/30);h.step(1/30)}
@@ -36,15 +36,25 @@ test('logged valley needs connected channels to flood the two eastern basins',()
     for(let i=0;i<30;i++)tick()
     assert.ok(Math.abs(op.root.position.x-x)<.4)
   }
+  function guide(){
+    for(const [i,z] of [-3.1,-5.7,-8.4,3.2,5.9].entries()){
+      stroke(-2.8,z)
+      assert.ok(op.load>1.8)
+      stroke(i-2,0)
+    }
+  }
+  return {op,stroke,driveTo,guide}
+}
+
+test('logged valley needs connected channels to flood the two eastern basins',()=>{
+  const h=new Hydro('logged')
+  const {stroke,driveTo,guide}=rig(h)
   assert.equal(h.logged,true)
+  assert.equal(h.terraced,false)
   assert.equal(h.flooded(),0)
   assert.ok(h.ground(4,-5)>h.ground(7,-5)+.4)
   assert.ok(h.ground(10,-5)>h.ground(14,-5)+.4)
-  for(const [i,z] of [-3.1,-5.7,-8.4,3.2,5.9].entries()){
-    stroke(-2.8,z)
-    assert.ok(op.load>1.8)
-    stroke(i-2,0)
-  }
+  guide()
   h.step(100)
   assert.ok(h.flooded()>75 && h.flooded()<430)
   assert.equal(h.depth(7,-5),0)
@@ -68,4 +78,60 @@ test('logged valley needs connected channels to flood the two eastern basins',()
   assert.ok(h.water.every(d=>Number.isFinite(d) && d>=0))
   const lost=h.bed.reduce((sum,b,i)=>sum+h.original[i]-b,0)*S*S
   assert.ok(Math.abs(lost)<.0001)
+})
+
+function floodedByReach(h){
+  const areas=[0,0,0]
+  for(let i=0;i<N*N;i++){
+    if(h.initialWater[i]>=.012 || h.water[i]<=.055)continue
+    const z=(Math.floor(i/N)-(N-1)/2)*S
+    areas[z< -11?0:z<7?1:2]+=S*S
+  }
+  return areas
+}
+
+test('expert terraces retain water locally and need separate dams and wet cuts',()=>{
+  const h=new Hydro('expert')
+  assert.equal(h.logged,true)
+  assert.equal(h.terraced,true)
+  const {op,stroke,guide}=rig(h)
+  guide()
+  h.step(50)
+  assert.ok(h.flooded()<100)
+
+  // Isolate hydraulics by positioning the machine at each work site.
+  // All excavation and placement still go through the live linkage.
+  function station(x,z){
+    op.restore({...op.state(),x,z})
+    for(let i=0;i<30;i++)op.update(1/30)
+  }
+  function cut(x,z){
+    station(x-6.5,z)
+    stroke(x,z-5)
+    stroke(x-10.5,z+3)
+  }
+  cut(4.4,-18)
+  cut(5.5,-18)
+  cut(6.4,18)
+  h.step(30)
+  assert.ok(floodedByReach(h).every(a=>a<100))
+  cut(4,0)
+  h.step(238)
+  const [north,middle,south]=floodedByReach(h)
+  assert.ok(north<5 && south<5)
+  assert.ok(middle>230 && middle<430)
+  for(const [z,x,base] of [[-18,-1.7,-7.3],[18,1.7,-5.25]]){
+    station(base,z)
+    for(let i=-2;i<=2;i++){
+      stroke(-12,z+2*i)
+      stroke(x+i,z)
+    }
+  }
+  h.step(90)
+  assert.ok(h.flooded()<900)
+  h.step(210)
+  assert.ok(floodedByReach(h).every(a=>a>=240))
+  assert.ok(h.flooded()>=900)
+  for(const z of [-23,-5,13])assert.ok(h.depth(14,z)>.055)
+  assert.ok(h.water.every(d=>Number.isFinite(d)&&d>=0))
 })

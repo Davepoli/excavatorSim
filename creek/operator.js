@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {N,S} from './hydro.js'
 import {makeMachine} from './machine.js'
 import {makeDust} from './dust.js'
 
@@ -11,6 +12,7 @@ export function operator(scene,sim,world,message,keys){
   scene.add(root)
   let yaw=0,travel=0,stamp=0,turn=0,speed=0,load=0,task=null,moved=0,active=false
   const p=root.position
+  const workLimit=(N-1)*S/2-2,travelX=workLimit-14,travelZ=workLimit-5
   p.set(-6.8,sim.ground(-6.8,0),0)
   function rest(){
     boom.rotation.z=.633;stick.rotation.z=-1.876;bucket.rotation.z=-.83
@@ -176,7 +178,7 @@ export function operator(scene,sim,world,message,keys){
     if(!(q>0))return false
     if(drop){
       motion.dump+=q
-      if(!liquid)moved+=q
+      if(!liquid){moved+=q;sim.projects?.place(x,z,radius,q)}
       load=Math.max(0,load-q)
       if(load<.000001)load=0
     }else{
@@ -204,7 +206,7 @@ export function operator(scene,sim,world,message,keys){
     const d=Math.hypot(x-p.x,z-p.z)
     if(d<(drop?2.75:3.3))return 'Too close to the tracks'
     if(d>(drop?10.03:9.55))return 'Out of reach · drive closer'
-    if(Math.max(Math.abs(x),Math.abs(z))>39)return 'Outside the clearing'
+    if(Math.max(Math.abs(x),Math.abs(z))>workLimit)return 'Outside the clearing'
     if(!drop){
       const liquid=load?water>0:waterMode
       const depth=liquid?sim.depth(x,z):0
@@ -353,7 +355,7 @@ export function operator(scene,sim,world,message,keys){
     if(Math.abs(speed)<.01&&!v)speed=0
     const dx=Math.cos(yaw),dz=-Math.sin(yaw),dir=Math.sign(speed)
     const nx=p.x+dx*speed*dt,nz=p.z+dz*speed*dt
-    if((v&&world.blocked?.(nx+dx*dir*1.72,nz+dz*dir*1.72))||Math.abs(nx)>28||Math.abs(nz)>32||sim.depth(nx+dx*dir*1.65,nz+dz*dir*1.65)>1.12||
+    if((v&&world.blocked?.(nx+dx*dir*1.72,nz+dz*dir*1.72))||Math.abs(nx)>travelX||Math.abs(nz)>travelZ||sim.depth(nx+dx*dir*1.65,nz+dz*dir*1.65)>1.12||
        Math.abs(sim.ground(nx+dx*dir*1.7,nz+dz*dir*1.7)-p.y)>1.18){
       if(v)message('Path blocked · reverse or turn')
       speed=0

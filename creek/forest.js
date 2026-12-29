@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { channel } from './hydro.js';
+import { channel, N, S } from './hydro.js';
 
 const PI = Math.PI, TAU = PI*2;
+const extent=(N-1)*S*.5;
 const {sin, cos, abs, sqrt, max, min, hypot} = Math;
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const rad = (a, r=1, y=0) => V(cos(a)*r,y,sin(a)*r);
@@ -169,6 +170,15 @@ export function foliageMap() {
     for(let i=0;i<8100;i++){
       const x=rand(0,512),y=rand(-80,510);
       line(x,y,x+rand(-5,5),y+rand(1,82),rand(1,8),'hsl('+rand(21,40)+','+rand(8,33)+'%,'+rand(16,49)+'%)');
+    }
+  });
+  // Keep the original atlas's seeded sequence for the bark, flowers and
+  // side views. Reserve the third leaf variant for the tops of conifers.
+  tile(13,()=>{
+    ctx.clearRect(0,0,size,size);
+    for(let i=0;i<64;i++){
+      const length=(1-.76*i/64)*rand(183,257);
+      stamp(i%2,256,256,length*rand(.55,.93),length,i*2.39996+rand(-.18,.18));
     }
   });
   const map=new THREE.CanvasTexture(atlas);
@@ -375,6 +385,18 @@ function makeTrees(hydro) {
     for(const stub of stubs)near.wood(...stub);
     return {...foot(),limbs};
   }
+  // A low pyramidal whorl catches light from above and keeps the distant
+  // crossed planes from showing through in the overhead survey view.
+  function whorl(center,r,angle,tint,id,wind){
+    const tip=far.vertex(center.clone().add(V(0,.27*r,0)),V(0,1,0),tint,id,.5,.5,wind);
+    for(let i=0;i<4;i++){
+      const a=angle+i*PI*.5;
+      const p=center.clone().add(rad(a,1.414*r,(-.29+.17*cos(a))*r));
+      const shade=tint.clone().multiplyScalar(.49+.13*sin(a));
+      far.vertex(p,rad(a,.69,.72),shade,id,i===1||i===2?1:0,i>1?1:0,wind);
+      far.indices.push(tip,tip+(i+1)%4+1,tip+i+1);
+    }
+  }
   function tree(x,z,h,pine,tint,close,species=pine?'pine':'alder'){
     const a=V(x,hydro.ground(x,z),z), b=a.clone().add(V(0,h,0));
     const origin=a.clone().add(V(0,-.23,0));
@@ -405,8 +427,16 @@ function makeTrees(hydro) {
           far.vertex(center.clone().add(card.side),n,shade,card.id,1,v,.09*v);
           if(j){
             limbs.push(far.indices.length);
-            far.quad(k-4,k-3,k+1,k);
+            far.quad(card.last,card.last+1,k+1,k);
           }
+          card.last=k;
+        }
+        // Share the index range with this height band so the top layers
+        // vanish with their own limbs as a fallen tree is harvested.
+        if(j>=3&&j<=5){
+          const r=h*(pine?.191-.052*(j-3):j===4?.302:.225);
+          const origin=center.clone().add(V(0,h*(.04*sin(angle+j*4)-(pine?.052:0)),0));
+          whorl(origin,r,angle+j*2.4,shade,pine?13:2+j%2,.09*v);
         }
       }
       limbs.push(far.indices.length);
@@ -415,6 +445,12 @@ function makeTrees(hydro) {
     const stemLength=(pine?1:.78)*h+(origin.y-a.y);
     trunks.push({a,b,radius,species,stemLength,close,start,end:batch.wind.length,cut});
   }
+  // Keep the flatter paths to the outer benches clear on the terraced
+  // valley. Offset survivors after selection to retain the original IDs.
+  const detours=hydro.terraced&&{
+    '-4,17':[-12.1,36.8],'-5,18':[-12.7,41],'-4,18':[-6.77,40.65],
+    '-4,19':[-5.71,44.6],'-3,-19':[-9.62,-41]
+  };
   // Stagger the edge of the harvest, with younger stands near the bank.
   for(let ix=-19;ix<=19;ix++)for(let iz=-19;iz<=19;iz++){
     const x=ix*2.3+rand(-1,1),z=iz*2.3+rand(-1,1);
@@ -429,7 +465,8 @@ function makeTrees(hydro) {
       continue;
     }
     const tint=col(pine?0xd6f4f3:0xe5eddb,rand(.73,1.33));
-    tree(x,z,h,pine,tint,edge<9 || (edge<20 && rand()<.21));
+    const at=detours&&detours[ix+','+iz];
+    tree(at?at[0]:x,at?at[1]:z,h,pine,tint,edge<9 || (edge<20 && rand()<.21));
   }
   // Keep the machine's initial sightline clear. Append these after the old
   // stand so that the original forest retains its seeded layout and IDs.
@@ -438,9 +475,11 @@ function makeTrees(hydro) {
   tree(4,-7,6.8,false,col(0xf6efd1),true);
   // Young alders within carrying distance of several possible beaver sites.
   // Offsets are measured from the channel centre, including the meanders.
+  // Keep the west track and the approach to the upper dam clear on the
+  // terraced valley. Leave the old rows and their IDs intact for saved games.
   const forage=[
-    [-12.5,-3.35,5.3],[-15,-3.68,5.1],[-12.5,3.83,5.2],[-14.5,3.75,5.45],
-    [-10,-3.46,4.7],[-9.8,3.38,4.95],[-18.6,-3.48,5.72],[-19,3.19,4.6],
+    hydro.terraced?[-9.5,-3.8,5.3]:[-12.5,-3.35,5.3],[-15,-3.68,5.1],[-12.5,3.83,5.2],[-14.5,3.75,5.45],
+    [-10,-3.46,4.7],[-9.8,3.38,4.95],hydro.terraced?[-21,-3.48,5.72]:[-18.6,-3.48,5.72],[-19,3.19,4.6],
     [-23,-3.54,5.32],[-25,3.72,5.53],[-31,-3.29,4.79],[-30,3.47,5.46],
     [10.5,-3.49,4.73],[12,3.61,5.83],[15,-3.75,5.54],[17,3.41,4.62],
     [19.5,-3.37,5.07],[22,3.58,5.37],[25,-3.25,4.89],[27,3.42,5.68],
@@ -449,14 +488,26 @@ function makeTrees(hydro) {
     if(hydro.logged===true && [-15,-10,-9.8,-19,15,19.5].includes(z))continue;
     tree(channel(z)+d,z,h,false,col(0xeff4cf,1+.11*sin(z)),true,'forage');
   }
+  // The added terrain is appended last. Even the original forage trees
+  // remain addressable by their saved IDs and their old timber transforms.
+  const outer=Math.floor((extent-.95)/2.3);
+  for(let ix=-outer;ix<=outer;ix++)for(let iz=-outer;iz<=outer;iz++){
+    if(max(abs(ix),abs(iz))<=19)continue;
+    const x=ix*2.3+rand(-.92,.92),z=iz*2.3+rand(-.92,.92);
+    const bank=abs(x-channel(z)),track=z<0?-7.5:-9.5;
+    if(bank<3.45||abs(x-track)<2.06||rand()<.22)continue;
+    const pine=bank>5.6&&rand()<.74;
+    const h=(pine?rand(9.8,19.5):rand(7.7,13.2))*(.91+.14*sin(x*.32)*cos(z*.34));
+    tree(x,z,h,pine,col(pine?0xd4e7e5:0xe6eccd,rand(.71,1.15)),bank<8.5&&rand()<.32);
+  }
   return [near.build(),far.build(),trunks,clearcut];
 }
 
 function cover(hydro) {
   const rand=rng(33586), plants=Array.from({length:6},()=>[]), stones=[], timber=[];
-  function plant(id,x,z,h,w,shade=1){
+  function plant(id,x,z,h,w,shade=1,outer=false){
     const color=col(rand()<.43?0xefffb5:0xffe6a3,rand(.7,1.31)*shade);
-    plants[id-8].push({x,z,sx:w,sy:h,sz:w,angle:rand(0,TAU),color,offset:-.026});
+    plants[id-8].push({x,z,sx:w,sy:h,sz:w,angle:rand(0,TAU),color,offset:-.026,outer});
   }
   const pad=(x,z)=>abs(x+6.85)<3.05&&abs(z)<2.33;
   for(let i=0;i<30400;i++){
@@ -505,6 +556,15 @@ function cover(hydro) {
     const r=rand(.18,.39);
     if(timber.some(s=>hypot(s.x-x,s.z-z)<r+s.sx+.2))z-=1.5;
     timber.push({x,z,sx:r,sz:r,sy:rand(.27,.63),angle:rand(0,TAU),color:col(0xfff3e7,rand(.75,1.28)),offset:0});
+  }
+  // Mixed brush beneath the new outer trees, with open water at both ends.
+  const rim=extent-.7;
+  for(let i=0;i<rim*rim*3.4;i++){
+    const x=rand(-rim,rim),z=rand(-rim,rim);
+    if(max(abs(x),abs(z))<39||abs(x-channel(z))<2.8)continue;
+    const h=rand(.18,.62),t=rand();
+    if(t<.2)plant(13,x,z,h*2.7,h*3.8,.84,true);
+    else plant(t<.33?10:t<.68?8:9,x,z,h,h*2.1,.94,true);
   }
   return {plants,stones,timber};
 }
@@ -578,12 +638,14 @@ function loggingDebris(stumps,clearcut,logs,scatter,material) {
 // bleached tufts persist on the cut, and green up as moisture returns.
 function understory(hydro,sites,mesh,kind,rand) {
   const grasses=kind<2, reed=kind===3;
+  const outside=rng(6001+kind);
   for(const s of sites){
     const shade=forestCover(s.x,s.z);
-    s.persistent=rand()<shade*.91+.012;
-    s.straw=grasses&&!s.persistent&&rand()<.115?rand(.32,.83):0;
-    s.start=rand(grasses?.025:.23,grasses?.57:.72);
-    s.span=min(1-s.start,rand(.26,.54));
+    const random=s.outer?outside:rand;
+    s.persistent=random()<shade*.91+.012;
+    s.straw=grasses&&!s.persistent&&random()<.115?random(.32,.83):0;
+    s.start=random(grasses?.025:.23,grasses?.57:.72);
+    s.span=min(1-s.start,random(.26,.54));
     s.c=cos(s.angle);s.s=sin(s.angle);
   }
   const matrix=mesh.instanceMatrix,color=mesh.instanceColor,owner=[];
@@ -833,7 +895,7 @@ export function makeForest(scene,hydro,timberSim) {
     const batch=new Batch(), count=i<2?2:3;
     for(let k=0;k<count;k++){
       const a=k*PI/count;
-      batch.card(i+8,V(),rad(a,.5),rad(a+PI/2,.13,1),rad(a+PI/2,.35,1),col(0xffffff),.078);
+      batch.card(i===5?2+k%2:i+8,V(),rad(a,.5),rad(a+PI/2,.13,1),rad(a+PI/2,.35,1),col(0xffffff),.078);
     }
     scatter(batch.build(),material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
   }
