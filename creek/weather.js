@@ -8,6 +8,9 @@ function smooth(x){
   return x*x*(3-2*x)
 }
 const seasonAt=t=>Math.floor(t/seasonSeconds)%4
+// Liquid depth (mm) over the whole valley per short summer event.
+const summerDepth={rain:[.9,1.6],storm:[3,5],flood:[6,9]}
+const peakRate=(mm,duration)=>mm*.001*Math.PI/(2*duration)
 export const frontNames={rain:'Light rain',storm:'Thunderstorm',flood:'Heavy storm',snow:'Snowfall'}
 
 // Keep only two fronts and the random stream position. Looking at the
@@ -54,10 +57,11 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     const kind=season===3?'snow':first?'rain':odds<flood?'flood':odds<storm?'storm':'rain'
     // Storms concentrate a large share of summer rain into short events.
     // These are scaled game depths, in mm of liquid water equivalent.
-    const mm=kind==='flood'?24+random()*14:kind==='storm'?8+random()*7:
-      kind==='snow'?3.2+random()*3.4:season===1?1.1+random()*1.5:
-      season===2?2+random()*1.6:2.7+random()*1.5
-    const intensity=mm*.001*Math.PI/(2*duration)
+    const range=season===1?summerDepth[kind]:null
+    const mm=range?range[0]+random()*(range[1]-range[0]):
+      kind==='flood'?24+random()*14:kind==='storm'?8+random()*7:
+      kind==='snow'?3.2+random()*3.4:season===2?2+random()*1.6:2.7+random()*1.5
+    const intensity=peakRate(mm,duration)
     return {start,duration,intensity,kind,windAngle:random()*Math.PI*2,
       strike:10+random()*13,gustAt:duration*(.35+.3*random()),force:.66+random()*.34}
   }
@@ -150,7 +154,12 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.melt=melt/dt
     // Distinct upstream catchment. Local rain is added to cells separately.
     // The creek rises over tens of seconds, then recedes more slowly.
-    const pulse=(front.kind==='flood'?2.15:front.kind==='storm'?.72:0)*h.rain+c.melt*8700
+    // A short summer storm only wets part of the upstream catchment.
+    // Scale its response with peak rain rate so longer, weaker bursts
+    // (including old forecasts) cannot sustain the same flood pulse.
+    const rise=seasonAt(front.start)===1?Math.min(.4,1800*front.intensity):
+      front.kind==='flood'?2.15:.72
+    const pulse=rise*c.storm+c.melt*8700
     c.surge+=(pulse-c.surge)*(1-Math.exp(-dt/(pulse>c.surge?32:104)))
     if(h.inflow>0)h.inflow=base*(1+c.surge-.29*c.drought)
     return (c.snow?0:amount)+melt
@@ -199,6 +208,14 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
       showers=structuredClone((saved.showers||[]).slice(c.event)
         .filter(f=>f.start+f.duration>c.time))
       if(!showers.length)showers.push(schedule(c.time,true,true))
+    }
+    // Older saves can have two much wetter summer events queued. Limit
+    // only future input, preserving existing water, timing and random state.
+    // Applying the same ceiling on subsequent loads is idempotent.
+    for(const front of showers){
+      const range=summerDepth[front.kind??'rain']
+      if(range&&seasonAt(front.start)===1)
+        front.intensity=Math.min(front.intensity,peakRate(range[1],front.duration))
     }
     refill()
     describe()

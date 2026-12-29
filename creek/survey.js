@@ -5,9 +5,38 @@ import {$} from './hud.js'
 import {springStatus} from './headwaters.js'
 
 const edge=(N-1)*S/2,clamp=MathUtils.clamp
+// Allocate the readout once. Only the changing values need DOM writes
+// as water and the pointer move, including while fast-forwarding.
+function readings(meter,style){
+  const list=document.createElement('dl')
+  list.className=style
+  meter.append(list)
+  const rows=[]
+  let index=0
+  function add(label,value,tone=''){
+    if(index===rows.length){
+      const row=document.createElement('div')
+      row.append(document.createElement('dt'),document.createElement('dd'))
+      rows.push(row)
+      list.append(row)
+    }
+    const row=rows[index++]
+    if(row.hidden)row.hidden=false
+    if(row.className!==tone)row.className=tone
+    if(row.firstChild.textContent!==label)row.firstChild.textContent=label
+    if(row.lastChild.textContent!==value)row.lastChild.textContent=value
+  }
+  function finish(){
+    for(let i=index;i<rows.length;i++)if(!rows[i].hidden)rows[i].hidden=true
+    index=0
+  }
+  return {add,finish}
+}
+
 export function makeSurvey(sim,camera,op,track){
   const focus=new Vector3(),projected=new Vector3(),pins=[]
   const meter=$('probe')
+  const primary=readings(meter,'readings'),details=readings(meter,'properties')
   const offset={x:0,z:0},lift=new Vector3()
   const target={get x(){return op.root.position.x},get z(){return op.root.position.z}}
   let wide=false
@@ -115,27 +144,46 @@ export function makeSurvey(sim,camera,op,track){
     const i=clamp(mid+Math.round(x/S),0,N-1)+N*clamp(mid+Math.round(z/S),0,N-1)
     const layer=sim.geology?.inspect(i)
     const wet=Math.round(100*sim.soilWater[i]/(layer?.capacity??capacity))
-    let text=d>.003?'Depth '+d.toFixed(3)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
-    if(d>.003&&sim.ice?.[i]>.01)text+=' · Ice '+Math.round(100*sim.ice[i])+'%'
-    if(d<=.003&&sim.moisture(x,z)>.53)text+=' · Damp soil'
-    text+=' · Soil moisture '+Math.min(100,wet)+'%'
-    const loss=sample(sim.lossRate,x,z)
-    if(d>.003&&loss>.05)text+=' · Evap. + seepage '+loss.toFixed(1)+' mm/h'
-    const change=sample(sim.erosion.change,x,z)
-    if(Math.abs(change)>.002)text+=(change<0?' · Scour −':' · Silt +')+(Math.abs(change)*100).toFixed(1)+' cm'
-    if(layer){
-      text+='\n'+layer.details
-      if(layer.clay>.001){
-        text+='\nClay '+(layer.clay*100).toFixed(1)+' cm · Packed '+Math.round(layer.pack*100)+'% · Seal '+Math.round(layer.seal*100)+'%'
-      }else if(layer.seal>.01)text+=' · Silt seal '+Math.round(layer.seal*100)+'%'
-      else if(layer.depth<0)text+=' · No clay below'
-      else if(layer.depth>.005)text+=' · Clay at '+layer.depth.toFixed(2)+' m'
-      else text+=' · '+layer.thickness.toFixed(2)+' m thick'
+    const water=d>.003,moisture=Math.min(100,wet)+'%'
+    if(water){
+      primary.add('Water depth',d.toFixed(3)+' m','water')
+      primary.add('Flow speed',speed.toFixed(2)+' m/s','water')
+      if(sim.ice?.[i]>.01)details.add('Ice cover',Math.round(100*sim.ice[i])+'%')
+      const loss=sample(sim.lossRate,x,z)
+      if(loss>.05)details.add('Evap. + seepage',loss.toFixed(1)+' mm/h')
+      details.add('Soil moisture',moisture)
+    }else{
+      primary.add('Elevation',sim.ground(x,z).toFixed(2)+' m')
+      primary.add('Soil moisture',moisture)
+      if(sim.moisture(x,z)>.53)details.add('Surface','Damp soil')
     }
-    if(meter.textContent!==text)meter.textContent=text
+    const change=sample(sim.erosion.change,x,z)*100
+    const rate=sample(sim.erosion.rate,x,z)*60000
+    if(water||Math.abs(change)>=.05||Math.abs(rate)>=.05){
+      const sign=change<=-.05?'−':change>=.05?'+':''
+      const label=sign==='−'?'Net scour':sign==='+'?'Net silt':'Bed change'
+      primary.add(label,sign+Math.abs(change).toFixed(1)+' cm')
+      primary.add(rate>=.05?'Deposition rate':'Erosion rate',Math.abs(rate).toFixed(1)+' mm/min',
+        rate<=-.05?'scour':rate>=.05?'silt':'')
+    }
+    if(layer){
+      details.add('Material',layer.details)
+      if(layer.clay>.001){
+        details.add('Clay thickness',(layer.clay*100).toFixed(1)+' cm')
+        details.add('Compaction',Math.round(layer.pack*100)+'%')
+        details.add('Clay seal',Math.round(layer.seal*100)+'%')
+      }else if(layer.seal>.01)details.add('Silt seal',Math.round(layer.seal*100)+'%')
+      else if(layer.depth<0)details.add('Depth to clay','None below')
+      else if(layer.depth>.005)details.add('Depth to clay',layer.depth.toFixed(2)+' m')
+      else details.add('Layer thickness',layer.thickness.toFixed(2)+' m')
+    }
+    primary.finish()
+    details.finish()
     const w=meter.offsetWidth,h=meter.offsetHeight
-    const left=cursor.x+18+w>innerWidth-5?cursor.x-w-18:cursor.x+18
-    const top=cursor.y-h-8<5?cursor.y+12:cursor.y-h-8
+    const gap=24,room=innerWidth-cursor.x
+    const left=room>=w+gap+5?cursor.x+gap:cursor.x-w-gap
+    const beside=Math.max(room,cursor.x)>=w+gap+5
+    const top=beside?cursor.y-h/2:cursor.y<innerHeight/2?cursor.y+gap:cursor.y-h-gap
     meter.style.left=clamp(left,5,innerWidth-w-5)+'px'
     meter.style.top=clamp(top,5,innerHeight-h-5)+'px'
   }

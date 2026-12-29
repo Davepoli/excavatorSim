@@ -12,11 +12,15 @@ export function makeErosion(sim,timber){
   const {bed,water,initialWater,original,flowX:u,flowZ:v}=sim
   const sediment=sim.sediment=new Float64Array(count)
   const next=new Float64Array(count), change=new Float32Array(count)
+  // Recent net bed motion in m/s. Surveying a new spot immediately
+  // shows its last interval, independent of camera or playback speed.
+  const rate=new Float32Array(count),rateStart=new Float32Array(count)
+  let rateTime=0
   const previous=bed.slice(), reference=new Float32Array(count)
   const banks=makeBankCover(sim,timber)
   sim.bankCover=banks.cover
   let pending=0,coverTime=0
-  const model=sim.erosion={change,transport,exchange,state,restore,revision:0,
+  const model=sim.erosion={change,rate,transport,exchange,state,restore,revision:0,
     eroded:0,deposited:0,imported:0,exported:0}
 
   // Use the water solver's final, limited face fluxes. Read all donors
@@ -108,7 +112,7 @@ export function makeErosion(sim,timber){
   // Recutting or covering a patch exposes a new surface. Keep cumulative
   // moved volumes in the report, but restart the local survey measurement.
   function edits(){
-    for(let i=0;i<count;i++)if(previous[i]!==bed[i])change[i]=0
+    for(let i=0;i<count;i++)if(previous[i]!==bed[i])change[i]=rateStart[i]=rate[i]=0
     previous.set(bed)
   }
   function exchange(dt){
@@ -147,6 +151,12 @@ export function makeErosion(sim,timber){
         if(excess>0)settle(i,excess*(1-exp(-dt*.022*(1-energy/.38)/max(.02,depth))))
       }
     }
+    rateTime+=dt
+    if(rateTime>=2){
+      for(let i=0;i<count;i++)rate[i]=(change[i]-rateStart[i])/rateTime
+      rateStart.set(change)
+      rateTime=0
+    }
     previous.set(bed)
     if(model.eroded+model.deposited!==before)model.revision++
   }
@@ -162,6 +172,7 @@ export function makeErosion(sim,timber){
     else{sediment.fill(0);change.fill(0)}
     for(const key of ['eroded','deposited','imported','exported'])model[key]=saved?.[key]??0
     pending=saved?.pending??0;coverTime=0
+    rateStart.set(change);rate.fill(0);rateTime=0
     previous.set(bed);banks.update()
     model.revision++
   }

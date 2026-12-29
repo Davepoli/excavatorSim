@@ -98,10 +98,14 @@ export function makeWatershed(h,N,S){
       const {water,bed,original}=h
       for(let i=0;i<water.length;i++){
         const before=water[i]
-        if(before>.002||original[i]-bed[i]>.12){
+        // A thin film on a hillside still lets rain soak in. Transition
+        // gradually to open water, keeping deep cuts as rain collectors.
+        if(before>=.02||original[i]-bed[i]>.12){
           water[i]=before+amount
         }else{
-          drip+=ground.receive(i,amount,climate.storm)
+          const direct=amount*smooth(.002,.02,before)
+          if(direct)water[i]=before+direct
+          drip+=ground.receive(i,amount-direct,climate.storm)
           infiltrated+=amount-(water[i]-before)
         }
         runoff+=water[i]-before

@@ -155,3 +155,27 @@ test('High Valley stays stable until a real five-load dam forms a pool and a spi
   assert.ok(h.sediment.every(v=>Number.isFinite(v)&&v>=0))
   close(volume(h.bed)+volume(h.sediment)+e.exported-e.imported,solid,1e-7)
 })
+
+test('survey rate measures recent net motion in simulated seconds and ignores earthworks and loads',()=>{
+  const h=basin(),e=makeErosion(h)
+  h.water[mid]=.5
+  h.flowZ[mid]=h.flowZ[mid-N]=1
+  for(let n=0;n<5;n++)e.exchange(.4)
+  assert.ok(e.rate[mid]<0)
+  close(e.rate[mid],e.change[mid]/2)
+  h.flowZ.fill(0)
+  const before=e.change[mid]
+  for(let n=0;n<4;n++)e.exchange(.55)
+  assert.ok(e.rate[mid]>0)
+  close(e.rate[mid],(e.change[mid]-before)/2.2)
+  const saved=e.state()
+  e.restore(saved)
+  assert.equal(e.rate[mid],0)
+  h.sediment.fill(0)
+  e.exchange(2)
+  assert.equal(e.rate[mid],0)
+  h.bed[mid]+=.2
+  e.exchange(2)
+  assert.equal(e.rate[mid],0)
+  assert.equal(e.change[mid],0)
+})

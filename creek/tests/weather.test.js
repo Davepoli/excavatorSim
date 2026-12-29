@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {makeClimate,seasonSeconds} from '../weather.js'
-import {Hydro} from '../hydro.js'
+import {Hydro,N,S,channel} from '../hydro.js'
 import {Timber} from '../timber.js'
 import {encodeSave,decodeSave} from '../saveCodec.js'
 import {forecast} from '../forecast.js'
@@ -13,9 +13,10 @@ function valley(seed=47){
 }
 
 test('forecasts recur over many years with bounded state, seasons, droughts and rare floods',()=>{
-  const {weather,c,sim}=valley()
+  // This sequence includes both a summer downpour and an autumn flood.
+  const {weather,c,sim}=valley(2)
   const counts={},seasons=new Set()
-  let low=1,high=1
+  let low=1,high=1,summerHigh=0
   assert.notDeepEqual(c.forecast(),valley(48).c.forecast())
   for(let i=0;i<4*seasonSeconds*20;i++){
     const current=c.front
@@ -29,11 +30,13 @@ test('forecasts recur over many years with bounded state, seasons, droughts and 
     seasons.add(c.season)
     assert.ok(c.pack>=0&&sim.rain>=0&&sim.rain<=1)
     low=Math.min(low,sim.inflow);high=Math.max(high,sim.inflow)
+    if(c.season==='Summer'&&c.active&&c.front.kind==='flood')summerHigh=Math.max(summerHigh,sim.inflow)
   }
   assert.ok(c.event>100)
   assert.deepEqual([...seasons],['Spring','Summer','Autumn','Winter'])
   assert.ok(counts.snow>0&&counts.storm>0&&counts.flood>0&&counts.rain>counts.storm)
   assert.ok(high>2&&low<.8)
+  assert.ok(summerHigh>1.05&&summerHigh<1.4)
 })
 
 test('old saves keep a pending or active shower and get new ones after their last shower',()=>{
@@ -170,6 +173,9 @@ test('summer bursts leave a hot dry interval, autumn clears, winter brings snow'
         if(c.drought>.2&&!c.active)dry++
         if(c.temperature>=30)hot++
         if(c.active&&c.time-c.front.start<1){
+          const {kind,duration,intensity}=c.front
+          const mm=intensity*duration*2000/Math.PI
+          assert.ok(mm>0&&mm<={rain:1.6,storm:5,flood:9}[kind]+1e-8)
           if(c.front.kind==='storm')storms++
           else if(c.front.kind==='flood')heavy++
           else showers++
@@ -200,4 +206,71 @@ test('old winter saves with no pending events get snow while an active storm sur
   assert.deepEqual(c.front,active)
   assert.ok(c.active)
   assert.equal(c.forecast()[1].kind,'snow')
+})
+
+test('a saved summer storm and its queued downpour soften once without changing their timing',()=>{
+  const {weather,c,sim}=valley(),old=weather.state()
+  old.time=1450
+  old.showers=[{kind:'storm',start:1400,duration:100,intensity:.0225*Math.PI/200},
+    {kind:'flood',start:1800,duration:176,intensity:.046*Math.PI/352}]
+  const original=structuredClone(old)
+  weather.restore(old)
+  assert.deepEqual(old,original)
+  const updated=weather.state()
+  assert.deepEqual(updated.climate,old.climate)
+  assert.deepEqual(c.forecast().map(f=>[f.start,f.duration,Math.round(f.intensity*f.duration*2000/Math.PI)]),
+    [[1400,100,5],[1800,176,9]])
+  weather.restore(decodeSave(encodeSave(updated)))
+  assert.deepEqual(weather.state(),updated)
+  let rain=0,peak=0
+  for(let i=0;i<530;i++){
+    rain+=weather.advance(1)
+    peak=Math.max(peak,sim.inflow)
+  }
+  // The first half already fell. Only the remaining half and next event enter the solver.
+  assert.ok(Math.abs(rain-.0115)<.0001)
+  assert.ok(peak>1.05&&peak<1.2)
+})
+
+test('a heavy summer storm feeds an open cut without covering both High Valley banks',()=>{
+  const h=new Hydro('expert',{layers:true})
+  const w=h.weatherState()
+  w.time=1380
+  w.showers=[{start:1381,duration:60,kind:'flood',intensity:.009*Math.PI/120},
+    {start:2100,duration:45,kind:'rain',intensity:.00004}]
+  h.restoreWeather(w)
+  h.dig(-6,0,1.2,1.2)
+  assert.equal(h.depth(-6,0),0)
+  h.step(61)
+  assert.ok(h.depth(-6,0)>.008)
+  assert.ok(h.inflow>1&&h.inflow<1.35)
+  const banks=[0,0],mid=(N-1)/2
+  for(let i=0;i<h.water.length;i++){
+    const dx=(i%N-mid)*S-channel((Math.floor(i/N)-mid)*S)
+    if(Math.abs(dx)>=5&&h.water[i]>.003)banks[dx<0?0:1]+=S*S
+  }
+  assert.ok(banks.every(area=>area<1000),banks.join(', '))
+  const {rain,infiltration}=h.weatherState().totals
+  assert.ok(rain>0&&infiltration>rain)
+  assert.ok(Math.abs(rain+infiltration-.009*N*N*S*S)<.05)
+})
+
+test('a rain film still lets water into the soil while open ponds and deep cuts collect rain',()=>{
+  const h=new Hydro('expert',{layers:true})
+  const w=h.weatherState()
+  w.time=1429
+  w.showers=[{start:1400,duration:60,kind:'rain',intensity:.000035},
+    {start:2100,duration:60,kind:'rain',intensity:.000035}]
+  h.restoreWeather(w)
+  const cells=[N*20+15,N*20+16,N*20+17]
+  const [film,pond,cut]=cells
+  h.water[film]=h.water[cut]=.003
+  h.water[pond]=.03
+  h.bed[cut]-=.2
+  h.soilWater[film]=0
+  const before=cells.map(i=>h.water[i])
+  h.watershed.advance(1)
+  const [a,b,c]=cells.map((i,k)=>h.water[i]-before[k])
+  assert.ok(a>=0&&a<.00001&&h.soilWater[film]>0)
+  assert.ok(Math.abs(b-.000035)<1e-8&&Math.abs(c-.000035)<1e-8)
 })
