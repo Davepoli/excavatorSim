@@ -7,8 +7,9 @@ import { makeEcology } from '../ecology.js'
 
 // The scene meshes use a shared foliage atlas. Painting it is irrelevant to
 // tree growth, so use a no-op canvas context in these headless tests.
-function shoreline() {
+function shoreline(logged=false) {
   const h={
+    logged,habitatRecovery:0,recoveryAt:()=>h.habitatRecovery,
     flood:0,moist:1,flowZ:new Float32Array(N*N),
     ground:x=>Math.abs(x)<4?-.24:.12,
     depth:x=>Math.abs(x)<4?.24:h.flood,
@@ -199,4 +200,34 @@ test('legacy mature sites retain scale and body IDs even above the new limit',()
     assert.equal(s.woodScale,i%2?.7:.8)
     assert.ok(restored.timber.byId.has('sapling463_'+i*200))
   }
+})
+
+test('logged banks need local cover, long wet periods and 50% restoration to grow trees',()=>{
+  const {h,eco,trees,advance}=shoreline(true)
+  advance(40)
+  assert.equal(eco.stage,0)
+  h.habitatRecovery=.2
+  advance(44)
+  assert.equal(eco.stage,1)
+  advance(1)
+  assert.equal(eco.stage,2)
+  advance(20)
+  assert.equal(eco.stage,3)
+  h.habitatRecovery=1
+  h.recoveryAt=x=>x>0?1:0
+  advance(60,125,49)
+  assert.equal(eco.habitat().flowers,0)
+  advance(200,125,49)
+  assert.ok(eco.habitat().flowers>0)
+  assert.ok(eco.habitat().reeds>0)
+  assert.equal(trees().length,0)
+  assert.ok(eco.state().plants.flat().every(s=>s.x>0))
+  advance(35,125,50)
+  assert.equal(trees().length,0)
+  advance(180,125,50)
+  assert.ok(trees().length>0)
+  assert.equal(eco.habitat().trees,0)
+  advance(200,125,50)
+  assert.ok(eco.habitat().trees>0)
+  assert.ok(trees().every(s=>s.x>0&&h.depth(s.x,s.z)===0))
 })

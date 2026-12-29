@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {forestCover} from './forest.js'
 import { N, S, channel, elevation } from './hydro.js'
 
 const V=T.Vector3, SIZE=(N-1)*S
@@ -74,6 +75,8 @@ export function buildWorld(scene,renderer,sim){
   const land=new T.PlaneGeometry(SIZE,SIZE,N-1,N-1).rotateX(-Math.PI/2)
   const river=land.clone()
   const soil=new T.BufferAttribute(new Float32Array(N*N*4),4)
+  const margin=new T.BufferAttribute(new Float32Array(N*N*3),3)
+  land.setAttribute('margin',margin)
   const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
   const sediment=new T.BufferAttribute(new Float32Array(N*N),1)
   river.setAttribute('silt',sediment)
@@ -84,8 +87,9 @@ export function buildWorld(scene,renderer,sim){
     let d=Math.abs(x-channel(z))
     const bare=1-T.MathUtils.smoothstep(Math.hypot((x+7)*.64,z*.76),1.85,4.35)
     soil.setZ(i,d);soil.setW(i,bare)
+    margin.setZ(i,sim.logged?forestCover(x,z):1)
   }
-  const uniform={stamp:{value:tire},base:{value:new V()},heading:{value:0}}
+  const uniform={contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0}}
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
     uniform[k]={value:tex(n+'_diff',true)}
     uniform[k+'N']={value:tex(n+'_nor_gl')}
@@ -93,10 +97,10 @@ export function buildWorld(scene,renderer,sim){
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
-    shader.vertexShader='attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying vec4 vSoil; varying vec3 vGround;
+    shader.vertexShader='attribute vec3 margin; varying vec3 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
+    shader.fragmentShader=`varying vec3 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
-    uniform vec3 base; uniform float heading;
+    uniform vec3 base; uniform float heading,contours;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
     float stripe=texture2D(stamp,p/90.+.5).r;
@@ -112,10 +116,34 @@ export function buildWorld(scene,renderer,sim){
     vec3 mud=texture2D(clay,cuv).rgb*vec3(1.04,.92,.79);
     float brown=clamp(dirt*(.88+var2)+wet*.24,0.,1.);
     vec3 c=mix(mix(gravel,grass,pasture),mud,brown);
+    // Weathered skid trails and fine, dry silt give way to damp clay
+    // and finally sod on persistent margins. Fresh cuts expose the subsoil.
+    float clearing=1.-vMargin.z;
+    float soilCover=smoothstep(.04,.77,vMargin.x+min(vMargin.x,.14)*(var1*3.-.34));
+    float dust=clearing*(1.-soilCover)*(1.-wet*.86)*(1.-cut*.91);
+    vec3 scree=texture2D(wild,p*.22).rgb;
+    float patches=smoothstep(.065,.245,var1+var2*.44);
+    vec3 fine=mix(mud*vec3(2.42,2.1,1.66),gravel*vec3(1.34,1.08,.94),.27+.36*patches);
+    vec3 bare=mix(fine,scree*vec3(1.08,.76,.53),.14+.27*patches);
+    c=mix(c,bare,dust);
+    wet=max(wet,.68*vMargin.y);
+    c=mix(c,texture2D(sod,guv).rgb*vec3(.78,1.42,.58),.91*soilCover);
+    brown=mix(brown,.62,dust)*(1.-soilCover);
+    pasture=mix(pasture,1.,soilCover);
     vec2 rel=vGround.xz-base.xz;
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
     float ao=smoothstep(.60,1.55,length(rel*vec2(.42,.64)));
     c*=mix(.32,1.,ao)*(1.-stripe*.48)*(1.-wet*.48)*(.91+var1*1.15);
+    if(contours>.5){
+      // Quarter-metre intervals in true world elevation. Fade the steeper
+      // valley walls where the contours would be less than a few pixels apart.
+      float h=vGround.y*4.;
+      float px=max(fwidth(h),.003);
+      float line=1.-smoothstep(.15,1.08,abs(fract(h+.5)-.5)/px);
+      float fade=1.-smoothstep(.21,.5,px);
+      float major=1.-step(.25,mod(floor(h+.5),4.));
+      c=mix(c,vec3(.94,.74,.40),line*fade*(.40+.25*major));
+    }
     diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet);')
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
@@ -189,6 +217,7 @@ export function buildWorld(scene,renderer,sim){
       const d=water[i];sediment.array[i]=sim.turbidity[i]
       if(dirty)gp.setY(i,bed[i])
       soil.setXY(i,wet[i],Math.abs(bed[i]-original[i]))
+      if(sim.logged)margin.setXY(i,sim.recovery[i],sim.bankDamp[i])
       let y=bed[i]+d,depth=d
       if(d<.003){
         let s=0,num=0
@@ -203,6 +232,7 @@ export function buildWorld(scene,renderer,sim){
       fluid.setXYZW(i,depth,u,v,Math.abs((flowX[i]-flowX[i-1]||0)+(flowZ[i]-flowZ[i-N]||0))/Math.max(.1,d))
     }
     if(dirty){gp.needsUpdate=true;land.computeVertexNormals()}
+    if(sim.logged)margin.needsUpdate=true
     sediment.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
@@ -222,7 +252,7 @@ export function buildWorld(scene,renderer,sim){
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }
-  return {ground,stream,sync,reflect,imprint,sun,disturb,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,reflect,imprint,sun,disturb,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeMachine} from './machine.js'
+import {makeDust} from './dust.js'
 
 const V=T.Vector3, clamp=T.MathUtils.clamp
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -27,6 +28,7 @@ export function operator(scene,sim,world,message,keys){
     mesh.frustumCulled=false;mesh.count=0;mesh.name=name;scene.add(mesh)
     return mesh
   }
+  const dust=sim.logged?makeDust(scene,sim):null
   const soil=instances(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({roughness:.82}),230,'Soil clods')
   soil.castShadow=true
   const spray=instances(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({
@@ -107,6 +109,7 @@ export function operator(scene,sim,world,message,keys){
       const bed=sim.ground(a.x,a.z),depth=sim.depth(a.x,a.z)
       const floor=bed+(a.liquid?depth-.035:a.s*.38)
       if(!a.liquid && a.y<floor && a.vy<-1.2 && !a.bounced && depth<.06){
+        if(dust && a.tint<.4 && a.s>.15)dust.disturb(a.x,a.z)
         a.bounced=true
         a.vy*=-.24*(1-.67*a.tint)
         a.vx+=sim.ground(a.x-.18,a.z)-sim.ground(a.x+.18,a.z)
@@ -360,6 +363,10 @@ export function operator(scene,sim,world,message,keys){
       if(stamp>.21){
         for(const s of [-1,1])world.imprint(p.x+dx*s*1.78,p.z+dz*s*1.78,yaw)
         const offset=Math.sign(speed)*1.69
+        if(dust)for(const tread of [-1.22,1.22]){
+          const rear=speed?-offset:Math.sign(spin*tread)*1.69
+          dust.disturb(p.x+dx*rear+dz*tread,p.z+dz*rear-dx*tread)
+        }
         sim.rut(p.x+dx*offset,p.z+dz*offset,yaw)
         changed=true
         stamp=0
@@ -397,7 +404,7 @@ export function operator(scene,sim,world,message,keys){
     motion.water=false;stream.visible=false;clock+=dt
     if(task){dirty=advanceTask(dt);active=true}
     else dirty=drive(dt)
-    align(dt);debris(dt)
+    align(dt);debris(dt);dust?.update(dt)
     m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt)
     const hz=dt>0?1/dt:0
     const spin=Math.abs(turn-startTurn)*hz

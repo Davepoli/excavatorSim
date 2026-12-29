@@ -193,3 +193,14 @@ nav{scale:.66}
 #valleys svg{width:17px}
 #toast{overflow-wrap:anywhere}
 @media(max-width:430px){.chooseValley img{width:59px;height:50px}#valleys .chooseValley{gap:7px}}
+#difficulty{letter-spacing:.15em;text-transform:uppercase;gap:4px;padding:4px 6px;margin:-4px -6px 1px;border-radius:4px}
+#difficulty svg{width:13px;height:13px}
+#levels{padding:0;margin:20px 0 0;border:none}
+#levels legend{position:absolute;clip-path:inset(100%)}
+#levels label{cursor:pointer;display:flex;align-items:flex-start;gap:11px;padding:16px;margin-top:10px;border:var(--rim);border-radius:11px;color:#c5d2cd;font-size:13px;line-height:1.55}
+#levels label:hover{background:#ffffff09}
+#levels label:has(:checked){border-color:#ffc248bc;background:#ffc2480d}
+#levels input{flex:none;accent-color:var(--amber);width:16px;height:16px;margin:4px 0 0}
+#levels strong{display:flex;align-items:center;justify-content:space-between;font-size:16px;color:#fff;margin-bottom:4px}
+#levels b{font-size:10px;text-transform:uppercase;letter-spacing:.14em}
+@media(max-width:520px){#tools #contours{position:absolute;right:0;bottom:47px}}

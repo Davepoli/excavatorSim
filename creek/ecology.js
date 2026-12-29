@@ -7,8 +7,8 @@ import { treeThreshold } from './restoration.js'
 const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
 const saplingHeight=2.95, saplingRadius=.102
-const regrowthArea=90, regrowthTime=32, sproutingArea=60
-const treeLimit=9, treeSpacing=4.5, germinationTime=12, treeTime=98, grassTime=14
+const regrowthArea=90, sproutingArea=60
+const treeLimit=9, treeSpacing=4.5
 const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
 function ease(t) { t=saturate(t); return t*t*(3-2*t) }
@@ -131,6 +131,9 @@ function brushwood(rand) {
 }
 
 export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
+  const logged=hydro.logged
+  const regrowthTime=logged?105:32, grassTime=logged?78:14
+  const germinationTime=logged?36:12, treeTime=logged?260:98
   const root=new T.Group()
   root.name='Stream life'; scene.add(root)
   let seed=18237
@@ -248,7 +251,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   function dampShore(x,z,rooted=false) {
     // The trunk must stand above the waterline. A narrow, low fringe beside
     // saturated soil is damp by capillary action even on previously dry land.
-    if(hydro.depth(x,z)>.001)return false
+    if(hydro.depth(x,z)>.001 || (logged && hydro.recoveryAt(x,z)<.18))return false
     const height=hydro.ground(x,z), wet=hydro.moisture(x,z)
     const reach=rooted?1.38:1
     for(const [dx,dz] of shoreOffsets){
@@ -272,7 +275,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       return false
     })
     if(time<nextSeed || seeds.length+treeCount()>=treeLimit)return
-    nextSeed=time+rand(2,4.5)
+    nextSeed=time+(logged?rand(13,25):rand(2,4.5))
     for(let i=0;i<76;i++){
       // Follow both banks as the pool widens. Also sample the floodplain
       // independently so an inlet or a disconnected pond can gain trees.
@@ -302,13 +305,14 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(!paintOnly && canSeed)seedShore(dt)
     // Ground cover grows faster than trees. Bulrushes can tolerate shallow
     // water, but wildflowers need exposed ground.
-    for(let trial=0;!paintOnly && trial<86;trial++) {
-      const x=rand(-4.3,17), z=rand(-26,2)
+    for(let trial=0;!paintOnly && trial<(logged?18:86);trial++) {
+      const x=logged?rand(-16,27):rand(-4.3,17), z=logged?rand(-35,32):rand(-26,2)
+      if(logged && hydro.recoveryAt(x,z)<rand(.1,.34))continue
       const depth=hydro.depth(x,z), wet=hydro.moisture(x,z)
       const kind=depth>.01?1:0
       const {sites}=plants[kind]
       if(sites.length>=180 || depth>.34)continue
-      if(depth<.01 && wet<.4 && hydro.depth(x-1,z)<.06 && hydro.depth(x+1,z)<.06 && hydro.depth(x,z-1)<.06 && hydro.depth(x,z+1)<.06) continue
+      if(!logged && depth<.01 && wet<.4 && hydro.depth(x-1,z)<.06 && hydro.depth(x+1,z)<.06 && hydro.depth(x,z-1)<.06 && hydro.depth(x,z+1)<.06) continue
       sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),size:rand(.58,1.29),age:time+rand(0,7),health:1})
     }
     for (let k=0;k<plants.length;k++) {
@@ -330,7 +334,11 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
           }else s.health=min(1,s.health+dt/12)
         }else if(!paintOnly&&k<2){
           if(disturbed)s.health=0
-          else if(depth>(k===1?.59:.31))s.health=max(0,s.health-dt/8)
+          else if(depth>(logged?(k===1?.42:.055):(k===1?.59:.31)))s.health=max(0,s.health-dt/8)
+          else if(logged){
+            const dry=hydro.recoveryAt(s.x,s.z)<.06 || (k===1 && depth<.006)
+            s.health=dry?max(0,s.health-dt/38):min(1,s.health+dt/24)
+          }
         }
         const f=ease((time-s.age)/(k<2?grassTime:treeTime))
         if(!s.health || !f) continue
@@ -363,10 +371,12 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   function update(dt,area,progress=0) {
     time+=dt;clock.value+=min(dt,.065)
     const t=clock.value
-    if(!stage && area>=15)stage=1
-    if(area>=45)beaverTime+=dt
+    if(!stage && (logged?area>=35&&hydro.habitatRecovery>=.12:area>=15))stage=1
+    if(area>=(logged?75:45))beaverTime+=dt
+    else if(logged)beaverTime=max(0,beaverTime-dt)
     if(area>=regrowthArea)wetTime+=dt
-    if(stage===1 && beaverTime>=5)stage=2
+    else if(logged)wetTime=max(0,wetTime-dt)
+    if(stage===1 && beaverTime>=(logged?85:5))stage=2
     if(stage===2 && wetTime>=regrowthTime){stage=3;growth=time}
     // Check between planting passes as well. A breach cancels germination,
     // while existing saplings still respond to conditions at their roots.
@@ -376,6 +386,10 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     butterflies.forEach((m,i)=>{
       const z=4*sin(i*2.96)+2.2*sin(t*.79+i)+1.2
       const x=channel(z)+(i%3?-1:1)*(3.1+.94*sin(t*1.06+i*4))
+      if(logged){
+        m.visible=stage===3 && hydro.recoveryAt(x,z)>.18+i*.06
+        if(!m.visible)return
+      }
       m.position.set(x,surface(x,z)+.51+.21*sin(2.42*t+i)+.09*cos(4.4*t+i),z)
       m.rotation.set(.41*sin(t*2+i),t+i*2,.1)
       flapping(m,t*51+i*11,1)
@@ -478,10 +492,12 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   }
   update(0,0)
   function treeStatus(area,progress){
+    if(stage<3 && wetTime>=regrowthTime)return 'Waiting for bank cover'
     if(stage<3)return 'Wet banks · '+Math.floor(wetTime)+' / '+regrowthTime+' s at ≥ '+regrowthArea+' m²'
     if(progress<treeThreshold)return 'Unlock at '+treeThreshold+'% restoration'
     if(area<sproutingArea)return 'Paused below '+sproutingArea+' m²'
     if(seeds.length)return 'Germinating on the bank'
+    if(treeCount()>habitat().trees)return 'Saplings growing'
     if(treeCount()>=treeLimit)return 'All sites occupied'
     return 'Waiting for damp banks'
   }

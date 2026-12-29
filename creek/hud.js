@@ -1,10 +1,12 @@
 import {N,S} from './hydro.js'
+import {forestCover} from './forest.js'
 
 export const $=id=>document.getElementById(id)
 export function makeRadar(sim,op){
   const c=$('radar').getContext('2d')
   const base=document.createElement('canvas');base.width=base.height=720
   const b=base.getContext('2d'),U=8
+  const cover=sim.logged?sim.bed.map((_,i)=>forestCover((i%N-(N-1)/2)*S,((i/N|0)-(N-1)/2)*S)):null
   function land(){
     const a=sim.bed
     b.fillStyle='#414c39';b.fillRect(0,0,720,720)
@@ -16,7 +18,8 @@ export function makeRadar(sim,op){
       else if(sim.wet[i]>.68)b.fillStyle='#9a9670'
       else{
         const v=Math.round(45+20*t+15*steep+Math.max(0,1.8-h)*11)
-        b.fillStyle='rgb('+v+','+(v+14)+','+(v-7)+')'
+        const dry=cover?Math.round(54*(1-cover[i])):0
+        b.fillStyle='rgb('+(v+dry)+','+(v+14+dry*.43)+','+(v-7+dry*.28)+')'
       }
       b.fillRect(x*4-2,z*4-2,4,4)
       if(h>0&&Math.floor(h/.46)!==Math.floor((a[i-1]||0)/.46)){
@@ -25,7 +28,7 @@ export function makeRadar(sim,op){
     }
     for(let i=0;i<a.length;i++){
       const x=i%N,z=(i/N)|0,t=Math.sin(i*37.261)
-      if((x<50||x>114||z<58||z>129)&&t>.83&&sim.water[i]<.01){
+      if((cover?cover[i]>.4:(x<50||x>114||z<58||z>129))&&t>.83&&sim.water[i]<.01){
         b.fillStyle=t>.91?'#192e237d':'#36432aaf';b.beginPath();b.arc(x*4,z*4,2+t*4,0,2*Math.PI);b.fill()
       }
     }
@@ -40,7 +43,9 @@ export function makeRadar(sim,op){
     for(let i=0;i<sim.water.length;i++){
       const d=sim.water[i],j=i*4
       if(d>.018){a[j]=d>.21?82:99;a[j+1]=d>.21?142:158;a[j+2]=d>.21?152:157;a[j+3]=255}
-      else if(Math.abs(sim.original[i]-sim.bed[i])>.08||sim.wet[i]>.7||sim.initialWater[i]>.018){
+      else if(sim.logged&&sim.recovery[i]>.04){
+        a[j]=68;a[j+1]=119;a[j+2]=58;a[j+3]=Math.min(255,sim.recovery[i]*310)
+      }else if(Math.abs(sim.original[i]-sim.bed[i])>.08||sim.wet[i]>.7||sim.initialWater[i]>.018){
         a[j]=145;a[j+1]=126;a[j+2]=83;a[j+3]=255
       }else a[j+3]=0
     }

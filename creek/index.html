@@ -18,7 +18,7 @@
 <symbol id="time" viewBox="0 0 24 24"><path d="M2 5v14l9-7ZM12 5v14l9-7Z" stroke="none" fill="currentColor"/></symbol>
 <symbol id="digger" viewBox="0 0 42 27"><path d="M4 21h17a2.5 2.5 0 0 1 0 5H4a2.5 2.5 0 0 1 0-5M2 19v-7h9V6h7l4 6v7Zm20-6L31 2l6 3 2 14M37 18l-6 4q6 5 10 1l-2-5ZM12 12h9M4 23.5h17" stroke-width="2.1"/></symbol>
 <symbol id="bucket" viewBox="0 0 24 24"><path d="M2 18Q15 23 19 14l2-8-7-2-2 8-10 6Z"/><circle cx="16.8" cy="8" r="1.25"/></symbol>
-<symbol id="speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 15l5-7"/></symbol>
+<symbol id="speedGauge" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 15l5-7"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V4q4-3 8-1t8 0v11q-5 2-8 0t-8 0"/></symbol>
 <symbol id="tree" viewBox="0 0 24 24"><path d="M12 2 5 11h3l-5 7h18l-5-7h3ZM12 18v4"/></symbol>
@@ -30,7 +30,7 @@
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
 <div id="hud">
 <section id="mission" class="glass">
-<div class="line"><svg class="logo"><use href="#pine"/></svg><div><div class="eyebrow">LEVEL 01</div><h1>Blackpine Creek</h1></div></div>
+<div class="line"><svg class="logo"><use href="#pine"/></svg><div><button class="eyebrow" id="difficulty" aria-haspopup="dialog" title="Choose difficulty"><span id="levelName">Logged Valley</span><svg viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button><h1>Blackpine Creek</h1></div></div>
 <button id="report" title="View restoration goals" aria-label="View restoration goals"><svg><use href="#stats"/></svg></button>
 <div class="line stat"><span id="objective">Restoration</span><b id="percent">0%</b></div>
 <div class="meters">
@@ -50,7 +50,7 @@
 <div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div></div>
 <button id="map" title="Survey view (V)" aria-label="Toggle survey view"><canvas width="410" height="410" id="radar"></canvas></button>
 <div id="instrument" class="glass">
-<div class="line"><svg class="digger"><use href="#digger"/></svg><h2>CAT 330F</h2><span class="spacer"></span><svg class="gauge"><use href="#speed"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
+<div class="line"><svg class="digger"><use href="#digger"/></svg><h2>CAT 330F</h2><span class="spacer"></span><svg class="gauge"><use href="#speedGauge"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
 <div class="line stat"><span class="line"><svg><use href="#bucket"/></svg><span id="payload">Bucket</span></span><strong><b id="fill">0.0</b> / 2.0 m³</strong></div>
 <div class="segments"><i id="amount"></i></div>
 <div id="materials" role="group" aria-label="Bucket material">
@@ -60,6 +60,7 @@
 </div>
 </div>
 <div id="tools">
+<button id="contours" class="glass on" title="Toggle survey contours at 25 cm intervals" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M5 6Q10 -1 16 5T20 17Q18 23 10 20T5 6Z M9 9Q13 4 16 12T9 15Q6 13 9 9Z"/></svg>Contours</button>
 <button id="timber" class="glass" title="Fell and move trees (L)"><svg><use href="#tree"/></svg>Timber</button>
 <button id="guide" class="glass" title="Show five placements for a starter dam (B)"><svg><use href="#flag"/></svg>Dam guide</button>
 <button id="help" class="glass"><kbd>?</kbd> Controls</button>
@@ -73,11 +74,16 @@
 </div>
 <dialog id="panel" class="glass">
 <button id="dismiss" aria-label="Return to game"><svg><use href="#close"/></svg></button>
-<div class="eyebrow">BLACKPINE CREEK &nbsp; / &nbsp; 01</div>
+<div class="eyebrow" id="valleyName"></div>
 <h2 id="heading">Simulation paused</h2>
 <p id="summary"></p>
 <div id="details"></div>
-<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button></div>
+<fieldset id="levels" hidden>
+  <legend>Difficulty</legend>
+  <label><input type="radio" name="level" value="logged"><span><strong>Logged Valley <b>Hard</b></strong>Cut through two ridges on the east bank. Bring a dry logging site back to life, one wet patch at a time.</span></label>
+  <label><input type="radio" name="level" value="classic"><span><strong>Forest Creek <b>Classic</b></strong>Build in the original forest with low banks, quicker growth and an eagle overhead.</span></label>
+</fieldset>
+<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">New game</button></div>
 <div id="savePanel" hidden>
   <form id="saveForm">
     <label for="saveName">Save name</label>

@@ -63,11 +63,22 @@ export async function readGame(id){
   }
   return access(['valleys'],'readonly',tx=>tx.objectStore('valleys').get(id))
 }
-// Rebuild all scene objects in their initial state before applying a save.
+// Bookmarked builds from before the logged valley keep their original terrain.
+export function startingLevel(query){
+  const flags=new URLSearchParams(query)
+  return ['classic','habitat','trees'].some(key=>flags.has(key))?'classic':'logged'
+}
+export function startLevel(level){
+  if(startingLevel(location.search)===level)return location.reload()
+  const target=new URL(location.href)
+  target.search='?'+level
+  location.replace(target.href)
+}
+// Rebuild the correct terrain and timber IDs before applying a snapshot.
 // Only this tab consumes the request, and only on its next page load.
-export function queueLoad(id){
+export function queueLoad(id,level){
   sessionStorage.setItem(requestKey,JSON.stringify(id))
-  location.reload()
+  startLevel(level)
 }
 export function pendingLoad(){
   const raw=sessionStorage.getItem(requestKey)
@@ -132,7 +143,7 @@ export function saveMenu({snapshot,back,finish}){
     text.append(element('strong',item.name))
     if(item.date){
       const date=new Date(item.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
-      text.append(element('span',date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
+      text.append(element('span',(item.level==='logged'?'Logged':'Classic')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
     }else text.append(element('span','Earlier version · progress recalculated on load'))
     pick.append(text)
     pick.onclick=async()=>{
@@ -142,7 +153,7 @@ export function saveMenu({snapshot,back,finish}){
       try{
         const data=await readGame(item.id)
         if(!data?.machine||!data?.eco||data.arrays?.length!==7)throw Error('Missing valley')
-        queueLoad(item.id)
+        queueLoad(item.id,data.level||'classic')
       }catch{notice.textContent='Unable to open this save. Your running valley is still here.';busy=false}
     }
     entry.append(pick)

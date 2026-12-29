@@ -217,15 +217,23 @@ export function makeEagle(scene,hydro,timberSim) {
   const trees=timberSim.byId
   const surface=(x,z)=>hydro.ground(x,z)+hydro.depth(x,z)
   const sites=[]
-  for(const tree of trees.values()){
-    const x=tree.a.x,z=tree.a.z
-    if(tree.kind!=='tree'||tree.species==='pine'||tree.length<4||tree.length>9.2||
-        abs(z)>17||abs(z)<5||abs(x-channel(z))>5.2)continue
-    const site=perchFor(tree)
-    site.tree=tree;site.branch=addBough(site,scene)
-    sites.push(site)
-  }
   const lookup=id=>sites.find(p=>p.id===id)
+  let treeCount=-1
+  function findPerches(){
+    if(treeCount===trees.size)return
+    treeCount=trees.size
+    for(const tree of trees.values()){
+      const x=tree.a.x,z=tree.a.z
+      // Mature alder and willow saplings are registered in Timber after the
+      // initial forest. They open up new fishing perches along flooded banks.
+      if(tree.kind!=='tree'||tree.species==='pine'||tree.length<(hydro.logged?2.9:4)||tree.length>9.2||
+          abs(z)>(hydro.logged?24:17)||abs(z)<5||abs(x-channel(z))>(hydro.logged?8:5.2)||
+          tree.state!=='rooted'||lookup(tree.id))continue
+      const site=perchFor(tree)
+      site.tree=tree;site.branch=addBough(site,scene)
+      sites.push(site)
+    }
+  }
   const open=p=>p&&p.tree.state==='rooted'&&!p.tree.notch
   let s={seed:90528,clock:0,t:0,turn:0,roll:0,heading:PI/2,pitch:0,
     mode:'rest',perch:null,duration:7,waypoints:[],strike:null,grip:false,hit:false,
@@ -323,9 +331,10 @@ export function makeEagle(scene,hydro,timberSim) {
   function next(stage,threats){
     if(s.mode==='rest'){
       const dest=choose(threats,position.z)
-      if(dest&&random(0,1)<(stage>=1?.88:.54)&&hunt(dest,threats))return
+      const canFish=!hydro.logged||(stage>=2 && hydro.habitatRecovery>=.55 && s.clock>=30)
+      if(canFish&&dest&&random(0,1)<(stage>=1?.88:.54)&&hunt(dest,threats))return
       ascend(false)
-    }else if(s.mode==='climb'||s.mode==='escape')circle()
+    }else if(s.mode==='climb'||s.mode==='escape'||s.mode==='arrive')circle()
     else if(s.mode==='soar'){
       const dest=choose(threats,position.z)
       if(dest)returnTo(dest)
@@ -440,11 +449,25 @@ export function makeEagle(scene,hydro,timberSim) {
     splash.scale.setScalar(.12+age*.64)
     splash.material.opacity=.66*(1-age/1.6)
     s.activity=perch?(s.grip?'Feeding on fish':'Watching the creek'):
+      s.mode==='arrive'?'Flying into the valley':
       s.mode==='escape'?'Flying to safety':s.mode==='soar'?'Soaring above the valley':
       s.mode==='return'?'Returning to perch':s.mode==='climb'?'Climbing':
       s.grip?'Carrying a fish':s.hit?'Lifting away':low>.3?'Fishing':'Gliding over water'
   }
   function update(dt,stage=0,threats=[]){
+    if(s.mode==='away'){
+      if(stage<2 || !(hydro.habitatRecovery>=.35)){
+        bird.root.visible=bird.fish.visible=bird.splash.visible=false
+        return
+      }
+      // Glide in over the valley rim. The new bird may still need to wait
+      // for a tree to grow before it can have a perch or go fishing.
+      position.set(-13,26,-43)
+      s.spread=1
+      newRoute('arrive',[position,V(-10,25,-30),V(-4,24,-19),V(6,24,-7)],6.4)
+    }
+    bird.root.visible=true
+    if(hydro.logged)findPerches()
     for(const p of sites)p.branch.visible=p.tree.state==='rooted'
     const n=max(1,Math.ceil(dt*40))
     if(dt>0)for(let i=0;i<n;i++)step(dt/n,stage,threats)
@@ -463,10 +486,13 @@ export function makeEagle(scene,hydro,timberSim) {
     update(0)
   }
   function watch(){
+    if(s.mode==='away')return null
     return {x:position.x,y:position.y,z:position.z,caught:s.grip,activity:s.activity,heading:s.heading,perched:s.mode==='rest'}
   }
+  if(!hydro.logged)findPerches()
   const first=sites.find(p=>open(p)&&p.side===1&&p.end.z>10)||sites.find(open)
-  if(first){
+  if(hydro.logged)s.mode='away'
+  else if(first){
     wait(first)
     s.heading=first.side>0?PI:0
     s.duration=6.7

@@ -97,8 +97,8 @@ export function makeSound(sim,op){
         nextCall=t+12+random()*19
       }
     }
-    if(prev.perch&&!eagle.perched)play('takeoff','wings',eagle,.33,.79,2)
-    if(eagle.caught&&!prev.fish)play('catch','splash',eagle,.24,1.3,2)
+    if(eagle && prev.perch&&!eagle.perched)play('takeoff','wings',eagle,.33,.79,2)
+    if(eagle?.caught&&!prev.fish)play('catch','splash',eagle,.24,1.3,2)
   }
   function update(camera,mode,watch,duck,eagle,beavers){
     if(!enabled||!ready||paused)return
@@ -116,7 +116,10 @@ export function makeSound(sim,op){
       nextWater=t+.125
     }
     const outside=(cab?.46:1)/(1+ear.high*.095)
-    mix('woods',outside*(watch?.063:.043),.93+.025*sin(t*.17),0,.38)
+    // Keep distant woodland calls out of the barren starting valley. The
+    // stream, individual animals and machine keep their own sound sources.
+    const woodland=sim.logged?clamp(((sim.habitatRecovery??0)-.12)/.73):1
+    mix('woods',outside*(watch?.063:.043)*woodland,.93+.025*sin(t*.17),0,.38)
     mix('creek',outside*.226*sqrt(flow.stream),.76+.15*flow.stream+.024*sin(t*.78),flow.pan*.73,.34)
     mix('rapids',outside*.14*flow.rapids,.56+.093*flow.rapids,flow.pan*.91,.42)
     const source=spatial(base,7),engine=watch?source.gain*.57:cab?.93:1
@@ -141,7 +144,7 @@ export function makeSound(sim,op){
     }
     wildlife(duck,eagle,beavers)
     prev={t,drive:m.drive,swing:m.swing,dig:m.dig,dump:m.dump,wet:m.wet,
-      perch:eagle.perched,fish:eagle.caught,flight:duck?.airborne}
+      perch:eagle?.perched,fish:eagle?.caught,flight:duck?.airborne}
   }
   return {toggle,update,pause,play,get active(){return enabled&&ready&&!paused}}
 }

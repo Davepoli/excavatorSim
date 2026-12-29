@@ -266,10 +266,21 @@ export function roots(batch,base,radius,random,stump=false) {
   }
 }
 
+// A ragged harvest boundary and a few sheltered islands. The same mask
+// determines where the understory survived the logging equipment.
+const saturate=x=>min(1,max(0,x));
+export function forestCover(x,z) {
+  const ridge=max((abs(x)+3*sin(z*.32)+1.4*cos(x*.61)-26)/13,
+                  (abs(z)+3*sin(x*.28)-33)/10);
+  const island=(u,v,a,b)=>1-((x-u)/a)**2-((z-v)/b)**2;
+  return saturate(max(ridge,island(19,-13,4.7,6),island(-24,10,5,4),
+    island(16,19,3.8,5.3),island(-13,-25,6,4),island(5,32,5,5)));
+}
+
 function makeTrees(hydro) {
   const rand=rng(4043), near=new Batch(),far=new Batch();
-  const rootRand=rng(5484);
-  const trunks=[];
+  const rootRand=rng(5484),cutRand=rng(1857);
+  const trunks=[],clearcut=[];
   // Two short, independently attached sections meet at biting height. The
   // upper half rides with the fallen tree, the lower one stays at its roots.
   function stem(batch,p,top,r,tip,bark){
@@ -413,6 +424,10 @@ function makeTrees(hydro) {
     const pine=rand()<(.67-.17*sin(x*.32)*cos(z*.2)) && d>5;
     const h=(pine?rand(10.5,20.2):rand(7.7,14))*(edge<2?rand(.59,.98):1)*
       (x< -12 && z>1 && z<19 && x> -24?.69:1);
+    if(hydro.logged===true && cutRand()>.014+forestCover(x,z)){
+      if(d>3.7&&cutRand()<.26)clearcut.push([x,z,h*(pine?.015:.019)]);
+      continue;
+    }
     const tint=col(pine?0xd6f4f3:0xe5eddb,rand(.73,1.33));
     tree(x,z,h,pine,tint,edge<9 || (edge<20 && rand()<.21));
   }
@@ -431,9 +446,10 @@ function makeTrees(hydro) {
     [19.5,-3.37,5.07],[22,3.58,5.37],[25,-3.25,4.89],[27,3.42,5.68],
   ];
   for(const [z,d,h] of forage){
+    if(hydro.logged===true && [-15,-10,-9.8,-19,15,19.5].includes(z))continue;
     tree(channel(z)+d,z,h,false,col(0xeff4cf,1+.11*sin(z)),true,'forage');
   }
-  return [near.build(),far.build(),trunks];
+  return [near.build(),far.build(),trunks,clearcut];
 }
 
 function cover(hydro) {
@@ -491,6 +507,112 @@ function cover(hydro) {
     timber.push({x,z,sx:r,sz:r,sy:rand(.27,.63),angle:rand(0,TAU),color:col(0xfff3e7,rand(.75,1.28)),offset:0});
   }
   return {plants,stones,timber};
+}
+
+// Short lengths and parallel skidded stems left beside the working area.
+// Each trunk is an ordinary loose timber body, including both saw cuts.
+function loggingDebris(stumps,clearcut,logs,scatter,material) {
+  const rand=rng(52167), chips=[],brush=[];
+  logs.push(
+    [-10.7,-3.3,-1.62,4.1,.24],[-11.35,-3.65,-1.57,3.54,.21],
+    [-6.6,4.2,1.08,2.4,.175],[-5.87,4.36,1.19,2.13,.14],
+    [6.68,1.04,2.10,4.39,.24],[6.83,4.0,.03,3.8,.2],[4.42,7.68,.105,4.77,.16],
+    [10,-11,2.06,5.1,.18],[11.3,-10.65,2.14,4.9,.26],[13,1.3,-1.92,6.1,.24],
+    [-16,-3.4,-.14,3.6,.18],[-18,13.3,-1.03,4.4,.22],
+    [-10.8,11.9,-.85,3.7,.26],[5.3,-21,-1.35,5.9,.23]
+  );
+  const besideLog=(x,z,r)=>logs.some(([u,v,a,l,width])=>{
+    const along=max(0,min(l,(x-u)*cos(a)+(z-v)*sin(a)));
+    return hypot(x-u-along*cos(a),z-v-along*sin(a))<width+r+.25;
+  });
+  // Keep the machine, guide marks and most of the towpath clear.
+  const close=[[-4.5,3.15,.32],[-8.75,4.4,.26],[-8.2,-4,.32],
+    [-5.9,-5.5,.19],[-5.7,9.1,.35],[-13,3.7,.37],[3.61,-1.2,.29],
+    [9.6,.12,.34],[7.3,6,.22],[-7.6,-11,.21],[-16,4.4,.3]];
+  stumps=stumps.filter(s=>!besideLog(s.x,s.z,s.sx));
+  for(const [x,z,r] of [...close,...clearcut]){
+    if(besideLog(x,z,r)||stumps.some(s=>hypot(s.x-x,s.z-z)<1.9))continue;
+    const radius=r*rand(1.03,1.23);
+    stumps.push({x,z,sx:radius,sy:rand(.16,.42),color:col(0xffefd7,rand(.78,1.26))});
+  }
+  for(const s of stumps){
+    const a=rand(0,TAU),light=rand(.78,1.36);
+    const near=abs(s.x)<18&&abs(s.z)<18;
+    // Chips follow a fan thrown out by the saw, slash lies on the other side.
+    const count=near?rand(22,51):rand(4,14);
+    for(let i=0;i<count;i++){
+      const angle=a+rand(-1.9,1.9);
+      const d=s.sx*1.07+.15+rand()**2*1.1;
+      const size=rand(.038,.145);
+      chips.push({x:s.x+d*cos(angle),z:s.z+d*sin(angle),angle:rand(0,TAU),
+        sx:size,sy:size,sz:size*rand(.26,.65),offset:.012,color:col(0xffe6bd,rand(.62,1.56)*light)});
+    }
+    const piles=near?rand(3,8):rand(1,4);
+    for(let i=0;i<piles;i++){
+      const angle=a+PI+rand(-.91,.91);
+      const d=s.sx+rand(.4,2.2),size=rand(.42,1.35);
+      brush.push({x:s.x+d*cos(angle),z:s.z+d*sin(angle),angle:-angle+rand(-1.4,1.4),
+        sx:size,sy:size*rand(.45,1.33),sz:size*rand(.53,1.58),offset:.01,
+        color:col(0xffe4c5,rand(.67,1.35)*light)});
+    }
+  }
+  const chip=new Batch(),twigs=new Batch(),up=V(0,1,0),white=col(0xffffff);
+  chip.vertex(V(-.51,0,-.26),up,white,14,.32,.49);
+  chip.vertex(V(-.38,.05,.47),up,white,14,.49,.59);
+  chip.vertex(V(.56,.14,.12),up,white,14,.66,.48);
+  chip.vertex(V(.33,.015,-.37),up,white,14,.55,.37);
+  chip.quad(0,1,2,3);
+  const fork=V(.07,.08,0);
+  twigs.wood(V(-.54,.01,.16),fork,.037,.026,white,5,true);
+  twigs.wood(fork,V(.65,.02,.08),.026,.007,white,4);
+  twigs.wood(fork,V(.44,.16,-.28),.018,.004,white,3);
+  twigs.wood(V(.18,.1,-.09),V(.23,.18,-.34),.009,.003,white,3);
+  twigs.wood(V(-.24,.043,.083),V(-.12,.18,.39),.015,.004,white,3);
+  scatter(chip.build(),material,chips,'Saw chips',false,true);
+  scatter(twigs.build(),material,brush,'Logging slash',true,true);
+  return stumps;
+}
+
+// Keep the full seeded site list but pack only visible growth into the draw.
+// Stagger emergence within the damp patch, starting with grass. A few old
+// bleached tufts persist on the cut, and green up as moisture returns.
+function understory(hydro,sites,mesh,kind,rand) {
+  const grasses=kind<2, reed=kind===3;
+  for(const s of sites){
+    const shade=forestCover(s.x,s.z);
+    s.persistent=rand()<shade*.91+.012;
+    s.straw=grasses&&!s.persistent&&rand()<.115?rand(.32,.83):0;
+    s.start=rand(grasses?.025:.23,grasses?.57:.72);
+    s.span=min(1-s.start,rand(.26,.54));
+    s.c=cos(s.angle);s.s=sin(s.angle);
+  }
+  const matrix=mesh.instanceMatrix,color=mesh.instanceColor,owner=[];
+  color.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled=false;
+  return ()=>{
+    let active=0,dirty=false;
+    for(const s of sites){
+      const recovery=hydro.recoveryAt?.(s.x,s.z)??0;
+      if(!s.persistent&&!s.straw&&recovery<=s.start)continue;
+      const ground=hydro.ground(s.x,s.z), intact=abs(ground-s.y)<.13;
+      const green=s.persistent&&intact?1:THREE.MathUtils.smoothstep(recovery,s.start,s.start+s.span);
+      const depth=hydro.depth(s.x,s.z);
+      const size=max(green,intact?s.straw:0)*(1-THREE.MathUtils.smoothstep(depth,reed?.16:.015,reed?.37:.11));
+      if(size<.04)continue;
+      const i=active++,j=i*16,a=matrix.array;
+      if(owner[i]===s&&abs(size-s.lastSize)<.007&&abs(green-s.lastGreen)<.007&&abs(a[j+13]-ground-s.offset)<.005)continue;
+      owner[i]=s;s.lastSize=size;s.lastGreen=green;
+      a[j]=s.sx*s.c*size;a[j+2]=-s.sx*s.s*size;
+      a[j+5]=s.sy*size;
+      a[j+8]=s.sz*s.s*size;a[j+10]=s.sz*s.c*size;
+      a[j+12]=s.x;a[j+13]=ground+s.offset;a[j+14]=s.z;
+      const straw=s.straw?1-green:0;
+      color.setXYZ(i,s.color.r*(1+1.31*straw),s.color.g*(1+.33*straw),s.color.b*(1+.48*straw));
+      dirty=true;
+    }
+    mesh.count=active;
+    if(dirty)matrix.needsUpdate=color.needsUpdate=true;
+  };
 }
 
 export function foliageMaterial(time, focus=null) {
@@ -667,41 +789,53 @@ export function makeForest(scene,hydro,timberSim) {
   // Sample the original bed even when loading a previously excavated valley.
   const original=Object.create(hydro);
   original.bed=hydro.original;
-  const items=[];
+  const logged=hydro.logged===true, siteRand=rng(62149);
+  if(logged&&hydro.initialWater)original.water=hydro.initialWater;
+  const items=[],growing=[];
   function add(mesh,name,shadows=true){
     mesh.castShadow=shadows;
     mesh.receiveShadow=true;
     mesh.name=name;scene.add(mesh);
   }
-  const [near,far,trunks]=makeTrees(original);
+  const [near,far,trunks,clearcut]=makeTrees(original);
   trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
   const focus={value:0},crowns=foliageMaterial(time,focus);
   add(new THREE.Mesh(near,crowns),'Forest fringe');
   add(new THREE.Mesh(far,crowns),'Distant woods',false);
-  function scatter(geometry,mat,sites,name,shadows){
+  function scatter(geometry,mat,sites,name,shadows,slope=false,herb=null){
     const mesh=new THREE.InstancedMesh(geometry,mat,sites.length);
     const transform=new THREE.Object3D();
     for(let i=0;i<sites.length;i++){
       const s=sites[i];
       s.y=original.ground(s.x,s.z);
       transform.position.set(s.x,s.y+s.offset,s.z);
-      transform.rotation.y=s.angle;
+      if(slope){
+        const {x,z}=s;
+        const slopeNormal=V(original.ground(x-.2,z)-original.ground(x+.2,z),.4,
+          original.ground(x,z-.2)-original.ground(x,z+.2)).normalize();
+        transform.quaternion.setFromUnitVectors(V(0,1,0),slopeNormal);
+        transform.rotateY(s.angle);
+      }else transform.rotation.y=s.angle;
       transform.scale.set(s.sx,s.sy,s.sz);
       transform.updateMatrix();
       mesh.setMatrixAt(i,transform.matrix);
       mesh.setColorAt(i,s.color);
     }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    items.push({sites,mesh});add(mesh,name,shadows);
+    if(logged&&herb!==null&&sites.length){
+      const update=understory(hydro,sites,mesh,herb,siteRand);
+      update();growing.push(update);
+    }else items.push({sites,mesh,slope});
+    add(mesh,name,shadows);
   }
-  const {plants,stones,timber}=cover(hydro);
+  const {plants,stones,timber}=cover(logged?original:hydro);
   for(let i=0;i<6;i++){
     const batch=new Batch(), count=i<2?2:3;
     for(let k=0;k<count;k++){
       const a=k*PI/count;
       batch.card(i+8,V(),rad(a,.5),rad(a+PI/2,.13,1),rad(a+PI/2,.35,1),col(0xffffff),.078);
     }
-    scatter(batch.build(),material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2);
+    scatter(batch.build(),material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
   }
   const stone=new THREE.IcosahedronGeometry(1,0);
   const rockColor=[],pos=stone.attributes.position;
@@ -717,11 +851,22 @@ export function makeForest(scene,hydro,timberSim) {
   scatter(stone,rockMat,stones,'Gravel',true);
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.
+  const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
+  const stumpSites=logged?loggingDebris(timber,clearcut,decks,scatter,material):timber;
   const stumpBatch=new Batch(),rootRand=rng(8254);
-  const stumps=timber.map(({x,z,sx:radius,sy:height,color})=>{
+  const stumps=stumpSites.map(({x,z,sx:radius,sy:height,color})=>{
     const a=V(x,original.ground(x,z),z),b=a.clone().add(V(0,height,0));
     const start=stumpBatch.wind.length;
     stumpBatch.wood(a.clone().add(V(0,-.13,0)),b,radius*1.18,radius*.92,color,14,true);
+    if(logged){
+      // Small splinters of the hinge wood on the far edge of the saw cut.
+      const angle=rootRand(0,TAU),count=rootRand()<.68?rootRand(2,6):0;
+      for(let j=0;j<count;j++){
+        const base=b.clone().add(rad(angle+.18*j,radius*.78,-.01));
+        stumpBatch.wood(base,base.clone().add(rad(angle,.02,rootRand(.04,.13))),
+          radius*.097,.004,col(0xffe6ae,1.9),3);
+      }
+    }
     roots(stumpBatch,a,radius,rootRand,true);
     return {start,end:stumpBatch.wind.length,a,b,radius};
   });
@@ -730,7 +875,7 @@ export function makeForest(scene,hydro,timberSim) {
   stumps.forEach((s,i)=>bodies.bind('stump',i,stumpsMesh.geometry,s));
   add(stumpsMesh,'Stumps');
   const logs=new Batch(),downed=[];
-  for(const [x,z,a,l,r] of [[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]]){
+  for(const [x,z,a,l,r] of decks){
     const start=logs.wind.length;
     const p=V(x,original.ground(x,z)+r*.53,z);
     const q=p.clone().add(rad(a,l));
@@ -738,9 +883,13 @@ export function makeForest(scene,hydro,timberSim) {
     const mid=p.clone().lerp(q,.5);
     logs.wood(mid,p,r,r*1.15,col(0xfff1de),11,true);
     logs.wood(mid,q,r,r*.81,col(0xfff2d3),11,true);
+    const trimmed=logged&&downed.length>=6;
     for(let j=1;j<=4;j++){
       const t=p.clone().lerp(q,j/5);
-      logs.wood(t,t.clone().add(rad(a+j*1.63,.37,.27+j*.04)),r*.3,.023,col(0xffffff),5);
+      if(trimmed){
+        const tip=t.clone().add(rad(a+PI/2*(j%2?1:-1),r*.86,r*(.64+.18*j)));
+        logs.wood(t,tip,r*.29,r*.17,col(0xffe2b9),6,true);
+      }else logs.wood(t,t.clone().add(rad(a+j*1.63,.37,.27+j*.04)),r*.3,.023,col(0xffffff),5);
     }
     downed.push({start,end:logs.wind.length,a:p,b:q,radius:r});
   }
@@ -756,12 +905,13 @@ export function makeForest(scene,hydro,timberSim) {
     bodies.update();
     if(t-last<.18 && t>=last)return;
     last=t;
-    for(const {sites,mesh} of items){
+    for(const grow of growing)grow();
+    for(const {sites,mesh,slope} of items){
       const attr=mesh.instanceMatrix,a=attr.array;
       let dirty=false;
       for(let i=0;i<sites.length;i++){
         const s=sites[i], ground=hydro.ground(s.x,s.z);
-        const y=abs(s.y-ground)>.13?ground-2.8:ground+s.offset;
+        const y=abs(s.y-ground)>(slope?.045:.13)?ground-2.8:ground+s.offset;
         if(abs(a[i*16+13]-y)>.006){
           a[i*16+13]=y; dirty=true;
         }

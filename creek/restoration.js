@@ -11,8 +11,12 @@ export function restoration(area,{flowers=0,reeds=0,trees=0,loads=0}={},ducks=0)
   return {area,flowers,reeds,trees,ducks,loads,water,greenery,wildlife,percent}
 }
 
-export function objective(s){
+export function objective(s,logged=false){
   if(s.percent===100)return 'Valley restored'
+  if(logged&&s.area<50)return 'Build a starter dam across the creek. Then use Survey (V) to find the low points on the east bank.'
+  if(logged&&s.area<475)return 'Dig a side channel east from the pond, just upstream of your dam. Cut through both ridges and keep the spoil clear of the inlet.'
+  if(logged&&s.area<goals.area)return 'Look for water spilling around the east end of your dam. Extend the dam with spoil from the ridges to raise the pond.'
+  if(logged&&(s.flowers<goals.flowers||s.reeds<goals.reeds))return 'Keep water in the hollows for several minutes. Leave some banks exposed for flowers and trees, and shallow pools for reeds.'
   if(s.area<90)return 'Spread water onto the floodplain. Build a low dam or open a channel to a shallow bank.'
   if(s.flowers<goals.flowers || s.reeds<goals.reeds)return 'Keep the banks damp for flowers and the shallows wet for reeds. Deep water can drown young plants.'
   if(s.area<goals.area)return 'Extend your wetland. Try a second low dam or widen a side channel while keeping exposed banks for trees.'

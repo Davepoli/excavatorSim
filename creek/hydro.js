@@ -58,7 +58,36 @@ export function elevation(x, z) {
   return sea(z)+y
 }
 
-function sample(field, x, z) {
+// On the cutover reach a natural levee and an old extraction track divide
+// the floodplain into two backswamps. A shallow gravel chute still carries
+// high flows around the east end of the starter dam.
+function loggedBed(x,z,y) {
+  const across=x-channel(z)
+  const d=Math.abs(across)
+  const bank=smooth(2.5,4.4,d)*(1-smooth(8,16,d))
+  const terrace=y+.63*bank*Math.max(smooth(9,17,-z),smooth(5,12,z))
+  if(across<0)return terrace
+  const chute=Math.exp(-(z*z)/9)
+  const levee=4.15+.28*noise(x,z,5)+2.4*chute
+  const inland=across-levee
+  const rim=Math.max(x-29+1.6*noise(x,z,7),-32-z+1.6*Math.sin(x*.48),z-9+1.7*Math.sin(x*.31))
+  if(rim>6)return terrace
+  const spill=smooth(1.9,3,across)*(1-smooth(4.5,6.6,across))*Math.exp(-(z*z)/11)
+  const gravel=terrace+(.045+sea(z)-terrace)*spill
+  const notch=Math.exp(-((z+5)**2)/3)
+  const track=11.4+1.25*Math.sin(.28*z)
+  const ridge=Math.max(-inland,rim)
+  const crest=1.09+sea(z)+.1*noise(x,z,4)-.29*notch+.51*smooth(8,26,-z)
+  const ground=.225+sea(z)*.58+.095*noise(x,z,3.8)+.035*noise(x,z,1.2)
+  const hummocks=.56*smooth(.25,.91,noise(x,z,2.4))
+  const road=(.76-.23*notch+.08*noise(x,z,6))*(1-smooth(.12,1.8,Math.abs(x-track)))
+  const basin=ground+Math.max(hummocks,road)
+  const blended=crest+(basin-crest)*smooth(.1,1.8-.35*notch,-ridge)
+  const outside=Math.max(smooth(.1,1.9,-inland),smooth(.1,6,rim))
+  return blended+(gravel-blended)*outside
+}
+
+export function sample(field, x, z) {
   const a = clamp(x/S+half,0,N-1), b = clamp(z/S+half,0,N-1)
   const ix = Math.min(N-2,Math.floor(a)), iz = Math.min(N-2,Math.floor(b))
   const i = iz*N+ix, u = a-ix, v = b-iz
@@ -116,7 +145,8 @@ function woodStrips(faces,a,b,r,along,across,stride) {
 }
 
 export class Hydro {
-  constructor() {
+  constructor(level='classic') {
+    this.logged=level==='logged'
     this.bed = new Float32Array(count)
     this.water = new Float32Array(count)
     this.turbidity = new Float32Array(count)
@@ -134,7 +164,8 @@ export class Hydro {
       const z = (j-half)*S
       for (let k=0; k<N; k++) {
         const x = (k-half)*S, i = j*N+k
-        const base = this.bed[i] = elevation(x,z)
+        const natural=elevation(x,z)
+        const base = this.bed[i] = this.logged?loggedBed(x,z,natural):natural
         const depth = this.water[i] = Math.max(0,sea(z)-base)
         this.wet[i] = 1-smooth(.015,.39,base-sea(z))
         this.flowZ[i] = depth**(5/3)*Math.sqrt(.008)/.047

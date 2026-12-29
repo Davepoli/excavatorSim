@@ -125,7 +125,7 @@ export function makeMallards(scene,hydro) {
   ripple.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const pose=new T.Object3D(), tint=new T.Color()
   root.add(ripple)
-  let seed=7947, clock=0, wingClock=0, flock=[]
+  let seed=7947, clock=0, wingClock=0, flock=[], nextPair=0
   function rand(a=0,b=1){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a+(b-a)*seed/4294967296}
   const surface=(x,z)=>hydro.ground(x,z)+hydro.depth(x,z)
   const danger=(x,z,alerts,buffer=0)=>alerts.some(t=>hypot(x-t.x,z-t.z)<t.radius+buffer)
@@ -290,13 +290,24 @@ export function makeMallards(scene,hydro) {
     }
     b.y=surface(b.x,b.z)+.037
   }
-  function advance(dt,alerts){
+  // A recovering reach first attracts a single pair. Even a fully restored
+  // pool has staggered arrivals, and a dry or unsafe pool still blocks landing.
+  function advance(dt,alerts,limit){
+    if(flock.length<limit && clock>=nextPair){
+      const end=hydro.logged?flock.length+2:limit
+      for(let id=flock.length;id<end;id++)flock.push({
+        id,mode:'away',age:0,duration:(hydro.logged?id%2:id)*.33,
+        x:-1.8+id*.82,y:9+id*.38,z:-37-id,
+        speed:0,heading:PI/2,yaw:0,tip:0,scan:0,flick:-2,nextFlick:0,alarm:false
+      })
+      if(hydro.logged)nextPair=clock+30
+    }
     clock+=dt
     const alert=flock.find(b=>afloatHere(b) && danger(b.x,b.z,alerts))
     for(const b of flock){
       b.age+=dt
       if(b.mode==='away'){
-        if(b.age>=b.duration)launch(b,alerts,false)
+        if(b.id<limit && b.age>=b.duration)launch(b,alerts,false)
       }else if(airborne(b))fly(b,alerts)
       else if(alert && (distance(alert,b)<6.5 || danger(b.x,b.z,alerts)))launch(b,alerts,true)
       else afloat(dt,b,alerts)
@@ -353,13 +364,12 @@ export function makeMallards(scene,hydro) {
   }
   function update(dt,stage,threats=[]){
     if(stage<1)return
+    const recovery=hydro.habitatRecovery??0
+    const limit=!hydro.logged?6:recovery<.12?0:stage<2||recovery<.45?2:recovery<.75?4:6
+    if(!limit&&!flock.length)return
     wingClock+=min(dt,.065)
-    if(!flock.length)flock=models.map((_,id)=>({
-      id,mode:'away',age:0,duration:id*.33,x:-1.8+id*.82,y:9+id*.38,z:-37-id,
-      speed:0,heading:PI/2,yaw:0,tip:0,scan:0,flick:-2,nextFlick:0,alarm:false
-    }))
     const steps=max(1,Math.ceil(dt/.072))
-    for(let j=0;j<steps;j++)advance(dt/steps,threats)
+    for(let j=0;j<steps;j++)advance(dt/steps,threats,limit)
     draw()
   }
   function watch(){
@@ -370,10 +380,10 @@ export function makeMallards(scene,hydro) {
       exit:'Leaving the wetland',flight:b.age>.78*b.duration?'Landing':b.alarm?'Taking flight':'Flying in'}
     return {x:b.x,y:b.y,z:b.z,airborne:airborne(b),alarm:b.alarm,activity:labels[b.mode]}
   }
-  function state(){return {seed,clock,wingClock,flock:flock.map(b=>({...b}))}}
+  function state(){return {seed,clock,wingClock,nextPair,flock:flock.map(b=>({...b}))}}
   function restore(saved){
     if(!saved)return
-    seed=saved.seed;clock=saved.clock;wingClock=saved.wingClock??clock
+    seed=saved.seed;clock=saved.clock;wingClock=saved.wingClock??clock;nextPair=saved.nextPair??0
     flock=saved.flock.map(b=>({...b}))
     for(const m of models)m.body.visible=false
     draw()
