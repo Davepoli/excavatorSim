@@ -61,6 +61,14 @@
 <button data-material="soil" aria-pressed="false" title="Dig the bed even under water">Soil</button>
 <button data-material="water" aria-pressed="false" title="Scoop and pour water"><svg viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 1 0 14 0c0-4-5-9-7-13Z"/></svg>Water</button>
 </div>
+<div id="blade" class="line" role="group" aria-label="Front blade" hidden>
+  <span title="Cycle blade height (Z)">Blade <kbd>Z</kbd></span>
+  <div class="positions">
+    <button data-blade="0" aria-pressed="true" title="Raise the blade for travel">Up</button>
+    <button data-blade="1" aria-pressed="false" title="Drive forward to skim high spots and fill dips">Grade</button>
+    <button data-blade="2" aria-pressed="false" title="Drive forward to cut and push a low ridge">Push</button>
+  </div>
+</div>
 </div>
 <div id="probe" class="glass" hidden></div>
 <div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
@@ -85,7 +93,7 @@
 <p id="summary"></p>
 <div id="details"></div>
 <div id="fleet" hidden>
-<button value="compact"><svg><use href="#digger"/></svg><span><strong>CAT 308 <b>Compact</b></strong>0.35 m³ bucket · 6 m reach<small>Grade narrow channels and shape pond edges between trees.</small></span></button>
+<button value="compact"><svg><use href="#digger"/></svg><span><strong>CAT 308 <b>Compact</b></strong>0.35 m³ bucket · 6 m reach<small>Use the front blade to grade pond edges or push soil into small dams.</small></span></button>
 <button value="standard"><svg><use href="#digger"/></svg><span><strong>CAT 330F <b>Heavy</b></strong>2.0 m³ bucket · 9.5 m reach<small>Dig deep basins, build embankments and use the five-load dam guide.</small></span></button>
 </div>
 <fieldset id="levels" hidden>

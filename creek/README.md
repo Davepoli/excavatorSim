@@ -45,6 +45,7 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | O | Whole-creek overview or return to the machine in survey view |
 | I | Inspect and track a hillside spring |
 | N | Choose an excavator |
+| Z | Cycle the CAT 308 front blade through Up, Grade and Push |
 | B | Toggle the starter dam guide on the 330F |
 | L | Switch between bucket work and timber |
 | J / K | Rotate a lifted trunk |
@@ -52,9 +53,19 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | M | Toggle game sound |
 | ? / Esc or P | Controls / pause menu with save, load and difficulty selection |
 
+### Using the CAT 308 front blade
+
+Select **Up**, **Grade** or **Push** under the bucket controls, or press **Z** to cycle through them. The 2.34 m blade follows the tracks when the cab swings. Drive forward with **W** to move soil. The selected button lights up when the blade is cutting. Stopping or backing up leaves the soil in place.
+
+- **Up** raises the cutting edge for travel.
+- **Grade** skims high spots and spreads loose soil into nearby dips. Approach a pond edge on the slope you want to keep. Make short, overlapping passes along the bank. Add a bucket of soil ahead of the blade if a hollow needs more fill.
+- **Push** takes a shallow cut about 12 cm below track level. For a small dam, start a few metres back from a narrow stream. Push bank soil toward the channel, raise the blade when the ridge reaches your intended line, then reverse. Repeat beside the first pass to close any gaps. Watch the upstream water level in Survey.
+
+The blade can work while the bucket carries water or soil. Its lift cylinder compensates for bumps within their travel. A heavy push slows the tracks and the sides of a wet ridge can slump. A named save keeps the blade position. Changing machines starts the compact excavator with its blade raised.
+
 ### Moving soil, water and timber
 
-Stop the tracks, finish the current stroke, empty the bucket and release any timber. Press **N** or click the machine name to switch in place. The CAT 330F carries 2.0 m³ and accepts scoop targets about 3.3–9.5 m away. The CAT 308 carries 0.35 m³ and works about 2.1–6 m away. It turns faster and fits closer to a bank. It has a shallower fording limit and its front blade stays raised. Use the bucket to grade the banks. Switching ends the guide and timber mode.
+Stop the tracks, finish the current stroke, empty the bucket and release any timber. Press **N** or click the machine name to switch in place. The CAT 330F carries 2.0 m³ and accepts scoop targets about 3.3–9.5 m away. The CAT 308 carries 0.35 m³ and works about 2.1–6 m away. It turns faster, fits closer to a bank and has a shallower fording limit. Switching ends the guide and timber mode.
 
 Click near the middle of the intended scoop. The assisted stroke opens the bucket beyond that point, enters teeth first, draws back toward the tracks and curls before lifting. The 330F stroke covers up to 2.86 m in soil or 3.68 m in water. The 308 covers about 1.82 m or 2.34 m respectively. Strokes shorten close to the tracks. Only material intercepted by the moving cutting edge enters the bucket. A stationary bucket stays at its current load. A thin layer, a low water level or an interrupted cut can leave a partial load.
 
@@ -117,7 +128,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. tributaries.js handles springs and rainfall. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. tributaries.js handles springs and rainfall. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

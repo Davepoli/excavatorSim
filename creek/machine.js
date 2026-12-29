@@ -207,30 +207,54 @@ export function makeMachine(compact=false){
   cyl([0,1.05,0],[0,1.145,0],1.037,dark,48);
   cyl([0,1.104,0],[0,1.19,0],1.045,edge,48);
   if(compact){
-    // A raised, curved backfill blade with a replaceable cutting strip,
-    // carried on twin pin-jointed push arms ahead of the track frames.
-    const blade=[[2.81,.32],[2.685,.51],[2.66,.745],[2.75,1.075],[2.86,1.075],
-      [2.77,.742],[2.791,.533],[2.952,.316]];
-    poly(blade,0,3.65,gold,.021);
+    // Chassis clevises for both blade arms and the central lift cylinder.
+    for(const s of [-1,1]){
+      poly([[.361,.699],[.398,.443],[.62,.347],[.787,.46],[.838,.693]],s*.682,.07,iron);
+      poly([[.924,.659],[1.142,.671],[1.26,.873],[1.171,1.002],[.925,.961]],s*.175,.065,iron);
+    }
+  }
+  commit(root);
+
+  function makeBlade(){
+    const px=.616,py=.489,arm=group(root,px,py);
+    arm.name='Blade lift arms';
+    const edgeX=3.012,edgeY=.194,halfWidth=1.842;
+    const pinX=2.579,pinY=.671;
+    // The replaceable steel strip ends in a sharp full-width cutting
+    // edge. Its two lower vertices are also the soil-contact markers.
+    poly([[2.81,.32],[2.685,.51],[2.66,.745],[2.75,1.075],[2.86,1.075],
+      [2.77,.742],[2.791,.533],[2.952,.316]],0,3.65,gold,.021);
     box(2.751,1.076,0,.172,.074,3.69,trim,.012);
-    box(2.918,.31,0,.117,.208,3.684,0x64645f,.008,-.53);
+    poly([[2.748,.428],[2.872,.428],[edgeX,edgeY],[2.89,.23]],0,2*halfWidth,0x64645f,0);
     box(2.604,.703,0,.17,.19,3.47,trim,.023);
-    for(let i=-6;i<=6;i++)cyl([2.952,.35,i*.271],[2.992,.35,i*.271],.032,pin,6);
+    for(let i=-6;i<=6;i++)cyl([2.911,.32,i*.271],[2.966,.353,i*.271],.032,pin,6);
     for(const s of [-1,1]){
       const z=s*.826;
       poly([[.43,.49],[.68,.64],[2.27,.64],[2.62,.75],[2.731,.44],[2.47,.424],[.65,.376]],z,.206,dark);
       poly([[2.285,.52],[2.55,.94],[2.72,.996],[2.648,.484]],z,.14,gold);
-      axle(.616,.489,z,.139,.32,iron);axle(.616,.489,z,.073,.36,pin);
+      axle(px,py,z,.139,.32,iron);axle(px,py,z,.073,.36,pin);
       axle(2.51,.588,z,.124,.31,trim);axle(2.51,.588,z,.065,.336,pin);
       poly([[2.798,.38],[2.419,.595],[2.665,1.02],[2.782,1.036]],s*1.78,.07,gold);
       box(2.812,1.112,s*1.709,.07,.07,.13,0xe85216,.009);
+      poly([[2.443,.651],[2.525,.811],[2.704,.84],[2.71,.507],[2.525,.55]],s*.121,.063,gold);
     }
-    cyl([1.101,.813,0],[2.083,.717,0],.118,gold,14);
-    cyl([2.07,.72,0],[2.628,.663,0],.064,silver,14);
-    axle(2.579,.671,0,.099,.302,iron);
-    tube([[1.03,.86,0],[1.24,1.045,.04],[1.71,.977,.08],[1.879,.811,.045]],.029,black);
+    axle(pinX,pinY,0,.104,.298,iron);
+    axle(pinX,pinY,0,.066,.345,pin);
+    commit(arm).geometry.translate(-px,-py,0);
+    const lift=ram(root,1.101,.873,0,1.03,.118,true);
+    const dx=edgeX-px,dy=edgeY-py,radius=Math.hypot(dx,dy),neutral=Math.atan2(dy,dx);
+    const left=group(arm,dx,dy,-halfWidth),right=group(arm,dx,dy,halfWidth);
+    function setHeight(height){
+      // Invert the circular arc of the edge in the carrier's ground plane.
+      const y=T.MathUtils.clamp(height,-.16,.25)/scale;
+      const angle=Math.asin((y-py)/radius)-neutral;
+      const c=Math.cos(angle),s=Math.sin(angle);
+      arm.rotation.z=angle;
+      lift(px+(pinX-px)*c-(pinY-py)*s,py+(pinX-px)*s+(pinY-py)*c);
+    }
+    setHeight(.24);
+    return {left,right,setHeight,width:2*halfWidth*scale};
   }
-  commit(root);
 
   if(compact){
     // Continuous rubber belts with moulded, staggered traction blocks.
@@ -543,7 +567,7 @@ export function makeMachine(compact=false){
   // world-matrix updates and keep the eyelets pinned on uneven terrain.
   const chrome=new T.MeshStandardMaterial({color:0xc5cbd0,metalness:.28,roughness:.16});
   const barMat=new T.CylinderGeometry(1,1,1,14).translate(0,.5,0);
-  function ram(node,x,y,z,len,r){
+  function ram(node,x,y,z,len,r,bladeLift=false){
     const mount=group(node,x,y,z);
     cyl([0,0,0],[0,len,0],r,gold,16);
     for(const t of [.032,.91,.966])cyl([0,t*len,0],[0,t*len+.046,0],r*1.092,t>.95?iron:trim,16);
@@ -551,6 +575,14 @@ export function makeMachine(compact=false){
     axle(0,0,0,r*.798,r*2.9,pin);
     cyl([r,.135,0],[r,len-.108,0],.014,iron,6);
     box(r,len-.155,0,.052,.086,.055,iron);
+    if(bladeLift){
+      mount.name='Blade lift cylinder';
+      for(const side of [-.043,.043]){
+        tube([[0,.062,side],[-.12,.167,side],[-.176,.352,side],
+          [-.165,.722,side],[-.094,.836,side]],.022,black);
+        cyl([-.092,.83,side],[-.14,.83,side],.034,pin,6);
+      }
+    }
     commit(mount);
     const piston=new T.Mesh(barMat,chrome);
     piston.scale.set(r*.617,1,r*.617);
@@ -562,6 +594,7 @@ export function makeMachine(compact=false){
       piston.scale.y=L/mount.scale.y;
     };
   }
+  const blade=compact?makeBlade():null;
   const mainRams=[];
   for(const s of [-1,1])mainRams.push(ram(house,1.396,1.602,-.35+.363*s,1.809,.116));
   const dipRam=ram(boom,2.278,1.435,0,2.22,.105),curlRam=ram(stick,.435,.371,0,1.686,.086);
@@ -649,5 +682,7 @@ export function makeMachine(compact=false){
     updateContents(load,water,soilMoisture,dt);
   }
   update();
-  return {root,house,boom,stick,bucket,tip,update,scale,cabEye,trackOffset:trackZ*scale};
+  const machine={root,house,boom,stick,bucket,tip,update,scale,cabEye,trackOffset:trackZ*scale};
+  if(blade)machine.blade=blade;
+  return machine;
 }

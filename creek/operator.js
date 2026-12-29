@@ -2,6 +2,7 @@ import * as T from 'three'
 import {N,S} from './hydro.js'
 import {makeMachine} from './machine.js'
 import {makeDust} from './dust.js'
+import {makeGrader} from './blade.js'
 
 const V=T.Vector3, clamp=T.MathUtils.clamp
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -11,6 +12,7 @@ export {fullCapacity as capacity}
 export function operator(scene,sim,world,message,keys){
   const compact=!!world.compact
   const m=makeMachine(compact),{root,house,boom,stick,bucket,tip,scale,cabEye,trackOffset}=m
+  const grader=m.blade?makeGrader(sim,m.blade,root):null
   const capacity=compact?.35:fullCapacity
   const width=scale*bucket.scale.z,volumeScale=capacity/fullCapacity
   const forwardRate=compact?1.39:1.52,turnRate=compact?.86:.62,swingRate=compact?1.17:.94
@@ -44,7 +46,7 @@ export function operator(scene,sim,world,message,keys){
   }),260,'Water spray')
   spray.renderOrder=5
   const R=()=>Math.random()-.5
-  let grains=0,drops=0,clock=0
+  let grains=0,drops=0,clock=0,crumbs=0
   // The bucket sheds a broad sheet which contracts as gravity accelerates
   // the stream. Each cross-section travels from the lip to the impact site.
   const rows=22,sides=12,verts=new T.BufferAttribute(new Float32Array(rows*sides*3),3)
@@ -84,6 +86,24 @@ export function operator(scene,sim,world,message,keys){
     const vx=R()*3.7,vz=R()*3.7
     parts.push({x:x+R()*.63*width,y:y+.025,z:z+R()*.63*width,vx,vz,vy:(.68+Math.random()*1.9)*strength*scale,
       s:(.014+Math.random()*.032)*scale,liquid:true,tint:turbidity,age:0})
+  }
+  function pushSoil(volume){
+    const dx=Math.cos(yaw),dz=-Math.sin(yaw)
+    crumbs+=volume*66
+    for(;crumbs>=1;crumbs--){
+      const u=R()*m.blade.width
+      const x=motion.bladeX+dx*.32-dz*u,z=motion.bladeZ+dz*.32+dx*u
+      const ground=sim.ground(x,z),depth=sim.depth(x,z)
+      if(depth>.025){
+        world.disturb(x,z)
+        splash(x,ground+depth,z,.7)
+      }else{
+        const tint=wetness(x,z,depth)
+        if(dust&&tint<.35&&Math.random()<.14)dust.disturb(x,z)
+        parts.push({x,y:ground+.075,z,vx:dx*speed+R()*.7,vy:.6+Math.random(),vz:dz*speed+R()*.7,
+          s:.022+Math.random()*.046,liquid:false,tint,age:0})
+      }
+    }
   }
   function emit(x,z,q,fall,liquid,dt){
     const point=tip.getWorldPosition(toothPosition),depth=sim.depth(x,z)
@@ -364,7 +384,9 @@ export function operator(scene,sim,world,message,keys){
   function drive(dt){
     let changed=false
     const wet=sim.moisture(p.x,p.z),traction=1-.5*wet
-    const v=axis('KeyW','KeyS')*forwardRate*traction,spin=axis('KeyA','KeyD')*turnRate*dt*traction
+    const driveAxis=axis('KeyW','KeyS')
+    const v=driveAxis*forwardRate*traction*(driveAxis>0&&grader?grader.speedFactor:1)
+    const spin=axis('KeyA','KeyD')*turnRate*dt*traction
     yaw+=spin;turn+=spin
     speed+=(v-speed)*Math.min(1,dt*(v?2.95:6))
     if(Math.abs(speed)<.01&&!v)speed=0
@@ -423,7 +445,7 @@ export function operator(scene,sim,world,message,keys){
     motion.water=false;stream.visible=false;clock+=dt
     if(task){dirty=advanceTask(dt);active=true}
     else dirty=drive(dt)
-    align(dt);debris(dt);dust?.update(dt)
+    align(dt)
     m.update(load/capacity,travel,turn,water/capacity,soilMoisture,dt)
     const hz=dt>0?1/dt:0
     const spin=Math.abs(turn-startTurn)*hz
@@ -438,11 +460,22 @@ export function operator(scene,sim,world,message,keys){
     )/(1.35*armRate))
     motion.dig=Math.min(1,motion.dig*hz/(3*volumeScale))
     motion.dump=Math.min(1,motion.dump*hz/(3*volumeScale))
+    if(grader){
+      const volume=grader.step(dt,travel-startTravel,motion)
+      if(volume){
+        pushSoil(volume)
+        dirty=true
+      }
+      if(motion.hydraulic>0)active=true
+    }
+    debris(dt);dust?.update(dt)
     locateTip()
     return dirty
   }
   function restore(s){
-    task=null;active=false;travel=stamp=speed=grains=drops=0;turn=s.yaw
+    task=null;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
+    grader?.restore(s.blade)
+    motion.blade=motion.bladeWet=0
     parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
@@ -452,7 +485,8 @@ export function operator(scene,sim,world,message,keys){
     motion.drive=motion.turn=motion.swing=motion.hydraulic=motion.dig=motion.dump=motion.wet=0
     locateTip()
   }
-  function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,moved,pose:read()}}
+  function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,moved,pose:read(),blade:grader?.state()}}
   return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,
+    setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
     get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get moved(){return moved},get yaw(){return yaw}}
 }

@@ -366,7 +366,7 @@ const modal=$('panel')
 const controls=[
   ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
-controls.push(['N','Change excavator'])
+controls.push(['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
 function report(){
   const target=sim.terraced?expertGoals:goals
@@ -405,7 +405,22 @@ function report(){
 function lines(items){
   return items.map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
 }
+const bladeButtons=document.querySelectorAll('[data-blade]')
+function bladeHUD(){
+  $('blade').hidden=!op.compact
+  for(const button of bladeButtons)button.setAttribute('aria-pressed',String(+button.dataset.blade===op.bladeMode))
+}
+function setBlade(mode){
+  if(watching)return
+  if(!op.compact){toast('Front blade available on CAT 308 · press N to switch');return}
+  op.setBlade(mode)
+  bladeHUD()
+  toast(['Blade raised · ready for travel','Grade · drive forward to skim high spots and fill dips',
+    'Push · drive forward to build a ridge, then raise the blade'][mode],3000)
+}
+for(const button of bladeButtons)button.onclick=()=>setBlade(+button.dataset.blade)
 function machineHUD(){
+  bladeHUD()
   $('model').textContent=op.compact?'CAT 308':'CAT 330F'
   $('capacity').textContent=op.capacity.toFixed(op.compact?2:1)
   $('guide').hidden=!!op.compact
@@ -509,8 +524,8 @@ async function restoreOnStart(){
     if(data.tracks)world.restoreTracks(data.tracks)
     sim.maxDepth=Math.max(...sim.water)
     if(!!data.compact!==!!op.compact)fleet.select(!!data.compact)
-    machineHUD()
     op.restore(data.machine);wood.syncPosition();eco.restore(data.eco);stage=eco.stage;tick=data.tick;index=data.index
+    machineHUD()
     // The old flood-only win condition is superseded by the living habitat score.
     won=data.version>=3&&data.won
     forest.syncSprings()
@@ -546,6 +561,7 @@ addEventListener('keydown',e=>{
     case 'KeyV':$('map').click();break
     case 'KeyB':startGuide();break
     case 'KeyN':equipment();break
+    case 'KeyZ':setBlade((op.bladeMode+1)%3);break
     case 'KeyI':if(sim.tributaries.length)panel('springs');break
     case 'KeyL':toggleTimber();break
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
@@ -576,6 +592,7 @@ function hud(){
   $('plantBar').style.width=100*score.greenery/35+'%'
   $('animalBar').style.width=100*score.wildlife/30+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
+  $('blade').classList.toggle('cutting',op.compact&&op.motion.blade>.04)
   $('fill').textContent=op.load>0&&op.load<.005?'<0.01':op.load.toFixed(op.compact||op.load>0&&op.load<.05?2:1);$('amount').style.width=op.load/op.capacity*100+'%'
   const water=op.task?.water||op.water>0
   $('payload').textContent=water?'Water':op.load?'Soil':'Bucket'

@@ -103,9 +103,9 @@ test('eagle finds newly mature perches and only fishes after further growth',()=
   assert.fail('eagle did not catch any fish')
 })
 
-test('logged soundscape has no woodland calls at the start and tolerates an absent eagle',async t=>{
+async function mixer(t){
   // Capture mixer gains without opening a device or fetching sound files.
-  const gains=new Map()
+  const gains=new Map(),voices=[]
   const param=()=>({value:0,setTargetAtTime(v){this.value=v}})
   const node=()=>({connect(){}})
   let context
@@ -117,8 +117,12 @@ test('logged soundscape has no woodland calls at the start and tolerates an abse
     createBiquadFilter(){return {...node(),frequency:param(),Q:param()}}
     createDynamicsCompressor(){return {...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}}}
     createBufferSource(){return {playbackRate:param(),connect(n){this.volume=n.gain},
-      start(){gains.set(this.buffer.name,this.volume)}}}
-    decodeAudioData(name){return {name,duration:1}}
+      start(){gains.set(this.buffer.name,this.volume);voices.push(this)}}}
+    createBuffer(channels,length,sampleRate){
+      const data=Array.from({length:channels},()=>new Float32Array(length))
+      return {duration:length/sampleRate,sampleRate,getChannelData:i=>data[i]}
+    }
+    decodeAudioData(name){return {...this.createBuffer(1,4000,1000),name}}
   }
   const stub={
     AudioContext:MockContext,window:{},
@@ -133,14 +137,23 @@ test('logged soundscape has no woodland calls at the start and tolerates an abse
   const hydro=new Hydro('logged')
   const camera={matrixWorld:{elements:[1,0,0]}}
   const motion={drive:0,turn:0,swing:0,hydraulic:0,dig:0,dump:0,wet:0}
-  const sound=makeSound(hydro,{root:{position:{x:-7,z:0}},motion,load:0})
+  const op={root:{position:{x:-7,z:0}},motion,load:0}
+  const sound=makeSound(hydro,op)
   sound.toggle()
   await new Promise(resolve=>setImmediate(resolve))
   assert.ok(sound.active)
-  function woods(h){
-    hydro.habitatRecovery=h
+  function tick(){
     context.currentTime++
     sound.update(camera,0,null,null,null,[])
+  }
+  return {hydro,op,motion,tick,gains,voices}
+}
+
+test('logged soundscape has no woodland calls at the start and tolerates an absent eagle',async t=>{
+  const {hydro,tick,gains}=await mixer(t)
+  function woods(h){
+    hydro.habitatRecovery=h
+    tick()
     return gains.get('assets/audio/woods.wav').value
   }
   assert.equal(woods(0),0)
@@ -148,4 +161,35 @@ test('logged soundscape has no woodland calls at the start and tolerates an abse
   assert.ok(midway>0 && midway<full)
   hydro.logged=false
   assert.equal(woods(0),full)
+})
+
+test('compact grading blends continuous soil and muck loops only when the blade moves material',async t=>{
+  const {op,motion,tick,voices}=await mixer(t)
+  op.compact=true
+  Object.assign(motion,{drive:.7,blade:0,bladeX:-5,bladeZ:0,bladeWet:0})
+  tick()
+  const engine=voices.find(v=>v.buffer.name==='assets/audio/diesel.wav')
+  const unloaded=engine.playbackRate.value,before=voices.length
+  motion.blade=.9
+  tick()
+  assert.ok(engine.playbackRate.value>unloaded)
+  const [scrape,muck]=voices.slice(before)
+  assert.ok(scrape.loop&&muck.loop)
+  const dry=scrape.volume.value
+  assert.ok(dry>0&&dry<.15)
+  assert.equal(muck.volume.value,0)
+  motion.bladeWet=1
+  for(let i=0;i<15;i++)tick()
+  assert.ok(scrape.volume.value>0&&scrape.volume.value<dry)
+  assert.ok(muck.volume.value>0&&muck.volume.value<.1)
+  motion.blade=0
+  tick()
+  assert.equal(muck.volume.value+scrape.volume.value,0)
+  motion.blade=.6
+  tick()
+  assert.ok(muck.volume.value>0)
+  op.compact=false
+  tick()
+  assert.equal(muck.volume.value+scrape.volume.value,0)
+  assert.equal(voices.length,before+2)
 })

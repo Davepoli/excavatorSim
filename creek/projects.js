@@ -23,25 +23,29 @@ export function makeProjects(sim){
   })
   let structures=[]
   const crossings=new Map()
+  // A grading cut already knows exactly which grid cells received soil.
+  function placeCell(i,height){placed[i]+=height}
   // Side streams can be excavated below the original terrain and flow in
   // any direction. Record their bed and head before the first load lands.
-  function observeFill(x,z){
+  function observeFill(x,z,wide=false){
     const k=row(x),j=row(z),i=j*N+k
     if(k<6||k>=N-6||j<6||j>=N-6||Math.abs(cross[i])<3||water[i]<.015||crossings.has(i))return
     const u=(sim.flowX[i]+sim.flowX[i-1])*.5,v=(sim.flowZ[i]+sim.flowZ[i-N])*.5
     const flux=Math.hypot(u,v)
     if(flux<.004)return
     // Sample wet channel cells on either side, allowing for bends.
-    function gauge(sign){
+    function gauge(offset){
       let best=0,score=-Infinity
       for(let d=-2;d<=2;d++){
-        const a=i+Math.round((sign*3*u-d*v)/flux)+N*Math.round((sign*3*v+d*u)/flux)
+        const a=i+Math.round((offset*u-d*v)/flux)+N*Math.round((offset*v+d*u)/flux)
         const value=Math.min(.14,water[a])-.024*Math.abs(d)
         if(water[a]>.008&&value>score){best=a;score=value}
       }
       return best
     }
-    const up=gauge(-1),down=gauge(1)
+    // Sample beyond the ends of a blade-width crest and its slumped
+    // shoulders. Fall back to the closer gauges around a tight bend.
+    const up=(wide&&gauge(-5))||gauge(-3),down=(wide&&gauge(5))||gauge(3)
     if(up&&down)crossings.set(i,{i,up,down,base:bed[i],upDepth:water[up],downDepth:water[down],upBed:bed[up],downBed:bed[down]})
   }
   function place(x,z,radius,volume){
@@ -231,7 +235,7 @@ export function makeProjects(sim){
     for(const g of saved.crossings||[])crossings.set(g.i,{...g})
     structures=(saved.structures||[]).map(s=>({...s}))
   }
-  return {update,place,observeFill,state,restore,get structures(){return structures},
+  return {update,place,placeCell,observeFill,state,restore,get structures(){return structures},
     get dams(){return structures.filter(a=>a.type==='dam'&&a.confirmed).length},
     get channels(){return structures.filter(a=>a.type==='channel'&&a.confirmed).length}}
 }

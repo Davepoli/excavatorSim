@@ -28,6 +28,21 @@ function makeShower(ac){
   return buffer
 }
 
+// Keep only the sustained part of a mono soil or water recording. Blend
+// the tail into the head so a long push has no repeated impact or click.
+function bladeLoop(ac,clip,start,end){
+  const rate=clip.sampleRate,fade=Math.round(rate*.12)
+  const a=Math.round(start*rate),length=Math.round(end*rate)-a-fade
+  const source=clip.getChannelData(0),loop=ac.createBuffer(1,length,rate)
+  const out=loop.getChannelData(0)
+  out.set(source.subarray(a,a+length))
+  for(let i=0;i<fade;i++){
+    const f=i/(fade-1)
+    out[i]=sqrt(f)*out[i]+sqrt(1-f)*source[a+length+i]
+  }
+  return loop
+}
+
 export function makeSound(sim,op){
   let ac,master,gate,enabled=false,ready=false,paused=false
   const samples={},layers={},last={}
@@ -154,13 +169,25 @@ export function makeSound(sim,op){
     mix('rapids',outside*.14*flow.rapids,.56+.093*flow.rapids,flow.pan*.91,.42)
     const source=spatial(base,7),engine=(watch?source.gain*.57:cab?.93:1)*(op.compact?.75:1)
     const pan=watch?source.pan:cab?-.11:source.pan*.5
-    const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic)
+    const blade=op.compact?clamp(m.blade||0):0
+    const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic+.34*blade)
     const rpm=(op.compact?1.12:.88)+.48*demand+.011*sin(2.46*t)+.006*sin(6.15*t)
     mix('diesel',engine*(.29+.12*demand),rpm,pan,.24)
-    mix('load',engine*.19*demand,rpm*.727,pan,.165)
+    mix('load',engine*(.19*demand+.04*blade),rpm*.727,pan,.165)
     mix('tracks',engine*(.235*m.drive+.052*m.turn),.61+.56*m.drive,pan)
     mix('pump',engine*(.137*m.hydraulic+.045*m.dig),.84+.33*m.hydraulic+.09*m.dig,pan*.48)
     mix('swing',engine*.105*m.swing,.62+.24*m.swing,pan)
+    if(blade&&!layers.scrape){
+      samples.scrape=bladeLoop(ac,samples.dig,.32,1.39)
+      samples.muck=bladeLoop(ac,samples.splash,.21,.89)
+      layer('scrape');layer('muck')
+    }
+    if(layers.scrape){
+      const spot=spatial({x:m.bladeX??base.x,z:m.bladeZ??base.z},8)
+      const wet=clamp(m.bladeWet||0),level=sqrt(blade)*spot.gain*(cab?.65:1)
+      mix('scrape',level*(.118-.066*wet),.68+.21*m.drive+.04*sin(t*3.1),spot.pan,.11)
+      mix('muck',level*.084*wet,.55+.14*m.drive+.035*sin(t*2.7),spot.pan,.14)
+    }
     if(prev.drive>.1&&m.drive<=.1)play('brake','clack',base,.158,.76)
     if(prev.swing>.12&&m.swing<=.12)play('brake','clack',base,.09,.96)
     if(m.dig||m.dump){
