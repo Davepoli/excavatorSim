@@ -503,7 +503,7 @@ $('difficulty').onclick=$('reset').onclick=()=>panel('reset')
 const arrays=['bed','water','flowX','flowZ','wet','rutDepth','turbidity']
 const saves=saveMenu({
   back:()=>panel(),
-  finish:name=>{resume();toast('Saved “'+name+'”')},
+  finish:(name,onDisk)=>{resume();toast('Saved “'+name+'”'+(onDisk?' to disk':' in this browser'))},
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
@@ -559,7 +559,7 @@ async function restoreOnStart(){
     if(data.guide&&!timber.held&&!op.compact){guide=true;$('guide').classList.add('on')}
     area=sim.flooded()
     score=measureScore()
-    world.sync(true);toast('Valley loaded')
+    world.sync(true);saves.loaded(id);toast('Valley loaded')
   }catch{toast('Saved valley unavailable')}
 }
 const loadingSave=restoreOnStart()
