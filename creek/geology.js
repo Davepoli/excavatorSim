@@ -1,13 +1,13 @@
 // Material order is part of the save format. Fractions are by loose volume.
 //                  intake  pores(m) bite  slope  scour     dry colour
 const strata=[
-  ['Topsoil',      1,      .014,    1,    1,      1,      0x956b45],
-  ['Sand',         2.2,    .009,    1,    .76,    1.15,   0xd9b479],
-  ['Gravel',       3.6,    .006,    .78,  .91,    .79,    0x938e83],
-  ['Clay',         .12,    .018,    .69,  1.27,   .58,    0xb35c3b],
-  ['Peat',         .52,    .034,    1,    .8,     1,      0x513a2a],
-  ['Bedrock',      .15,    .003,    .04,  2.3,    .025,   0x72787c],
-  ['Silt',         .72,    .016,    .96,  .9,     1,      0xb78a58]
+  ['Topsoil',      1,      .014,    1,    1,      1,      0x8e6d50],
+  ['Sand',         2.2,    .009,    1,    .76,    1.15,   0xceb488],
+  ['Gravel',       3.6,    .006,    .78,  .91,    .79,    0x928e85],
+  ['Clay',         .12,    .018,    .69,  1.27,   .58,    0x9e634a],
+  ['Peat',         .52,    .034,    1,    .8,     1,      0x4d3b2e],
+  ['Bedrock',      .15,    .003,    .04,  2.3,    .025,   0x73787b],
+  ['Silt',         .72,    .016,    .96,  .9,     1,      0xac8c65]
 ]
 const [TOP,SAND,GRAVEL,CLAY,PEAT,ROCK,SILT]=strata.map((_,k)=>k)
 const {min,max,sin,cos,exp}=Math

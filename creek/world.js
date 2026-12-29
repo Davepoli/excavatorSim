@@ -217,7 +217,7 @@ export function buildWorld(scene,renderer,sim){
     // texture, drying from damp ochre to pale sand as the water recedes.
     float thickness=vMargin.w*clamp(.70+.71*var1+.89*var2,.72,1.34);
     float mantle=.22*smoothstep(.0006,.0045,thickness)+.70*smoothstep(.003,.023,thickness);
-    vec3 alluvium=mix(vec3(.335,.226,.119),vec3(.246,.149,.071),wet);
+    vec3 alluvium=mix(vec3(.310,.228,.144),vec3(.225,.151,.091),wet);
     alluvium*=.72+min(.68,mud.r*2.7+gravel.g*.76);
     float exposed=max(cut,.62*step(.001,vLayer.r)*(1.-pasture));
     vec3 minerals=vLayer.rgb*(.54+min(1.05,mud.r*2.7+gravel.g*1.35));
