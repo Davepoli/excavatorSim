@@ -37,7 +37,10 @@ const timber=new Timber(sim,(t,why)=>{
 },(x,z)=>{
   world.disturb(x,z)
   sound.play('logWater','splash',{x,z},.39,.8,.55)
-},t=>sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49))
+},(t,speed)=>{
+  if(speed)sound.play('timberKnock','crash',t.a,Math.min(.22,.06+speed*.055),1.25,.18,.49)
+  else sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49)
+})
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
 world.blocked=(x,z,r)=>timber.blocked(x,z,r)
@@ -216,8 +219,11 @@ function refreshAim(){
   if(watching){wood.highlight(null,null,true);return}
   if(world.woodMode){
     const pt=cursor.show?hit(cursor.x,cursor.y):null
-    wood.highlight(cursor.show?ray.ray:null,pt)
-    if(pt&&timber.held){marker(aim,pt.x,pt.z);aim.material.color.setHex(op.check(pt.x,pt.z,true)?0xf28269:0x93f1c8)}
+    const height=wood.highlight(cursor.show?ray.ray:null,pt)
+    if(height!==undefined){
+      aim.visible=true;aim.position.set(pt.x,height,pt.z)
+      aim.material.color.setHex(op.check(pt.x,pt.z,true)?0xf28269:0x93f1c8)
+    }
     return
   }
   if(guide){
@@ -397,8 +403,8 @@ function report(){
   if(sim.terraced){
     const pending=sim.projects.structures.find(s=>!s.confirmed)
     works='<div class="works"><div class="line"><strong>'+score.works+' / 6 working dams and channels</strong><span>'+score.dams+(score.dams===1?' dam':' dams')+' · '+score.channels+(score.channels===1?' channel':' channels')+'</span></div>'+
-      'Build at least two dams and one channel. Choose the rest anywhere. Flowing tributaries count as channels.'+
-      (pending?'<small>Checking '+pending.type+' · '+Math.floor(pending.time)+' / '+holdTime+' s</small>':'')+'</div>'
+      'Build at least two dams with soil or stacked logs and one channel. Flowing tributaries count as channels.'+
+      (pending?'<small>Checking '+(pending.logs?'log dam':pending.type)+' · '+Math.floor(pending.time)+' / '+holdTime+' s</small>':'')+'</div>'
     if(stage<2)stats.unshift(['Beavers','2 dams · 1 channel · 270 m² for 85 s'])
   }
   return works+sections.join('')+'<div class="records">'+lines(stats)+'</div>'

@@ -1,5 +1,6 @@
 import {Vector3 as V, MathUtils} from 'three'
 import {N,S,channel} from './hydro.js'
+import {findPairs,solvePairs} from './logContact.js'
 const clamp=MathUtils.clamp,half=(N-1)/2,bound=half*S-1
 const {min,max,sin,cos,hypot,abs,round}=Math
 const vec=(p)=>new V().fromArray(p)
@@ -28,13 +29,14 @@ export class Timber {
     this.byId=new Map()
     this.dynamic=new Set()
     this.held=null
-    this.age=0;this.nextRoots=0;this.nextWater=0
+    this.age=0;this.nextRoots=0;this.nextWater=0;this.nextKnock=0
   }
   add({id,kind,a,b,radius,species,stemLength}){
     if(this.byId.has(id))return this.byId.get(id)
     const length=vec(a).distanceTo(vec(b))
     const r=clamp(.65+radius*2.7,.7,1.52)
     const body={id,kind,species,a:vec(a),b:vec(b),length,radius,stemLength:stemLength??length,
+      placed:false,tools:[],lastA:new V(),lastB:new V(),
       cause:null,harvest:0,yield:kind==='tree'?clamp(round(length*1.52+radius*36),4,24):0,
       version:0,state:kind==='log'?'loose':'rooted',va:new V(),vb:new V(),
       rootRadius:r,waterStress:0,loss:0,strain:0,notch:0,bias:new V(),
@@ -177,18 +179,41 @@ export class Timber {
     t.va.setScalar(0);t.vb.setScalar(0)
     return true
   }
+  // Lowest clearance for a horizontal load. A crosspiece can rest near
+  // either end, far away from the point under the hook.
+  supportHeight(x,z){
+    const {length,radius}=this.held,c=cos(this.gripYaw),s=sin(this.gripYaw)
+    const x0=x-this.gripAt*length*c,z0=z-this.gripAt*length*s
+    let height=-Infinity
+    const n=Math.ceil(length/.25)
+    for(let i=0;i<=n;i++){
+      const d=length*i/n
+      height=max(height,this.h.ground(x0+c*d,z0+s*d)+radius)
+    }
+    for(const t of this.dynamic){
+      if(t.state!=='loose')continue
+      const r=radius+t.radius
+      if(max(t.a.y,t.b.y)+r<=height)continue
+      const ax=t.a.x-x0,az=t.a.z-z0,bx=t.b.x-x0,bz=t.b.z-z0
+      const da=c*az-s*ax,db=c*bz-s*bx
+      if(min(da,db)>r||max(da,db)<-r)continue
+      const steps=Math.ceil(t.length/min(.09,.4*r))
+      for(let j=0;j<=steps;j++){
+        const f=j/steps,dx=ax+(bx-ax)*f,dz=az+(bz-az)*f
+        const d=clamp(c*dx+s*dz,0,length)
+        const rise=r*r-(dx-d*c)**2-(dz-d*s)**2
+        if(rise>0)height=max(height,t.a.y+(t.b.y-t.a.y)*f+Math.sqrt(rise))
+      }
+    }
+    return height
+  }
   carry(tip,rotation,dt){
     const t=this.held
     if(!t)return
     this.gripYaw+=rotation*dt*1.17
     const dir=direction.set(cos(this.gripYaw),0,sin(this.gripYaw))
-    const center=contact.copy(tip);center.y+=t.radius*.44
-    let rise=0
-    for(let i=0;i<=12;i++){
-      const d=(i/12-this.gripAt)*t.length
-      rise=max(rise,this.h.ground(center.x+d*dir.x,center.z+d*dir.z)+t.radius-center.y)
-    }
-    center.y+=rise
+    const center=contact.copy(tip)
+    center.y=max(tip.y+t.radius*.44,this.supportHeight(tip.x,tip.z))
     const w=1-Math.exp(-22*dt)
     t.a.lerp(off.copy(center).addScaledVector(dir,-this.gripAt*t.length),w)
     t.b.lerp(off.copy(center).addScaledVector(dir,(1-this.gripAt)*t.length),w)
@@ -196,7 +221,7 @@ export class Timber {
   }
   release(){
     const t=this.held
-    if(t){this.held=null;t.state='loose';t.age=0;t.version++;this.nextWater=0}
+    if(t){this.held=null;t.state='loose';t.placed=true;t.age=0;t.version++;this.nextWater=0}
   }
   fallStep(t,dt){
     t.spin+=dt*14.715/max(1,t.length)*sin(t.angle)
@@ -221,10 +246,13 @@ export class Timber {
     const k=(len-t.length)*.5/len
     t.a.addScaledVector(d,k);t.b.addScaledVector(d,-k)
   }
-  drift(t,dt,contacts,alpha,seconds){
+  drift(t,dt,alpha,seconds){
     const {a,b,va,vb,radius:r}=t
     const count=Math.ceil(t.length/.63)+1
-    let wet=0,ground=0
+    let wet=0
+    t.grounded=t.touching=t.driven=false
+    t.press=null;t.hitSpeed=0
+    t.lastA.copy(a);t.lastB.copy(b)
     va.y-=dt*9.81;vb.y-=dt*9.81
     for(let j=0;j<count;j++){
       const f=j/(count-1),g=1-f
@@ -243,19 +271,28 @@ export class Timber {
     if(wet&&!t.wet)this.disturb((a.x+b.x)*.5,(a.z+b.z)*.5)
     t.wet=wet>0
     a.addScaledVector(va,dt);b.addScaledVector(vb,dt)
-    for(const tool of contacts)tool.resolve(t,this.h,alpha,seconds)
+    for(const tool of t.tools)if(tool.resolve(t,this.h,alpha,seconds)){
+      t.press=tool
+      if(tool.travel>.0001)t.driven=t.placed=true
+    }
+    this.support(t,3)
+  }
+  support(t,passes){
+    const {a,b,va,vb,radius:r}=t
+    const count=Math.ceil(t.length/.63)+1
     // Resolve the segment against terrain along its whole span. The two
     // endpoints receive impulses in proportion to their contact leverage.
-    for(let iter=0;iter<3;iter++){
+    for(let iter=0;iter<passes;iter++){
       this.project(t)
       for(let j=0;j<count;j++){
-        const f=j/(count-1),g=1-f
+        // Seat both ends before testing humps between them.
+        const f=j===0?0:j===1?1:(j-1)/(count-1),g=1-f
         contact.lerpVectors(a,b,f)
         const {x,y,z}=contact
         const rise=this.h.ground(x,z)+r*.87-y
         if(rise<=0)continue
         const k=1/(g*g+f*f)
-        a.y+=rise*g*k;b.y+=rise*f*k;ground++
+        a.y+=rise*g*k;b.y+=rise*f*k;t.grounded=true
         const vn=g*va.y+f*vb.y
         if(vn<0){
           va.y-=vn*g*k;vb.y-=vn*f*k
@@ -274,8 +311,25 @@ export class Timber {
     direction.subVectors(b,a).normalize()
     const radial=off.subVectors(vb,va).dot(direction)*.5
     va.addScaledVector(direction,radial);vb.addScaledVector(direction,-radial)
-    const drag=Math.exp(-dt*(ground?6.7:.17))
+  }
+  finish(t,dt){
+    const {a,b,va,vb}=t
+    const drag=Math.exp(-dt*(t.grounded?6.7:.17))
     va.multiplyScalar(drag);vb.multiplyScalar(drag)
+    if(t.touching&&t.grounded&&!t.driven){
+      // Static friction under the pile prevents tiny gravity corrections
+      // spreading its supports every frame. A shove or rising water frees it.
+      if(hypot(a.x-t.lastA.x,a.z-t.lastA.z)<dt*.1&&hypot(va.x,va.z)<.18){
+        a.x=t.lastA.x;a.z=t.lastA.z;va.x=va.z=0
+      }
+      if(hypot(b.x-t.lastB.x,b.z-t.lastB.z)<dt*.1&&hypot(vb.x,vb.z)<.18){
+        b.x=t.lastB.x;b.z=t.lastB.z;vb.x=vb.z=0
+      }
+      this.project(t)
+    }
+    if(t.hitSpeed>.55&&this.age>=this.nextKnock){
+      this.impact(t,t.hitSpeed);this.nextKnock=this.age+.16
+    }
     if(max(abs(a.x),abs(b.x),abs(a.z),abs(b.z))>bound){
       const dx=clamp(min(a.x,b.x),-bound,bound)-min(a.x,b.x)+min(0,bound-max(a.x,b.x))
       const dz=clamp(min(a.z,b.z),-bound,bound)-min(a.z,b.z)+min(0,bound-max(a.z,b.z))
@@ -289,23 +343,49 @@ export class Timber {
       this.nextRoots=this.age+.28
       for(const t of this.byId.values())if(t.state==='rooted')this.inspect(t,elapsed)
     }
-    const steps=Math.max(1,Math.ceil(dt*60))
-    const nearby=[]
+    // All trunks advance together. Reapply the blade and terrain between
+    // contact passes so the back of a pile cannot pass through the steel.
+    let n=Math.max(1,Math.ceil(dt*60))
+    const loose=[],pairs=[]
     for(const t of this.dynamic){
       if(t.state==='held')continue
-      nearby.length=0
-      let n=steps
+      t.tools.length=0
       if(dt>0)for(const tool of tools)if(tool.near(t,dt)){
-        nearby.push(tool)
+        t.tools.push(tool)
         n=max(n,tool.steps)
       }
-      const x=t.a.x,y=t.a.y,z=t.a.z,u=t.b.x,v=t.b.y,w=t.b.z
-      for(let i=0;i<n;i++){
-        t.age+=dt/n
-        if(t.state==='falling')this.fallStep(t,dt/n)
-        else this.drift(t,dt/n,nearby,(i+1)/n,dt)
+    }
+    const step=dt/n
+    for(let i=0;i<n;i++){
+      const alpha=(i+1)/n
+      loose.length=0
+      for(const t of this.dynamic){
+        if(t.state==='held')continue
+        t.age+=step
+        if(t.state==='falling'){
+          this.fallStep(t,step);t.version++
+          if(t.state==='falling')continue
+        }
+        this.drift(t,step,alpha,dt)
+        loose.push(t)
       }
-      if(x!==t.a.x||y!==t.a.y||z!==t.a.z||u!==t.b.x||v!==t.b.y||w!==t.b.z)t.version++
+      if(loose.length>1){
+        findPairs(loose,pairs)
+        for(let pass=0;pairs.length&&pass<8;pass++){
+          solvePairs(pairs)
+          let active=false
+          for(const t of loose)if(t.touching){
+            active=true
+            t.press?.resolve(t,this.h,alpha,dt)
+            this.support(t,1)
+          }
+          if(!active)break
+        }
+      }
+      for(const t of loose){
+        this.finish(t,step)
+        if(!t.lastA.equals(t.a)||!t.lastB.equals(t.b))t.version++
+      }
     }
     if(this.age>=this.nextWater){
       this.nextWater=this.age+.16
@@ -317,7 +397,7 @@ export class Timber {
     for(const t of this.byId.values()){
       if(t.state==='rooted'&&!t.waterStress&&!t.notch&&!t.strain)continue
       const {id,state,waterStress,strain,notch,spin,angle,age}=t
-      items.push({id,state,waterStress,strain,notch,spin,angle,age,harvest:t.harvest,cause:t.cause,a:t.a.toArray(),b:t.b.toArray(),va:t.va.toArray(),vb:t.vb.toArray(),fall:t.fall.toArray()})
+      items.push({id,state,waterStress,strain,notch,spin,angle,age,placed:t.placed,harvest:t.harvest,cause:t.cause,a:t.a.toArray(),b:t.b.toArray(),va:t.va.toArray(),vb:t.vb.toArray(),fall:t.fall.toArray()})
     }
     return {items,gripAt:this.gripAt,gripYaw:this.gripYaw}
   }
@@ -329,6 +409,7 @@ export class Timber {
       if(!t)continue
       for(const key of ['state','waterStress','strain','notch','spin','angle','age'])t[key]=s[key]
       t.harvest=s.harvest??0
+      t.placed=s.placed??false
       if(t.harvest===1)t.length=t.stemLength
       t.cause=s.cause??(t.notch&&t.state!=='rooted'?'Beaver cut':null)
       for(const key of ['a','b','va','vb','fall'])t[key].fromArray(s[key])
@@ -336,6 +417,7 @@ export class Timber {
       if(t.state==='held')this.held=t
       t.version++
     }
+    this.h.setWood?.([...this.dynamic].filter(t=>t.state==='loose'))
     this.nextWater=0
   }
 }

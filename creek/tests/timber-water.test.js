@@ -23,21 +23,57 @@ test('a trunk across the creek impounds water and removing it releases the pool'
   assert.deepEqual(sim.bed,sim.original)
 })
 
-test('drag responds to bed contact, leaks, and water passing under or over wood',()=>{
+test('drag combines touching wood and leaves openings under, over and between logs',()=>{
   const sim=new Hydro(), index=(N*N-1)/2
   // Compare just the first flux update from identical conditions.
   const baseline=['water','flowX','flowZ'].map(key=>[key,sim[key].slice()])
-  function flux(y) {
+  function flux(...logs) {
     for(const [key,field] of baseline)sim[key].set(field)
-    sim.setWood(y===null?[]:[trunk(y,.25,0,.36)])
+    sim.setWood(logs)
     sim.step(1/30)
     return sim.flowZ[index]
   }
-  const clear=flux(null), blocked=flux(-.35)
-  assert.equal(flux(1),clear)
-  assert.equal(flux(-2),clear)
+  const log=(y,r=.36,z=.25)=>trunk(y,z,0,r)
+  const clear=flux(), blocked=flux(log(-.34))
+  assert.equal(flux(log(1)),clear)
+  assert.equal(flux(log(-2)),clear)
   assert.ok(blocked>0 && blocked<.5*clear)
-  for(const bypass of [flux(.14),flux(-.55)])assert.ok(bypass>blocked && bypass<clear)
+  for(const bypass of [flux(log(.14)),flux(log(-.55))])assert.ok(bypass>blocked && bypass<clear)
+
+  const base=log(-.52,.18), cap=log(-.16,.18)
+  assert.equal(flux(base,cap),blocked)
+  assert.equal(flux(cap,base,cap),blocked)
+  assert.ok(flux(base,log(0,.18))>blocked*3) // 16 cm open between logs
+  const staggered=flux(base,log(-.16,.18,.5))
+  assert.ok(staggered>blocked && staggered<flux(base))
+
+  // Two ends closing the width of one face vs two covering the same half.
+  const left=log(-.34,.7), right=log(-.34,.7)
+  left.b.x=-.69
+  right.a.x=.69
+  assert.equal(flux(left,left),flux(left))
+  assert.ok(flux(left,right)<flux(left)*.5)
+})
+
+test('a leaky stack builds head, a low crest spills and removing the top rows drains it',()=>{
+  const sim=new Hydro(), level=()=>sim.ground(0,-1.5)+sim.depth(0,-1.5)
+  const pile=[-.52,-.16,.20].map(y=>trunk(y,.25,0,.18))
+  const baseline=['water','flowX','flowZ'].map(key=>[key,sim[key].slice()])
+  function pool(rows){
+    for(const [key,field] of baseline)sim[key].set(field)
+    sim.setWood(pile.slice(0,rows))
+    sim.step(17)
+    const face=(N*N-1)/2
+    return {head:level(),flux:sim.flowZ[face]}
+  }
+  const one=pool(1), two=pool(2), three=pool(3)
+  assert.ok(two.head>one.head+.08 && two.head>pile[1].a.y+pile[1].radius)
+  assert.ok(three.head>two.head+.06)
+  assert.ok(three.flux>0 && three.flux<two.flux*.5)
+  sim.setWood([pile[0]])
+  sim.step(10)
+  assert.ok(level()<three.head-.12)
+  assert.deepEqual(sim.bed,sim.original)
 })
 
 test('moving and crossing tree trunks preserve the water budget',()=>{

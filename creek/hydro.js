@@ -232,9 +232,44 @@ function woodStrips(faces,a,b,r,along,across,stride) {
     for(let j=start;j<=start+1;j++){
       const weight=1-Math.abs(position-j)
       if(j<0 || j>=N-1 || weight<=0)continue
-      faces.push({i:j*stride+k*(stride===1?N:1),stride,bottom,top,width:(right-left)/S,weight})
+      const i=j*stride+k*(stride===1?N:1), key=stride===1?i:i+count
+      let face=faces.get(key)
+      if(!face)faces.set(key,face={i,stride,strips:[],sections:null})
+      face.strips.push({left,right,bottom,top,weight})
     }
   }
+}
+
+// Sum the union of horizontal intervals between consecutive log elevations.
+// A duplicate strip then adds no resistance, and a raised log leaves a gap.
+// A strip shared 30/70 between faces should contribute to a complete jam on
+// the first only 30% of the time. Interpolate the loss, not the aperture.
+function woodSections(strips) {
+  if(strips.length===1){
+    const {left,right,bottom,top,weight}=strips[0]
+    return [{weight,bands:[{bottom,top,width:(right-left)/S}]}]
+  }
+  const weights=[...new Set(strips.map(s=>s.weight))].sort((a,b)=>a-b)
+  const sections=[]
+  let prev=0
+  for(const w of weights){
+    const active=strips.filter(s=>s.weight>=w).sort((a,b)=>a.left-b.left)
+    const cuts=[...new Set(active.flatMap(s=>[s.bottom,s.top]))].sort((a,b)=>a-b)
+    const bands=[]
+    for(let k=1;k<cuts.length;k++){
+      const bottom=cuts[k-1], top=cuts[k]
+      let end=-Infinity, width=0
+      for(const s of active){
+        if(s.top<=bottom||s.bottom>=top||s.right<=end)continue
+        width+=s.right-Math.max(s.left,end)
+        end=s.right
+      }
+      if(width>0)bands.push({bottom,top,width:width/S})
+    }
+    sections.push({weight:w-prev,bands})
+    prev=w
+  }
+  return sections
 }
 
 export class Hydro {
@@ -256,7 +291,7 @@ export class Hydro {
     this.wet = new Float32Array(count)
     this.flowX = new Float32Array(count)
     this.flowZ = new Float32Array(count)
-    this.woodFaces = []
+    this.woodFaces = new Map()
     this.inlet = new Float32Array(N)
     this.inflow = this.terraced?.96:springs?1.15:1.75 // m³/s, shared across the upstream channel
     let weights = 0
@@ -296,7 +331,8 @@ export class Hydro {
   moisture(x,z) { return sample(this.wet,x,z) }
 
   setWood(bodies) {
-    this.woodFaces.length=0
+    this.projects?.setWood?.(bodies)
+    this.woodFaces.clear()
     for(const {a,b,radius} of bodies){
       if(!(radius>0))continue
       woodStrips(this.woodFaces,a,b,radius,'x','z',1)
@@ -340,17 +376,26 @@ export class Hydro {
     // Apply quadratic form drag to the shared face flux, never to the water
     // storage or soil. Both the gap beneath a trunk and water spilling over
     // it remain open. A small residual aperture represents leaks in a jam.
-    for(const face of this.woodFaces){
-      const {i,stride,bottom,top,width,weight}=face, j=i+stride
+    for(const face of this.woodFaces.values()){
+      const {i,stride}=face, j=i+stride
       const flow=stride===1?fx:fz
       if(!flow[i])continue
       const sill=Math.max(b[i],b[j]), level=Math.max(b[i]+d[i],b[j]+d[j])
-      const covered=Math.min(top,level)-Math.max(bottom,sill)
-      if(covered<=0)continue
-      const h=level-sill, blocked=width*covered/h
-      const open=Math.max(.07,1-blocked)
-      const loss=1.1*weight*blocked/(open*open)
-      flow[i]/=1+dt*loss*Math.abs(flow[i])/(2*S*h)
+      const h=level-sill
+      if(h<=0)continue
+      // Cache geometry only for faces carrying water. Reclip the same bands
+      // every substep so digging a gap or overtopping immediately vents a jam.
+      face.sections??=woodSections(face.strips)
+      let loss=0
+      for(const {weight,bands} of face.sections){
+        let covered=0
+        for(const {bottom,top,width} of bands){
+          covered+=width*Math.max(0,Math.min(top,level)-Math.max(bottom,sill))
+        }
+        const blocked=covered/h, open=Math.max(.07,1-blocked)
+        loss+=1.1*weight*blocked/(open*open)
+      }
+      if(loss)flow[i]/=1+dt*loss*Math.abs(flow[i])/(2*S*h)
     }
     // A donor can only export the water it owns. Limit each outgoing face
     // exactly once so deposits displace water without creating or losing it.

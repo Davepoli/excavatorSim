@@ -8,6 +8,9 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
   const flags=new T.InstancedMesh(new T.RingGeometry(.88,1,44).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({transparent:true,opacity:.87,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide}),100)
   flags.count=0;flags.frustumCulled=false;flags.renderOrder=10;scene.add(flags)
+  const preview=new T.Mesh(new T.CylinderGeometry(1,1,1,16).rotateZ(Math.PI/2),
+    new T.MeshBasicMaterial({transparent:true,opacity:.43,depthWrite:false,toneMapped:false}))
+  preview.visible=false;preview.renderOrder=9;scene.add(preview)
   const gold=new T.Color(0xffc248),green=new T.Color(0x82ffdb),white=new T.Color(0xffffff)
   const transform=new T.Object3D(),prev=new V(),tip=new V(),contacts=[]
   let bucket,blade,uprooted
@@ -25,7 +28,7 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     world.woodMode=!world.woodMode
     $('timber').classList.toggle('on',world.woodMode)
     $('prompt').textContent=''
-    if(!world.woodMode)flags.count=0
+    if(!world.woodMode){flags.count=0;preview.visible=false}
   }
   function canReach(p){
     return Math.hypot(p.x-op.root.position.x,p.z-op.root.position.z)<=10.03*op.scale
@@ -66,7 +69,8 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     if(op.task)return
     if(timber.held){
       if(!point)return
-      const destination=point.clone();destination.y+=timber.held.radius+.21
+      const destination=point.clone(),r=timber.held.radius
+      destination.y=Math.max(point.y+r+.12,timber.supportHeight(point.x,point.z)-r*.44+.06)
       op.workWood('Place',destination,()=>timber.release())
       return
     }
@@ -83,10 +87,22 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     })
   }
   function highlight(ray,point,hide=false){
+    preview.visible=false
     if(hide){flags.count=0;return}
     selected=ray&&!timber.held?pick(ray,point):null
     flags.count=0
-    if(timber.held)return
+    if(timber.held){
+      if(!point||op.task)return
+      const {length,radius}=timber.held,yaw=timber.gripYaw
+      const offset=(.5-timber.gripAt)*length
+      const y=Math.max(point.y,timber.supportHeight(point.x,point.z))
+      preview.position.set(point.x+offset*Math.cos(yaw),y,point.z+offset*Math.sin(yaw))
+      preview.scale.set(length,radius,radius)
+      preview.rotation.y=-yaw
+      preview.material.color.setHex(op.check(point.x,point.z,true)?0xf28269:0x93f1c8)
+      preview.visible=true
+      return y+radius+.03
+    }
     for(const t of timber.byId.values()){
       if(t.state==='falling'||t.state==='held')continue
       if(t.state==='rooted'&&t.a.distanceToSquared(op.root.position)>120)continue

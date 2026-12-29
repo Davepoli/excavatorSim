@@ -22,14 +22,14 @@ export function makeProjects(sim){
     return {centre:j*N+row(x),fill:0,rise:0}
   })
   let structures=[]
-  const crossings=new Map()
+  const crossings=new Map(),woodGauges=new Map(),wood=new Map()
   // A grading cut already knows exactly which grid cells received soil.
   function placeCell(i,height){placed[i]+=height}
   // Side streams can be excavated below the original terrain and flow in
   // any direction. Record their bed and head before the first load lands.
-  function observeFill(x,z,wide=false){
+  function observeFill(x,z,wide=false,gauges=crossings){
     const k=row(x),j=row(z),i=j*N+k
-    if(k<6||k>=N-6||j<6||j>=N-6||Math.abs(cross[i])<3||water[i]<.015||crossings.has(i))return
+    if(k<6||k>=N-6||j<6||j>=N-6||Math.abs(cross[i])<3||water[i]<.015||gauges.has(i))return
     const u=(sim.flowX[i]+sim.flowX[i-1])*.5,v=(sim.flowZ[i]+sim.flowZ[i-N])*.5
     const flux=Math.hypot(u,v)
     if(flux<.004)return
@@ -46,7 +46,7 @@ export function makeProjects(sim){
     // Sample beyond the ends of a blade-width crest and its slumped
     // shoulders. Fall back to the closer gauges around a tight bend.
     const up=(wide&&gauge(-5))||gauge(-3),down=(wide&&gauge(5))||gauge(3)
-    if(up&&down)crossings.set(i,{i,up,down,base:bed[i],upDepth:water[up],downDepth:water[down],upBed:bed[up],downBed:bed[down]})
+    if(up&&down)gauges.set(i,{i,up,down,base:bed[i],upDepth:water[up],downDepth:water[down],upBed:bed[up],downBed:bed[down]})
   }
   function place(x,z,radius,volume){
     const r=Math.ceil(radius/S)
@@ -58,24 +58,70 @@ export function makeProjects(sim){
     }
   }
 
+  // Sample only operator-handled wood when Hydro refreshes its obstacles.
+  // Keep the side-stream reference from the first trunk, before the pile
+  // slows the current. Never add a log to the permanent earth-fill map.
+  function setWood(bodies){
+    wood.clear()
+    for(const t of bodies){
+      if(!t.placed||t.kind==='stump'||(t.state&&t.state!=='loose'))continue
+      const {a,b,radius}=t,dx=b.x-a.x,dz=b.z-a.z
+      const steps=Math.ceil(Math.hypot(dx,dz)/(S*.7))
+      if(!steps||!(radius>0))continue
+      const settled=!(t.va?.length()>.18||t.vb?.length()>.18)
+      for(let n=0;n<=steps;n++){
+        const f=n/steps,x=a.x+f*dx,z=a.z+f*dz,y=a.y+f*(b.y-a.y)
+        const k=row(x),j=row(z),i=j*N+k
+        if(k<6||k>=N-6||j<6||j>=N-6||y+radius<=bed[i])continue
+        // A second piece may rest on top of the wet one. A suspended
+        // trunk above the flow cannot create a dam on its own.
+        const level=bed[i]+water[i]
+        if(y-radius>level+.16)continue
+        if(Math.abs(cross[i])>=3)observeFill(x,z,true,woodGauges)
+        const w=wood.get(i)
+        if(!settled){
+          if(!w)wood.set(i,{})
+          continue
+        }
+        const wet=water[i]>.01&&y-radius<level
+        if(w?.body){
+          if(w.body!==t)w.pair=true
+          if(wet)w.wet=true
+        }else wood.set(i,{body:t,wet})
+      }
+    }
+    for(const i of woodGauges.keys())if(!wood.has(i))woodGauges.delete(i)
+  }
+  function piled(i,w){
+    if(w.pair)return true
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+      const t=wood.get(i+dz*N+dx)?.body
+      if(t&&t!==w.body)return true
+    }
+    return false
+  }
+  function sideDam(candidates,g,fill,logs=false){
+    const {i,up,down}=g
+    if(water[up]<.065)return
+    const upstream=bed[up]+water[up],downstream=bed[down]+water[down]
+    const rise=upstream-g.upBed-g.upDepth
+    // When the channel dries, spoil on the downstream gauge is no
+    // longer a water surface. Count the loss of its original depth.
+    const tail=water[down]<.005?-g.downDepth:downstream-g.downBed-g.downDepth
+    // Uniform flooding and naturally steep channels earn no dam credit.
+    if(water[up]-g.upDepth>.03&&rise>.032&&rise-tail>.03&&upstream-downstream>.08){
+      candidates.push({type:'dam',x:coord(i%N),z:coord(Math.floor(i/N)),strength:fill*(rise-tail),logs})
+    }
+  }
   function dams(candidates){
     for(const [i,g] of crossings){
-      const {up,down}=g
       const fill=bed[i]-g.base
-      if(fill<.001){
-        crossings.delete(i)
-        continue
-      }
-      if(fill<.18||placed[i]<.12||water[up]<.065)continue
-      const upstream=bed[up]+water[up],downstream=bed[down]+water[down]
-      const rise=upstream-g.upBed-g.upDepth
-      // When the channel dries, spoil on the downstream gauge is no
-      // longer a water surface. Count the loss of its original depth.
-      const tail=water[down]<.005?-g.downDepth:downstream-g.downBed-g.downDepth
-      // Uniform flooding and naturally steep channels earn no dam credit.
-      if(water[up]-g.upDepth>.03&&rise>.032&&rise-tail>.03&&upstream-downstream>.08){
-        candidates.push({type:'dam',x:coord(i%N),z:coord(Math.floor(i/N)),strength:fill*(rise-tail)})
-      }
+      if(fill<.001)crossings.delete(i)
+      else if(fill>=.18&&placed[i]>=.12)sideDam(candidates,g,fill)
+    }
+    for(const [i,g] of woodGauges){
+      const w=wood.get(i)
+      if(w?.wet&&piled(i,w))sideDam(candidates,g,2*w.body.radius,true)
     }
     for(const r of rows){
       r.fill=r.rise=0
@@ -91,17 +137,32 @@ export function makeProjects(sim){
     for(let j=6;j<N-6;j++){
       let fill=0
       for(let t=j-3;t<=j+3;t++)fill+=rows[t].fill
-      if(fill<2.1)continue
+      const up=rows[j-5],down=rows[j+5]
+      if(up.rise<=.105||up.rise-down.rise<=.065||water[up.centre]<=.1)continue
+      if(fill<2.1&&!wood.size)continue
       let width=0
       for(let k=-3;k<=3;k++){
         for(let t=j-3;t<=j+3;t++){
           if(placed[rows[t].centre+k]>.23){width++;break}
         }
       }
-      const up=rows[j-5],down=rows[j+5]
-      if(width>=5&&up.rise>.105&&up.rise-down.rise>.065&&water[up.centre]>.1){
-        const z=coord(j)
+      const z=coord(j)
+      if(fill>=2.1&&width>=5){
         candidates.push({type:'dam',x:channel(z),z,strength:fill*(up.rise-down.rise)})
+      }else if(wood.size){
+        // Apply the same wet span and upstream head tests to a timber
+        // crest. Multiple nearby samples of one log still count as one.
+        let span=0,pile=false
+        for(let k=-3;k<=3;k++){
+          for(let t=j-2;t<=j+2;t++){
+            const i=rows[t].centre+k,w=wood.get(i)
+            if(!w?.wet)continue
+            span++
+            if(!pile&&piled(i,w))pile=true
+            break
+          }
+        }
+        if(pile&&span>=5)candidates.push({type:'dam',x:channel(z),z,strength:span*S*(up.rise-down.rise),logs:true})
       }
     }
   }
@@ -222,20 +283,24 @@ export function makeProjects(sim){
       active.push({...c,time,confirmed:time===holdTime||!!prev?.confirmed})
     }
     for(const a of structures){
+      if(a.logs)continue
       a.time-=dt*2
       if(a.time>0&&!active.some(b=>a.type===b.type&&distance(a,b)<4.5))active.push(a)
     }
     structures=active
   }
-  function state(){return {placed:placed.slice(),structures:structures.map(s=>({...s})),crossings:Array.from(crossings.values(),g=>({...g}))}}
+  function state(){return {placed:placed.slice(),structures:structures.map(s=>({...s})),crossings:Array.from(crossings.values(),g=>({...g})),
+    woodGauges:Array.from(woodGauges.values(),g=>({...g}))}}
   function restore(saved){
     if(saved?.placed?.length!==bed.length)throw Error('Missing creek works')
     placed.set(saved.placed)
     crossings.clear()
     for(const g of saved.crossings||[])crossings.set(g.i,{...g})
+    wood.clear();woodGauges.clear()
+    for(const g of saved.woodGauges||[])woodGauges.set(g.i,{...g})
     structures=(saved.structures||[]).map(s=>({...s}))
   }
-  return {update,place,placeCell,observeFill,state,restore,get structures(){return structures},
+  return {update,place,placeCell,observeFill,setWood,state,restore,get structures(){return structures},
     get dams(){return structures.filter(a=>a.type==='dam'&&a.confirmed).length},
     get channels(){return structures.filter(a=>a.type==='channel'&&a.confirmed).length}}
 }

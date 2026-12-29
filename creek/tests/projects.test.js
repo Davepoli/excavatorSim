@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector3} from 'three'
 import {N,S,channel} from '../hydro.js'
 import {makeProjects,holdTime} from '../projects.js'
 import {expandGrid,saveLevel,startingLevel} from '../saves.js'
@@ -101,4 +102,73 @@ test('a dam across a dug side stream needs a local rise and loses credit after b
   h.bed[at(18,12)]=-.61
   copy.update(holdTime)
   assert.equal(copy.dams,1)
+})
+
+test('only a settled player pile that impounds water earns a main creek dam',()=>{
+  const grid=()=>new Float32Array(N*N)
+  const h={bed:grid(),water:grid(),initialWater:grid(),original:grid()}
+  const works=makeProjects(h)
+  for(let j=0;j<N;j++)for(let k=-4;k<=4;k++){
+    const i=j*N+(N-1)/2+Math.round(channel((j-(N-1)/2)*S)/S)+k
+    h.bed[i]=h.original[i]=-.4
+    h.initialWater[i]=h.water[i]=.25
+  }
+  const logs=[-.25,.25].map(z=>({
+    a:new Vector3(-2.3,-.4,z),b:new Vector3(2.3,-.4,z),radius:.28,
+    kind:'log',state:'loose',placed:true,va:new Vector3(),vb:new Vector3()
+  }))
+  works.setWood(logs)
+  works.update(holdTime)
+  assert.equal(works.dams,0,'laying the logs alone does not count')
+  // Hold the same head across each fixture to isolate attribution.
+  for(let i=0;i<N*(N-1)/2;i++)if(h.water[i])h.water[i]+=.19
+  const refresh=(seconds=holdTime)=>{
+    works.setWood(logs)
+    works.update(seconds)
+    return works.dams
+  }
+  for(const log of logs)log.placed=false
+  assert.equal(refresh(),0,'natural jams and beaver wood cannot score')
+  logs[0].placed=true
+  assert.equal(refresh(),0,'one player trunk is not a pile')
+  logs[1].placed=true
+  logs[1].va.x=.4
+  assert.equal(refresh(),0,'passing driftwood cannot score')
+  logs[1].va.x=0
+  assert.equal(refresh(holdTime-1),0)
+  assert.equal(refresh(1),1)
+  assert.ok(works.state().placed.every(q=>q===0),'wood never becomes fill')
+  logs.pop()
+  assert.equal(refresh(1),0,'hoisting one piece revokes the pile before the pond drains')
+})
+
+test('side-stream log gauges survive a save and clear when the pile is taken away',()=>{
+  const grid=()=>new Float32Array(N*N)
+  const h={bed:grid(),water:grid(),initialWater:grid(),original:grid(),flowX:grid(),flowZ:grid()}
+  const at=x=>(N*N-1)/2+Math.round(x/S)+N*24
+  const works=makeProjects(h)
+  for(let x=14;x<=22;x+=S){
+    h.bed[at(x)]=-.03*x
+    h.water[at(x)]=.12
+    h.flowX[at(x)]=.04
+  }
+  const logs=[17.5,18].map(x=>({
+    a:new Vector3(x,-.45,11),b:new Vector3(x,-.45,13),radius:.14,placed:true
+  }))
+  works.setWood(logs)
+  works.update(holdTime)
+  assert.equal(works.dams,0,'the pre-existing slope cannot count')
+  for(let x=14;x<17.5;x+=S)h.water[at(x)]+=.15
+  works.setWood(logs)
+  works.update(holdTime-1)
+  assert.equal(works.dams,0)
+  const restored=makeProjects(h)
+  restored.restore(structuredClone(works.state()))
+  restored.setWood(logs)
+  restored.update(1)
+  assert.equal(restored.dams,1)
+  restored.setWood([])
+  restored.update(1)
+  assert.equal(restored.dams,0)
+  assert.deepEqual(restored.state().woodGauges,[])
 })

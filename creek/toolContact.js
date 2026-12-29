@@ -138,8 +138,9 @@ export class BladeContact extends SteelContact{
     this.drive=drive
   }
   resolve(t,terrain,alpha,seconds){
-    if(super.resolve(t,terrain,alpha,seconds)&&this.drive.advance>0)
-      this.drive.woodLoad=Math.max(this.drive.woodLoad,.28)
+    if(!super.resolve(t,terrain,alpha,seconds))return
+    if(this.drive.advance>0)this.drive.woodLoad=Math.max(this.drive.woodLoad,.28)
+    return true
   }
   // Compare the face to the actual saw cut. A short stump can pass under
   // a raised blade. Lowering in place or reversing cannot break roots.

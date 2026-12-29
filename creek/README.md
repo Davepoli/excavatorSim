@@ -77,9 +77,16 @@ Click near the middle of the intended scoop. The assisted stroke opens the bucke
 
 For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep.
 
-To push a loose log, lower the bucket beside it and tap **Q** or **E**. Push near the middle to slide the log sideways or near an end to pivot it. Both machines check the teeth, side plates and curved back during manual swings and automatic digging. Protruding branches can still pass through the steel. Each trunk moves independently, so logs can overlap in a pile.
+To push a loose log, lower the bucket beside it and tap **Q** or **E**. Push near the middle to slide the log sideways or near an end to pivot it. Both machines check the teeth, side plates and curved back during manual swings and automatic digging. Trunks transfer the push to their neighbours and support wood stacked above them. The contact model follows the main stem, so protruding branches can still pass through the steel or other branches.
 
-Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. Timber mode handles lifting and placement separately from pushing. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods. Logs drift in deep water and restrict flow where they lodge against the bed.
+Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. The translucent preview shows how the trunk will sit over the terrain or a pile before it settles. Red means the target is out of reach. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods.
+
+### Building a log dam
+
+1. Use **Grade** on the CAT 308 and drive forward with **W** to gather several trunks. A straight push through the middle keeps them together.
+2. Choose a narrow, shallow reach. Lay a long log across the downstream side, with its ends braced against the banks. Loose wood in deep water can float away.
+3. Tuck two shorter pieces against the upstream face, low enough to close the gap beneath the long log. Place a second long trunk on top. Watch for drift and reposition pieces that roll clear.
+4. Water seeps through openings and spills over a low crest. Lift a support to reopen the flow. In High Valley, a settled pile of at least two logs you moved can earn dam credit after holding a measurable pool for 15 simulated seconds.
 
 ### Saving and sound
 
@@ -101,7 +108,7 @@ Select the chart beside the level name or press **Esc** for the three meters and
 
 The game scores the entire valley together. You can concentrate on one bank or connect several ponds. In Forest Creek and Logged Valley, new wetland earns all 35 water points. In High Valley, area earns up to 17 points. Six working structures earn up to 18 more.
 
-**High Valley** requires at least two separate dams and one channel. Choose any combination of dams and channels for the remaining three. A dam has to back up water behind your fill. You can use the main creek or an already flowing side stream. For a channel, open an inlet from a pool through a bank into new shallows, or bring a hillside spring to the creek. Each structure must work for 15 simulated seconds to earn credit. Closely spaced cuts may register as one structure. A breach or dry inlet can cost points. Check the chart for pending work.
+**High Valley** requires at least two separate dams and one channel. Choose any combination of dams and channels for the remaining three. A dam has to back up water behind your soil or timber. You can use the main creek or an already flowing side stream. For a channel, open an inlet from a pool through a bank into new shallows, or bring a hillside spring to the creek. Each structure must work for 15 simulated seconds to earn credit. Closely spaced cuts may register as one structure. A breach or dry inlet can cost points. Check the chart for pending work.
 
 In both logged levels, plant and wildlife points scale with the fraction of the wetland area target reached. Recovering banks contribute up to four early plant points, tapering away as the other plant goals fill. When water recedes, plants die, trees fall or ducks fly off, progress can drop. The eagle does not earn points.
 
