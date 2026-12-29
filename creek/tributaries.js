@@ -1,3 +1,4 @@
+import {makeIce} from './ice.js'
 import {makeSoilWater} from './soilWater.js'
 import {makeClimate} from './weather.js'
 // Old watercourses run east from two perched aquifers. Both the buried
@@ -84,7 +85,7 @@ export function makeWatershed(h,N,S){
   const totals={rain:0,springs:0,infiltration:0,absorbed:0,evaporated:0,snow:0,melt:0,
     sublimated:0,seeped:0,percolated:0,soilDrying:0}
   h.surfaceLoss=0
-  const ground=makeSoilWater(h,N,S,totals)
+  const ground=makeSoilWater(h,N,S,totals),ice=makeIce(h,N,S)
   function rainfall(dt){
     const amount=sky.advance(dt)
     sky.leaves(dt)
@@ -213,7 +214,7 @@ export function makeWatershed(h,N,S){
         // The gravel reach already has its own fast absorption term.
         // A placed lining must protect it as well as ordinary pore storage.
         const conductance=Math.min(1,h.geology?.intake[i]??1)
-        water[i]=Math.max(0,depth-dt*rate*conductance)
+        water[i]=Math.max(0,depth-dt*rate*conductance*(1-.66*climate.frost))
         const loss=depth-water[i]
         soaked+=loss
         sat=Math.min(1,sat+loss/0.058)
@@ -243,6 +244,7 @@ export function makeWatershed(h,N,S){
   }
   function advance(dt){
     const drainage=rainfall(dt)
+    ice.advance(dt)
     h.springRate=0
     for(let j=0;j<sites.length;j++){
       const s=sites[j],bed=beds[j]
@@ -253,13 +255,14 @@ export function makeWatershed(h,N,S){
     }
   }
   function state(){
-    return {...sky.state(),soil,ground:ground.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
+    return {...sky.state(),soil,ground:ground.state(),ice:ice.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
       moist:beds.map(b=>Array.from(b.moist)),sites:sites.map(({spots,...site})=>structuredClone(site))}
   }
   function restore(saved,tick){
     sky.restore(saved||{},tick)
     Object.assign(totals,saved?.totals)
     ground.restore(saved?.ground)
+    ice.restore(saved?.ice)
     if(!saved)return
     soil=saved.soil??0
     h.rainRate=saved.rainRate??0;h.springRate=saved.springRate??0

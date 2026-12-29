@@ -155,7 +155,7 @@ export function buildWorld(scene,renderer,sim){
   const layer=new T.BufferAttribute(sim.geology?.tint??new Float32Array(N*N*4),4)
   land.setAttribute('layer',layer)
   const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
-  const silt=new T.BufferAttribute(new Float32Array(N*N*2),2)
+  const silt=new T.BufferAttribute(new Float32Array(N*N*3),3)
   river.setAttribute('silt',silt)
   land.setAttribute('soil',soil);river.setAttribute('fluid',fluid)
   const gp=land.attributes.position,wp=river.attributes.position
@@ -285,18 +285,18 @@ export function buildWorld(scene,renderer,sim){
   const waterMat=new T.ShaderMaterial({
     uniforms:{clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:`attribute vec4 fluid;attribute vec2 silt;varying vec2 turbidity;
+    vertexShader:`attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;
       void main(){
         turbidity=silt;f=fluid;vPos=position;
-        vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x);
+        vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         projected=reflection*vec4(vPos,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying vec2 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
+    varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -363,7 +363,19 @@ export function buildWorld(scene,renderer,sim){
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
       tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
-      gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98));
+      float alpha=clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98);
+      if(turbidity.z>.001){
+        // Stationary, wind-scoured frost over blue ice. Keep a little
+        // reflected sky on the clear patches between crystals.
+        vec3 crystal=texture2D(normalTex,uv*.45).xyz;
+        float mist=texture2D(siltTex,uv*.21).r;
+        float rim=smoothstep(.04,.31,abs(crystal.x-crystal.y));
+        float skin=smoothstep(.02,.81,turbidity.z+.57*(mist-.19));
+        vec3 glaze=mix(vec3(.135,.29,.36),vec3(.70,.84,.91),clamp(.20+mist+rim*.48,0.,1.));
+        tone=mix(tone,glaze+sky*.09,skin*.97);
+        alpha=mix(alpha,.96,skin);
+      }
+      gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
@@ -379,7 +391,7 @@ export function buildWorld(scene,renderer,sim){
       // Convert suspended volume per unit area to concentration before
       // interpolation. A nearly dry vertex should not tint the whole bank.
       const concentration=sediment&&d>.003?Math.min(.02,Math.max(0,sediment[i]/d)):0
-      silt.setXY(i,sim.turbidity[i],concentration)
+      silt.setXYZ(i,sim.turbidity[i],concentration,sim.ice[i])
       if(dirty){gp.setY(i,bed[i]);margin.setW(i,deposit)}
       soil.setXY(i,wet[i],Math.abs(bed[i]-original[i]-deposit))
       if(sim.logged)margin.setXY(i,sim.recovery[i],sim.bankDamp[i])
@@ -408,7 +420,7 @@ export function buildWorld(scene,renderer,sim){
     air.update(camera)
     rain.value=sim.rain*(c.storm?.98:.64)
     overcast.value=c.cloud
-    sun.intensity=3.5-2.15*c.cloud-.66*c.winter+.48*c.flash
+    sun.intensity=3.5+.47*c.heat-2.15*c.cloud-.66*c.winter+.48*c.flash
     ambient.intensity=1.47-.27*c.cloud+.76*c.flash
     scene.fog.color.lerpColors(fairFog,mist,c.cloud)
     scene.fog.density*=1+.34*c.cloud+.31*c.storm

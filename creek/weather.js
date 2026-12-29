@@ -20,22 +20,46 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
     return seed/4294967296
   }
+  // Random starts within seasonal windows (seconds at 1x). Keep the queue
+  // short: only the next two fronts are rolled, including across a year end.
+  // The summer gap leaves a real interval for hot banks to dry between bursts.
+  // [earliest, latest, minimum duration, maximum duration, any storm odds, flood odds, chance of skipping]
+  const windows=[
+    [[245,405,102,156,0,0],[579,712,90,156,0,0],[891,1015,94,153,.13,.012,.16]],
+    [[19,71,38,66,.14,.01,.17],[171,235,59,94,.76,.10],
+      [845,974,36,64,.25,.02],[1055,1113,41,77,.19,.015,.29]],
+    [[53,171,126,185,.055,.01],[392,460,85,134,.06,.008,.23],[885,995,122,184,.08,.01]],
+    [[59,178,129,196,0,0],[438,590,158,221,0,0,.15],[865,981,128,203,0,0]]
+  ]
   function schedule(after,first=false,returning=false){
-    const summer=seasonAt(after)===1
-    const dry=!first&&random()<(summer?.44:.095)
-    const gap=returning?60+60*random():first?295+145*random():
-      dry?570+random()*350:125+random()*(summer?295:210)
-    const start=after+gap,season=seasonAt(start),odds=random()
-    const kind=first?'rain':season===3?'snow':odds<.035?'flood':
-      odds<(season===1?.36:.20)?'storm':'rain'
-    const duration=(kind==='storm'?72:kind==='flood'?135:128)+random()*87
-    // Integrate a half-sine pulse. Longer light rain should not have a
-    // storm's total depth. Millimetres here are liquid equivalent.
-    const mm=kind==='flood'?36+random()*18:kind==='storm'?13+random()*12:
-      kind==='snow'?9+random()*9:2.7+random()*1.5
+    let start,duration,storm=0,flood=0
+    if(returning){
+      start=after+60+60*random()
+      duration=90+random()*54
+    }else{
+      let part=Math.floor(after/seasonSeconds)
+      for(;;part++){
+        const origin=part*seasonSeconds
+        const window=windows[part%4].find(([lo,,,,,,skip])=>
+          origin+lo>after+12&&(!skip||random()>=skip))
+        if(!window)continue
+        const [lo,hi,short,long,thunder,heavy]=window
+        start=origin+lo+(hi-lo)*random()
+        duration=short+(long-short)*random()
+        storm=thunder;flood=heavy
+        break
+      }
+    }
+    const season=seasonAt(start),odds=random()
+    const kind=season===3?'snow':first?'rain':odds<flood?'flood':odds<storm?'storm':'rain'
+    // Storms concentrate a large share of summer rain into short events.
+    // These are scaled game depths, in mm of liquid water equivalent.
+    const mm=kind==='flood'?24+random()*14:kind==='storm'?8+random()*7:
+      kind==='snow'?3.2+random()*3.4:season===1?1.1+random()*1.5:
+      season===2?2+random()*1.6:2.7+random()*1.5
     const intensity=mm*.001*Math.PI/(2*duration)
     return {start,duration,intensity,kind,windAngle:random()*Math.PI*2,
-      strike:14+random()*17,gustAt:duration*(.35+.3*random()),force:.66+random()*.34}
+      strike:10+random()*13,gustAt:duration*(.35+.3*random()),force:.66+random()*.34}
   }
   let showers=[]
   function refill(){
@@ -66,7 +90,18 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.autumn=smooth((phase-1.88)/.43)*(1-smooth((phase-2.85)/.32))
     c.leafFall=season===2?smooth((phase-2)/.4)*smooth((3-phase)/.23):0
     c.winter=t<seasonSeconds?0:season===3?smooth((phase-3)*6):1-smooth(phase*6)
-    c.drought=smooth((c.dryFor-440)/220)*(1-c.winter)
+    const part=phase-season
+    const summer=season===1?smooth(part*6)*smooth((1-part)*6):0
+    c.drought=smooth((c.dryFor-440+summer*270)/(220-summer*80))*(1-c.winter)
+    // An inland valley, with temperature in °C. Clouds cool hot afternoons.
+    const cycle=Math.sin(part*Math.PI)
+    const normal=season===0?2+19*smooth(part):season===1?21+7*cycle:
+      season===2?21-22*smooth(part):-1-5*cycle+3*smooth((part-.85)/.15)
+    c.temperature=normal+5*summer*c.drought+1.6*Math.sin(t*.028)-c.cloud*(season===3?1:6)
+    if(kind==='snow'&&wet)c.temperature=Math.min(-.5,c.temperature)
+    c.frost=smooth(-c.temperature/5)
+    c.heat=smooth((c.temperature-21)/12)
+    if(season===3)c.drought=0
     c.thaw=season===0&&c.pack>0
     c.snowCover=clamp(c.pack/.014)
     // Buds open through the thaw, peak mid-spring and fade before summer.
@@ -77,7 +112,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     const hour=(9+t/1800)%24
     c.morning=smooth((hour-4.5)/1.8)*smooth((10.7-hour)/2.3)*(1-wave)*(1-c.drought)
     c.condition=wet?frontNames[kind]:c.thaw?'Snowmelt':c.surge>.56?'High water':
-      c.drought>.2?'Dry spell':c.cloud>.17?'Cloudy':'Clear'
+      c.frost>.08?'Frost':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
   }
   describe()
   function advance(dt){

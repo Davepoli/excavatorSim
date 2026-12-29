@@ -158,3 +158,46 @@ test('spring blossoms follow the calendar, snowpack and saved time without consu
   assert.equal(bloom(4.32,.02),0)
   assert.equal(bloom(4.32),1)
 })
+
+test('summer bursts leave a hot dry interval, autumn clears, winter brings snow',()=>{
+  let storms=0,heavy=0,showers=0
+  for(let seed=1;seed<=60;seed++){
+    const {weather,c}=valley(seed*2654435761)
+    let dry=0,hot=0,sun=0,snow=0,autumnRain=0
+    for(let i=0;i<4*seasonSeconds;i++){
+      weather.advance(1)
+      if(c.season==='Summer'){
+        if(c.drought>.2&&!c.active)dry++
+        if(c.temperature>=30)hot++
+        if(c.active&&c.time-c.front.start<1){
+          if(c.front.kind==='storm')storms++
+          else if(c.front.kind==='flood')heavy++
+          else showers++
+        }
+      }
+      if(c.season==='Autumn'){
+        if(c.active)autumnRain++
+        else if(c.cloud<.1)sun++
+      }
+      if(c.season==='Winter'&&c.active){
+        assert.ok(c.snow>0&&c.temperature<0)
+        snow++
+      }
+    }
+    assert.ok(dry>290&&hot>160)
+    assert.ok(autumnRain>200&&sun>500)
+    assert.ok(snow>200&&c.pack>0)
+  }
+  assert.ok(heavy>0&&heavy<storms&&storms<showers)
+})
+
+test('old winter saves with no pending events get snow while an active storm survives loading',()=>{
+  const {weather,c}=valley()
+  weather.restore({time:3900,event:2,showers:[]})
+  assert.equal(c.front.kind,'snow')
+  const active={kind:'rain',start:3880,duration:145,intensity:.00006}
+  weather.restore({time:3900,event:0,showers:[active]})
+  assert.deepEqual(c.front,active)
+  assert.ok(c.active)
+  assert.equal(c.forecast()[1].kind,'snow')
+})

@@ -53,7 +53,7 @@ export function makeSoilWater(h,N,S,totals){
     if(pending<4)return
     const elapsed=pending
     pending=0
-    const heat=(1+.38*Number(c.season==='Summer')+1.6*c.drought)*(1-.82*c.winter)
+    const heat=(1+.38*Number(c.season==='Summer')+1.6*c.drought+1.85*(c.heat||0))*(1-.82*c.winter)
     const drying=heat*(1-.92*h.rain)*(1-.87*c.snowCover)
     const drainFraction=1-exp(-elapsed/9800)
     let evaporated=0,seeped=0,drained=0,transpired=0
@@ -72,8 +72,8 @@ export function makeSoilWater(h,N,S,totals){
       const compact=min(1,rutDepth[i]*9)
       const wind=1-.59*trees
       if(d>0){
-        const air=elapsed*.00000076*drying*wind
-        const seep=min(max(0,pores-s),elapsed*.00000245*free*perm*(1-.64*compact)*(1-.65*c.winter))
+        const air=elapsed*.00000076*drying*wind*(1-.91*(h.ice?.[i]||0))
+        const seep=min(max(0,pores-s),elapsed*.00000245*free*perm*(1-.64*compact)*(1-.65*c.winter)*(1-.5*(c.frost||0)))
         const loss=air+seep
         if(loss>0){
           water[i]=max(0,d-loss)

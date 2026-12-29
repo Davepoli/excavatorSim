@@ -66,6 +66,7 @@ export function makeGrader(sim,blade,root){
       if(!total)continue
       const before=bed[i]
       bed[i]-=shave
+      if(sim.iceActive)sim.ice[i]=0
       sim.geology?.take(i,before,bed[i],amounts)
       const amount=before-bed[i]
       removed+=amount
@@ -83,6 +84,7 @@ export function makeGrader(sim,blade,root){
       sim.projects?.observeFill(f.x,f.z,true)
       const before=bed[i]
       bed[i]+=f.add
+      if(sim.iceActive)sim.ice[i]=0
       f.before=before
       const gain=bed[i]-before
       balance-=gain

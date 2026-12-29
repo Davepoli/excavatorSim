@@ -436,6 +436,15 @@ export class Hydro {
         }
       }
     }
+    // Ice drag is applied once to each shared face before flux limiting.
+    // Water beneath the cover can still move through a dam or spillway.
+    if(this.iceActive){
+      const cover=this.ice
+      for(let i=0;i<count;i++){
+        if(fx[i]&&i%N<N-1)fx[i]/=1+dt*1.6*(cover[i]+cover[i+1])
+        if(fz[i]&&i<last)fz[i]/=1+dt*1.6*(cover[i]+cover[i+N])
+      }
+    }
     // Apply quadratic form drag to the shared face flux, never to the water
     // storage or soil. Both the gap beneath a trunk and water spilling over
     // it remain open. A small residual aperture represents leaks in a jam.
@@ -515,6 +524,7 @@ export class Hydro {
       const k=Math.round(tx/S+half),j=Math.round(tz/S+half)
       if(k<4||j<4||k>=N-4||j>=N-4)continue
       const i=k+j*N
+      if(this.iceActive)this.ice[i]=0
       this.geology?.compact(i,.65)
       const softness=this.wet[i],limit=(.024+.145*softness)*scale
       const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)*(this.geology?.bite[i]??1)
@@ -615,6 +625,7 @@ export class Hydro {
         const delta=before-field[i]
         if(!(delta>0))continue
         moved+=delta*area
+        if(this.iceActive)this.ice[i]=0
         if(liquid)sediment+=this._withdraw(i,k,j,before)*area
         else{
           this.geology?.take(i,before,field[i],this.lastSoil)
@@ -698,6 +709,7 @@ export class Hydro {
       const after=water[i], change=Math.abs(after-before)
       rounding+=share-change  // carry Float32 rounding to the next cell
       if(!change)continue
+      if(this.iceActive)this.ice[i]=0
       moved+=change
       if(scoop){
         sediment+=this._withdraw(i,k,j,before)
@@ -758,6 +770,7 @@ export class Hydro {
       this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
       const floor=this.original[i]-4.4
       bed[i]=sign>0 ? before+delta : Math.max(floor,before-delta*(this.geology?.bite[i]??1))
+      if(this.iceActive&&before!==bed[i])this.ice[i]=0
       if(sign>0){
         this.geology?.place(i,before,bed[i],mix)
         if(spread)this.projects?.placeCell(i,bed[i]-before)

@@ -116,6 +116,7 @@ export function makeSurvey(sim,camera,op,track){
     const layer=sim.geology?.inspect(i)
     const wet=Math.round(100*sim.soilWater[i]/(layer?.capacity??capacity))
     let text=d>.003?'Depth '+d.toFixed(3)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
+    if(d>.003&&sim.ice?.[i]>.01)text+=' · Ice '+Math.round(100*sim.ice[i])+'%'
     if(d<=.003&&sim.moisture(x,z)>.53)text+=' · Damp soil'
     text+=' · Soil moisture '+Math.min(100,wet)+'%'
     const loss=sample(sim.lossRate,x,z)
