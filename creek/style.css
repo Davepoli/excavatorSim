@@ -182,10 +182,14 @@ nav{scale:.66}
 #valleys{display:grid;gap:9px;overflow:auto;max-height:47dvh;margin:17px -3px 14px;padding:3px}
 .valley{display:flex;gap:8px;align-items:center;min-width:0}
 .valley>strong{flex:1;overflow-wrap:anywhere}
-#valleys .chooseValley{min-width:0;flex:1;gap:13px;padding:8px;justify-content:start;text-align:left;background-color:#ffffff07}
-#valleys .chooseValley:hover{background:#ffffff14}
+#valleys .chooseValley{min-width:0;flex:1;gap:13px;padding:8px;display:flex;align-items:center;justify-content:start;text-align:left;background-color:#ffffff07;border-radius:8px}
+#valleys button.chooseValley:hover{background:#ffffff14}
+.valley small{display:block;color:#b4c6be;font-size:11px;font-weight:450;margin-top:4px}
+.currentSave{display:inline-block;margin-left:6px;color:var(--amber);font-size:11px;font-weight:550}
 .saveInfo{display:grid;gap:4px;min-width:0;padding:2px;font-size:11px;color:#b4c6be;font-weight:450}
 .saveInfo strong{font-size:14px;overflow-wrap:anywhere;color:white}
+.saveSource{display:inline-block;margin-right:6px;color:#a6d9cd;font-size:10px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+#valleys .copySave,#valleys .overwriteSave{padding:9px;color:var(--amber);font-size:12px}
 .saveInfo b{font-weight:550}
 .chooseValley img{width:86px;height:56px;object-fit:cover;border-radius:4px}
 #valleys .removeSave{padding:9px;border:none;color:#b9c9c4}

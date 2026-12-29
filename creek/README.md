@@ -95,9 +95,31 @@ The simulation uses flow through an opening as a cue for repairs. This approxima
 
 ### Saving and sound
 
-Finish the current stroke and press **Esc → Save**, type a name, then choose **Save game**. Each save is a new snapshot, even if the name is reused. Choose **Esc → Load** and select a thumbnail to open that valley. The list shows names, dates, restoration progress, wetland area and in-game times. Save first to keep changes to the current valley. The trash icon asks for confirmation before removing a named save.
+Finish the current stroke and press **Esc → Save**. Type a name and choose **Save game** to create a separate snapshot, even if another valley has that name. To continue in the same slot, select **Overwrite** beside the exact save and confirm the name and date. **Current** marks the save you most recently loaded or wrote. Overwriting replaces that snapshot, so create a new save first if you want to keep both versions.
 
-Version 6 snapshots include difficulty, the selected excavator, rain and aquifer state, spring tracking, pioneer trees, bank recovery, terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. The game rechecks working dams and channels from the loaded terrain and flow. Earlier 90 m maps retain their excavations in the centre of the expanded terrain. Logged Valley saves from before version 5 use their original flow and terrain without the spring projects. Legacy quicksaves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules. Saves use browser storage on this device. Stay in the same browser and at the same address. The local server and standalone file have separate storage. Clearing site data removes local saves.
+Choose **Esc → Load** and select a thumbnail to open a valley. Save first to keep changes to the current game. The trash icon asks for confirmation before removing a named save.
+
+#### Where saves live
+
+Running `npm start` in the `creek` directory starts a local server and creates a per-user SQLite database on first launch. New saves are marked **Disk**. Reopening the game in another browser or changing the port still uses the same database. Clearing browser data leaves disk saves intact. Anyone with access to this local server on the computer can open its saves.
+
+Older **Browser** entries remain available in the original browser profile at the original address. In **Esc → Load**, choose **Copy to disk** to create a SQLite copy while keeping the original. Overwrite and delete affect only the selected entry. The standalone HTML file and static sites use browser storage exclusively. Clearing site data can remove those saves. There is no autosave or cloud sync.
+
+The launcher prints the database location on startup. To back up all disk saves, stop the server and copy this file somewhere safe.
+
+| Platform | Default file |
+| --- | --- |
+| macOS | `~/Library/Application Support/Blackpine Creek/saves.sqlite` |
+| Windows | `%LOCALAPPDATA%\Blackpine Creek\saves.sqlite` |
+| Linux | `$XDG_DATA_HOME/blackpine-creek/saves.sqlite` or `~/.local/share/blackpine-creek/saves.sqlite` |
+
+You can select a different file with `npm start -- --database "/absolute/path/to/saves.sqlite"`. Keep it outside the repository. A fresh clone uses the existing per-user database on that computer.
+
+#### Save compatibility
+
+Version 6 snapshots include difficulty, the selected excavator, rain and aquifer state, spring tracking, pioneer trees, bank recovery, terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. The game rechecks working dams and channels from the loaded terrain and flow. Earlier 90 m maps retain their excavations in the centre of the expanded terrain. Logged Valley saves from before version 5 use their original flow and terrain without the spring projects. Legacy quicksaves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules.
+
+#### Sound
 
 Press **M** to enable audio. Engine pitch and load follow the controls. Hydraulics, travel, soil, splashes and wildlife have separate sounds. Nearby current and height changes drive the stream and rapids mix. Rain taps follow the showers. The cab filters exterior sounds. Pause and hidden tabs mute the game.
 
@@ -137,7 +159,7 @@ The simulation uses metres and seconds. Water flows between cells on a 209 by 20
 
 ## Development
 
-From this directory use Node 20+, npm and Python 3.
+From this directory use Node 20+, npm and Python 3.8+ with the standard sqlite3 module. The local server and its integration test need loopback networking. If your Python command is `python`, you can run `python server.py` directly.
 
 ```sh
 npm ci

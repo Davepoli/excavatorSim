@@ -1,5 +1,23 @@
-// Named snapshots share a database with a lightweight catalogue. Fetching
-// a list of names never deserializes every valley's seven simulation grids.
+import {encodeSave,decodeSave} from './saveCodec.js'
+
+// Only the local launcher adds this marker. Static hosts and the standalone
+// game never contact a server for saves. Preserve numeric IndexedDB keys
+// across reloads even when SQLite has a snapshot with the same row number.
+const onDisk=typeof document!=='undefined' &&
+  document.querySelector('meta[name="blackpine-storage"]')?.content==='sqlite'
+const diskId=id=>typeof id==='string' && /^db:[1-9][0-9]*$/.test(id)
+async function disk(method,id,body){
+  if(!onDisk)throw Error('Local save server unavailable')
+  const headers={'X-Blackpine':'1'}
+  if(body)headers['Content-Type']='application/json'
+  const response=await fetch('/api/saves'+(id?'/'+id.slice(3):''),{
+    method,headers,body,cache:'no-store',mode:'same-origin',redirect:'error'
+  })
+  if(!response.ok)throw Error('Save request failed ('+response.status+')')
+  return id && method==='GET'?decodeSave(await response.text()):response.json()
+}
+
+// Fetching a catalogue never deserializes the valleys' simulation grids.
 const oldSlots=[
   ['blackpine-wood-v2','Previous quicksave'],
   ['blackpine-save-v1','Original valley']
@@ -32,14 +50,33 @@ async function access(stores,mode,run){
     tx.oncomplete=()=>resolve(req.result)
   })
 }
-export async function saveGame(meta,data){
+export async function saveGame(meta,data,target=null){
+  if(diskId(target)||(target===null&&onDisk)){
+    const {id}=await disk(target?'PUT':'POST',target,encodeSave({meta,data}))
+    if(!diskId(id)||(target&&target!==id))throw Error('Missing local save ID')
+    return id
+  }
+  if(target!==null&&!Number.isSafeInteger(target))throw Error('Invalid browser save')
   return access(['valleys','catalogue'],'readwrite',tx=>{
-    const req=tx.objectStore('valleys').add(data)
-    req.onsuccess=()=>tx.objectStore('catalogue').add({...meta,id:req.result},req.result)
+    const valleys=tx.objectStore('valleys'),catalogue=tx.objectStore('catalogue')
+    if(target!==null){
+      // Check and replace in one transaction. A different tab may have
+      // deleted the chosen slot since this menu was opened.
+      const req=valleys.getKey(target)
+      req.onsuccess=()=>{
+        if(req.result===undefined){tx.abort();return}
+        valleys.put(data,target)
+        catalogue.put({...meta,id:target},target)
+      }
+      return req
+    }
+    const req=valleys.add(data)
+    req.onsuccess=()=>catalogue.add({...meta,id:req.result},req.result)
     return req
   })
 }
 export function deleteGame(id){
+  if(diskId(id))return disk('DELETE',id)
   return access(['valleys','catalogue'],'readwrite',tx=>{
     tx.objectStore('catalogue').delete(id)
     return tx.objectStore('valleys').delete(id)
@@ -50,12 +87,19 @@ export async function savedGames(){
     try{return localStorage.getItem(id)?[{id,name}]:[]}
     catch{return []}
   })
-  let items=[]
-  try{items=await access(['catalogue'],'readonly',tx=>tx.objectStore('catalogue').getAll())}
-  catch(error){if(!old.length)throw error}
-  return items.reverse().concat(old)
+  // Keep the other catalogue usable if the server is down or IndexedDB
+  // is unavailable in this browser profile.
+  const [local,browser]=await Promise.allSettled([
+    onDisk?disk('GET'):[],
+    access(['catalogue'],'readonly',tx=>tx.objectStore('catalogue').getAll())
+  ])
+  const items=[...(local.value??[]),...(browser.value??[]).sort((a,b)=>b.date-a.date),...old]
+  const warning=local.status==='rejected'?'Disk saves unavailable. Check that the local game server is running.':
+    browser.status==='rejected'?'Browser saves unavailable. Check site storage permissions.':''
+  return {items,warning}
 }
 export async function readGame(id){
+  if(diskId(id))return disk('GET',id)
   if(oldSlots.some(([slot])=>slot===id)){
     const data=JSON.parse(localStorage.getItem(id))
     if(data)data.arrays=data.arrays.map(encoded=>new Float32Array(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer))
@@ -119,7 +163,7 @@ export function preview(renderer,scene,camera){
 export function saveMenu({snapshot,back,finish}){
   const $=id=>document.getElementById(id)
   const list=$('valleys'),name=$('saveName'),form=$('saveForm'),notice=$('saveNotice')
-  let revision=0,busy=false
+  let revision=0,busy=false,active=null
   function leave(){
     if(busy)return
     revision++
@@ -127,19 +171,19 @@ export function saveMenu({snapshot,back,finish}){
   }
   $('saveBack').onclick=leave
   name.oninput=()=>{$('saveNow').disabled=!name.value.trim()}
-  form.onsubmit=async e=>{
-    e.preventDefault()
-    const title=name.value.trim()
+  form.onsubmit=e=>{e.preventDefault();write(name.value.trim())}
+  async function write(title,target=null){
     if(busy||!title)return
     busy=true
+    const local=target===null?onDisk:diskId(target)
     $('saveNow').disabled=$('saveBack').disabled=name.disabled=true
     notice.textContent='Saving…'
     try{
       const {meta,data}=snapshot()
-      await saveGame({...meta,name:title,date:Date.now()},data)
-      finish(title)
-    }catch{notice.textContent='Could not save this valley. Check available space and browser storage access.'}
-    finally{busy=false;$('saveNow').disabled=$('saveBack').disabled=name.disabled=false}
+      active=await saveGame({...meta,name:title,date:Date.now()},data,target)
+      finish(title,local)
+    }catch{notice.textContent=local?'Could not save to disk. Check the local server and available space.':'Could not save this valley. Check available space and browser storage access.'}
+    finally{busy=false;$('saveBack').disabled=name.disabled=false;name.oninput()}
   }
   function element(tag,text,cls){
     const node=document.createElement(tag)
@@ -147,21 +191,48 @@ export function saveMenu({snapshot,back,finish}){
     if(cls)node.className=cls
     return node
   }
-  function row(item){
+  function row(item,saving){
     const entry=element('div','','valley')
-    const pick=element('button','','chooseValley')
-    if(item.image){
+    const pick=element(saving?'div':'button','','chooseValley')
+    if(item.image?.startsWith('data:image/jpeg;base64,')){
       const img=element('img','')
       img.src=item.image;img.alt=''
       pick.append(img)
     }
     const text=element('span','','saveInfo')
-    text.append(element('strong',item.name))
+    const local=diskId(item.id)
+    const title=element('strong',item.name)
+    if(onDisk)title.prepend(element('span',local?'Disk':'Browser','saveSource'))
+    if(active===item.id)title.append(element('span','Current','currentSave'))
+    text.append(title)
+    const date=item.date?new Date(item.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'}):''
     if(item.date){
-      const date=new Date(item.date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})
       text.append(element('span',(item.level==='expert'?'Expert':item.level==='logged-v1'?'Logged · Original':item.level==='logged'?'Logged':'Classic')+(item.compact?' · CAT 308':'')+' · '+date),element('b',item.progress+'% restored · '+item.area+' m² · '+item.clock))
     }else text.append(element('span','Earlier version · progress recalculated on load'))
     pick.append(text)
+    entry.append(pick)
+    list.append(entry)
+    function confirmAction(label,action){
+      if(busy)return
+      const cancel=element('button','Cancel')
+      const confirm=element('button',label,'danger')
+      const source=onDisk?(local?'disk':'browser')+' copy of ':''
+      const actions=[...entry.children]
+      const prompt=element('strong',label+' '+source+'“'+item.name+'”?')
+      if(date)prompt.append(element('small',date))
+      // The first button occupied the far right. A double-click there
+      // should cancel the prompt, never confirm an overwrite or deletion.
+      entry.replaceChildren(prompt,confirm,cancel)
+      cancel.focus()
+      cancel.onclick=()=>entry.replaceChildren(...actions)
+      confirm.onclick=()=>{if(!busy)action()}
+    }
+    if(saving){
+      const replace=element('button','Overwrite','overwriteSave')
+      replace.onclick=()=>confirmAction('Overwrite',()=>write(item.name,item.id))
+      entry.append(replace)
+      return
+    }
     pick.onclick=async()=>{
       if(busy)return
       busy=true
@@ -172,53 +243,65 @@ export function saveMenu({snapshot,back,finish}){
         queueLoad(item.id,saveLevel(data))
       }catch{notice.textContent='Unable to open this save. Your running valley is still here.';busy=false}
     }
-    entry.append(pick)
-    if(typeof item.id==='number'){
+    if(onDisk&&!local){
+      const copy=element('button','Copy to disk','copySave')
+      copy.title='Keep the browser original and create a SQLite copy'
+      copy.onclick=async()=>{
+        if(busy)return
+        busy=true
+        copy.disabled=true
+        notice.textContent='Copying to disk…'
+        try{
+          const {id,...meta}=item
+          const data=await readGame(id)
+          await saveGame(meta,data)
+          await show(false)
+          list.scrollTop=0
+          if(!notice.textContent)notice.textContent='Copied “'+item.name+'” to disk. The browser original is unchanged.'
+        }catch{notice.textContent='Could not copy this save. The browser original is unchanged.'}
+        finally{busy=false;copy.disabled=false}
+      }
+      entry.append(copy)
+    }
+    if(local||typeof item.id==='number'){
       const remove=element('button','','removeSave')
       remove.setAttribute('aria-label','Delete '+item.name)
       remove.title='Delete save'
       remove.innerHTML='<svg><use href="#trash"/></svg>'
-      remove.onclick=()=>{
-        if(busy)return
-        const cancel=element('button','Cancel')
-        const confirm=element('button','Delete','danger')
-        entry.replaceChildren(element('strong','Delete “'+item.name+'”?'),cancel,confirm)
-        cancel.focus()
-        cancel.onclick=()=>entry.replaceChildren(pick,remove)
-        confirm.onclick=async()=>{
-          if(busy)return
-          busy=true
-          try{
-            await deleteGame(item.id)
-            entry.remove()
-            if(!list.children.length)notice.textContent='No saved valleys yet.'
-          }catch{notice.textContent='Could not delete this save.'}
-          finally{busy=false}
-        }
-      }
+      remove.onclick=()=>confirmAction('Delete',async()=>{
+        busy=true
+        try{
+          await deleteGame(item.id)
+          if(active===item.id)active=null
+          entry.remove()
+          notice.textContent=list.children.length?'':'No saved valleys yet.'
+        }catch{notice.textContent='Could not delete this save.'}
+        finally{busy=false}
+      })
       entry.append(remove)
     }
-    list.append(entry)
   }
   async function show(saving){
     const current=++revision
     $('heading').textContent=saving?'Save game':'Load game'
-    $('summary').textContent=saving?'Create a new save in this browser. Earlier saves stay intact.':'Select a valley to load. This replaces any unsaved progress in the current game.'
+    $('summary').textContent=saving?
+      (onDisk?'New saves go to SQLite on this computer.':'New saves stay in this browser.')+' Choose Overwrite to replace a specific save.':
+      'Select a valley to load. This replaces any unsaved progress in the current game.'
     form.hidden=!saving
-    list.hidden=saving
+    list.hidden=true
     list.replaceChildren()
-    notice.textContent=''
+    notice.textContent='Finding saved valleys…'
     if(saving){
       name.value='';name.oninput();name.focus()
-    }else{
-      notice.textContent='Finding saved valleys…'
-      try{
-        const items=await savedGames()
-        if(current!==revision)return
-        notice.textContent=items.length?'':'No saved valleys yet.'
-        items.forEach(row)
-      }catch{notice.textContent='Allow local storage to view your saved valleys.'}
     }
+    try{
+      const {items,warning}=await savedGames()
+      if(current!==revision)return
+      const slots=saving?items.filter(item=>diskId(item.id)||typeof item.id==='number'):items
+      if(!saving||!busy)notice.textContent=warning||(!saving&&!slots.length?'No saved valleys yet.':'')
+      slots.forEach(item=>row(item,saving))
+      list.hidden=!slots.length
+    }catch{if(current===revision)notice.textContent='Unable to list saved valleys.'}
   }
-  return {show,leave,get busy(){return busy}}
+  return {show,leave,loaded(id){active=id},get busy(){return busy}}
 }
