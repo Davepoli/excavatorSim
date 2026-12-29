@@ -27,7 +27,7 @@ export function operator(scene,sim,world,message,keys){
     house.rotation.y=-.09
   }
   rest()
-  let water=0,turbidity=0,soilMoisture=0
+  let water=0,turbidity=0,silt=0,soilMoisture=0
   // Visual parcels are emitted per cubic metre so slow motion and varying
   // frame rates change neither the spray density nor the transferred volume.
   const tmp=new T.Object3D(),parts=[],side=new V(),velocity=new V(),up=new V(0,1,0)
@@ -200,7 +200,7 @@ export function operator(scene,sim,world,message,keys){
     const wet=liquid?1:wetness(x,z,sim.depth(x,z))
     if(drop&&!liquid)sim.projects?.observeFill(x,z)
     const q=drop
-      ? liquid?sim.pourWater(x,z,amount,turbidity):sim.drop(x,z,radius,amount)
+      ? liquid?sim.pourWater(x,z,amount,turbidity,silt):sim.drop(x,z,radius,amount)
       : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount)
     // Float32 elevation writes lose precision high on the slopes, sometimes
     // leaving a final few mL too small to register in any destination cell.
@@ -216,14 +216,18 @@ export function operator(scene,sim,world,message,keys){
       if(emptying&&load<.00001)load=0
     }else{
       motion.dig+=q
-      if(liquid)turbidity=(turbidity*load+(sim.lastScoopTurbidity||0)*q)/(load+q)
-      else soilMoisture=(soilMoisture*load+wet*q)/(load+q)
+      if(liquid){
+        // Silt is m³ of suspended soil per m³ of water, independent of the
+        // visual tracer. A partial pour keeps the mixture in the bucket.
+        turbidity=(turbidity*load+(sim.lastScoopTurbidity||0)*q)/(load+q)
+        silt=(silt*load+(sim.lastScoopSilt||0)*q)/(load+q)
+      }else soilMoisture=(soilMoisture*load+wet*q)/(load+q)
       load=Math.min(capacity,load+q)
     }
     water=liquid?load:0
     motion.water=liquid;motion.wet=Math.max(motion.wet,wet)
     emit(x,z,q,drop,liquid,dt)
-    if(!load)soilMoisture=turbidity=0
+    if(!load)soilMoisture=turbidity=silt=0
     return true
   }
   locateTip()
@@ -481,13 +485,14 @@ export function operator(scene,sim,world,message,keys){
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
     soilMoisture=s.soilMoisture??0;turbidity=s.turbidity??0
+    silt=water?s.silt??0:0
     pose(s.pose);align(1);m.update(load/capacity,0,yaw,water/capacity,soilMoisture,0)
     motion.water=false;stream.visible=false
     motion.drive=motion.turn=motion.swing=motion.hydraulic=motion.dig=motion.dump=motion.wet=0
     locateTip()
   }
-  function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,moved,pose:read(),blade:grader?.state()}}
+  function state(){return {x:p.x,z:p.z,yaw,load,water,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
   return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
     setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
-    get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get moved(){return moved},get yaw(){return yaw}}
+    get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get silt(){return silt},get moved(){return moved},get yaw(){return yaw}}
 }

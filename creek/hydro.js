@@ -300,6 +300,7 @@ export class Hydro {
     this.water = new Float32Array(count)
     this.turbidity = new Float32Array(count)
     this.lastScoopTurbidity = 0
+    this.lastScoopSilt = 0
     this.rutDepth = new Float32Array(count)
     this.tracer = new Float32Array(count)
     this.wet = new Float32Array(count)
@@ -469,8 +470,9 @@ export class Hydro {
         if (i>=N && fz[i-N]<0) fz[i-N] *= factor
       }
     }
-    // Mix a passive silt tracer using the same volume fluxes as the
-    // hydraulic step. Concentration fades as suspended fines settle out.
+    // Transport actual sediment using the limited fluxes and donor depths.
+    // Machine disturbance has its own short-lived visual turbidity tracer.
+    this.erosion?.transport(dt)
     const tracers=this.turbidity, next=this.tracer, settling=Math.exp(-dt/7)
     const dry = Math.exp(-dt/65)
     let maximum=0
@@ -495,6 +497,7 @@ export class Hydro {
     }
     this.turbidity=next;this.tracer=tracers
     this.maxDepth=maximum
+    this.erosion?.exchange(dt)
   }
 
   // A tread displaces yielding soil into low berms alongside the track.
@@ -532,7 +535,7 @@ export class Hydro {
   // moves. Integrate the strip between them, never a disc around the target.
   cutSoil(from,to,capacity) { return this._sweep(from,to,capacity,false) }
   cutWater(from,to,capacity) {
-    this.lastScoopTurbidity=0
+    this.lastScoopTurbidity=this.lastScoopSilt=0
     return this._sweep(from,to,capacity,true)
   }
 
@@ -609,6 +612,7 @@ export class Hydro {
     if(moved>0){
       if(liquid){
         this.lastScoopTurbidity=sediment/moved
+        this.lastScoopSilt*=area/moved
         this._measureDepth()
       }else this._slump(xmin,xmax,zmin,zmax)
     }
@@ -621,6 +625,11 @@ export class Hydro {
     const {water,turbidity,flowX,flowZ}=this
     const after=water[i], ratio=after/before
     const sediment=(before-after)*turbidity[i]
+    if(this.sediment){
+      const removed=this.sediment[i]*(1-ratio)
+      this.lastScoopSilt+=removed
+      this.sediment[i]-=removed
+    }
     if(!after)turbidity[i]=0
     if(flowX[i]>0)flowX[i]*=ratio
     if(flowZ[i]>0)flowZ[i]*=ratio
@@ -632,15 +641,15 @@ export class Hydro {
   // Volumes are in m³. The operator can blend lastScoopTurbidity across
   // partial loads, then pass the saved concentration when emptying the bucket.
   scoopWater(x,z,volume) {
-    this.lastScoopTurbidity=0
+    this.lastScoopTurbidity=this.lastScoopSilt=0
     return this._transfer(x,z,volume,true,0)
   }
 
-  pourWater(x,z,volume,turbidity=this.lastScoopTurbidity) {
-    return this._transfer(x,z,volume,false,clamp(turbidity,0,1))
+  pourWater(x,z,volume,turbidity=this.lastScoopTurbidity,concentration=this.lastScoopSilt) {
+    return this._transfer(x,z,volume,false,clamp(turbidity,0,1),concentration)
   }
 
-  _transfer(x,z,volume,scoop,silt) {
+  _transfer(x,z,volume,scoop,silt,concentration=0) {
     if(!(volume>0) || !Number.isFinite(volume) || Math.max(Math.abs(x),Math.abs(z))>half*S)return 0
     this._cutFace=null
     const radius=1.13, cells=[]
@@ -677,6 +686,7 @@ export class Hydro {
         sediment+=this._withdraw(i,k,j,before)
       }else{
         turbidity[i]=(before*turbidity[i]+change*silt)/after
+        if(this.sediment)this.sediment[i]+=change*concentration
         this.wet[i]=1
         // Add an outward impulse on the donor side of each staggered face.
         // Cap it at the shallow-water speed limit, including tiny pours.
@@ -688,7 +698,10 @@ export class Hydro {
         if(j>0 && dz<S/2)flowZ[i-N]=Math.max(-limit,flowZ[i-N]+push*(dz-S/2))
       }
     }
-    if(scoop && moved)this.lastScoopTurbidity=sediment/moved
+    if(scoop && moved){
+      this.lastScoopTurbidity=sediment/moved
+      this.lastScoopSilt/=moved
+    }
     this._measureDepth()
     return Math.min(volume,moved*area)
   }

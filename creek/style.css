@@ -208,7 +208,7 @@ nav{scale:.66}
 #flow{bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:13px 15px;color:#d4dfdb}
 #flow b{color:#a6e5f3;font-weight:650;margin-left:4px}
 #flow i{height:15px;border-left:var(--rim)}
-#probe{padding:7px 10px;color:#fff;pointer-events:none}
+#probe{padding:7px 10px;color:#fff;pointer-events:none;width:max-content;max-width:calc(100vw - 10px);white-space:normal}
 .workPin{padding:5px;border-radius:50%;transform:translate(-50%,-50%);color:var(--amber)}
 .workPin:active{transform:translate(-50%,-50%) scale(.94)}
 .workPin.ready{color:#afe291}

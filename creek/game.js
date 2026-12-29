@@ -4,6 +4,7 @@ import {makeWoodTools} from './woodTools.js'
 import {makeMallards} from './mallards.js'
 import {makeEagle} from './eagle.js'
 import {Hydro,N,S} from './hydro.js'
+import {makeErosion} from './erosion.js'
 import {makeSurvey} from './survey.js'
 import {makeHeadwaters} from './headwaters.js'
 import {holdTime} from './projects.js'
@@ -42,6 +43,7 @@ const timber=new Timber(sim,(t,why)=>{
   else sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49)
 })
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
+const erosion=makeErosion(sim,timber)
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
 world.blocked=(x,z,r)=>timber.blocked(x,z,r)
 let toastTimer
@@ -389,6 +391,7 @@ function report(){
     '<div class="goal '+tone+'"><div class="line"><strong>'+label+'</strong><span>'+(points<10?Number(points.toFixed(1)):Math.floor(points))+' / '+max+' pts</span></div>'+
     '<div class="bar"><i style="width:'+100*points/max+'%"></i></div><div>'+captions[i]+'</div></div>')
   const stats=[['New trees',eco.treeStatus(area,score.percent)],['Soil placed',op.moved.toFixed(1)+' m³']]
+  stats.push(['Eroded / deposited',erosion.eroded.toFixed(2)+' / '+erosion.deposited.toFixed(2)+' m³'])
   if(sim.logged)stats.unshift(['Shoreline recovery',Math.floor(sim.habitatRecovery*100)+'%'])
   let beaver=0,flood=0,loads=0
   for(const tree of timber.dynamic){
@@ -504,7 +507,8 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:6,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:7,level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+        erosion:erosion.state(),
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
@@ -540,6 +544,7 @@ async function restoreOnStart(){
     won=data.version>=3&&data.won
     forest.syncSprings()
     forest.restoreBrush(data.brush);timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    erosion.restore(data.erosion)
     sawCatch=timber.lodged>0;sawRepair=timber.packed>0
     changeRate(data.rate)
     material=data.material||'auto'
@@ -660,7 +665,9 @@ function step(now){
   dtAccum+=realDt*rate
   let elapsed=0
   const inc=rate<=1?1/30:1/18
+  const previousRevision=erosion.revision
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
+  if(erosion.revision!==previousRevision)dirty=true
   tick+=elapsed
   recovery?.update(elapsed)
   const lodged=timber.lodged

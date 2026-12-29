@@ -143,11 +143,12 @@ export function buildWorld(scene,renderer,sim){
   const land=new T.PlaneGeometry(SIZE,SIZE,N-1,N-1).rotateX(-Math.PI/2)
   const river=land.clone()
   const soil=new T.BufferAttribute(new Float32Array(N*N*4),4)
-  const margin=new T.BufferAttribute(new Float32Array(N*N*3),3)
+  // Regrowth, bank dampness, original cover and deposited thickness (m).
+  const margin=new T.BufferAttribute(new Float32Array(N*N*4),4)
   land.setAttribute('margin',margin)
   const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
-  const sediment=new T.BufferAttribute(new Float32Array(N*N),1)
-  river.setAttribute('silt',sediment)
+  const silt=new T.BufferAttribute(new Float32Array(N*N*2),2)
+  river.setAttribute('silt',silt)
   land.setAttribute('soil',soil);river.setAttribute('fluid',fluid)
   const gp=land.attributes.position,wp=river.attributes.position
   for(let i=0;i<N*N;i++){
@@ -168,8 +169,8 @@ export function buildWorld(scene,renderer,sim){
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
-    shader.vertexShader='attribute vec3 margin; varying vec3 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying vec3 vMargin; varying vec4 vSoil; varying vec3 vGround;
+    shader.vertexShader='attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMargin=margin;vSoil=soil;vGround=position;')
+    shader.fragmentShader=`varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
     uniform vec3 base; uniform float heading,contours,machineScale,creekTime;
     uniform vec4 seeps[2];
@@ -204,6 +205,13 @@ export function buildWorld(scene,renderer,sim){
     c=mix(c,texture2D(sod,guv).rgb*vec3(.78,1.42,.58),.91*soilCover);
     brown=mix(brown,.62,dust)*(1.-soilCover);
     pasture=mix(pasture,1.,soilCover);
+    // Thin washes collect among stones. Deeper drifts bury the rough
+    // texture, drying from damp ochre to pale sand as the water recedes.
+    float thickness=vMargin.w*clamp(.70+.71*var1+.89*var2,.72,1.34);
+    float mantle=.22*smoothstep(.0006,.0045,thickness)+.70*smoothstep(.003,.023,thickness);
+    vec3 alluvium=mix(vec3(.335,.226,.119),vec3(.246,.149,.071),wet);
+    alluvium*=.72+min(.68,mud.r*2.7+gravel.g*.76);
+    c=mix(c,alluvium,mantle);
     vec2 rel=(vGround.xz-base.xz)/machineScale;
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
     float ao=smoothstep(.60,1.55,length(rel*vec2(.42,.64)));
@@ -238,7 +246,7 @@ export function buildWorld(scene,renderer,sim){
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
       float track=texture2D(stamp,(p+vec2(.045,0.))/${SIZE.toFixed(1)}+.5).r;
       float tread=texture2D(stamp,(p+vec2(0.,.045))/${SIZE.toFixed(1)}+.5).r;
-      mapped.xy=mapped.xy*.87+vec2(stripe-track,stripe-tread)*.46;normal=normalize(tbn*mapped);`)
+      mapped.xy=mapped.xy*(.87-.51*mantle)+vec2(stripe-track,stripe-tread)*.46;normal=normalize(tbn*mapped);`)
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
@@ -249,9 +257,9 @@ export function buildWorld(scene,renderer,sim){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
   }
   const waterMat=new T.ShaderMaterial({
-    uniforms:{rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
+    uniforms:{rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:`attribute vec4 fluid;attribute float silt;varying float turbidity;
+    vertexShader:`attribute vec4 fluid;attribute vec2 silt;varying vec2 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;
       void main(){
@@ -262,7 +270,7 @@ export function buildWorld(scene,renderer,sim){
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying float turbidity;uniform sampler2D normalTex,env;uniform vec3 sun,splash;uniform float time,rain;
+    varying vec2 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -313,25 +321,41 @@ export function buildWorld(scene,renderer,sim){
       float s=pow(max(0.,dot(normalize(sun+V),N)),380.);
       float deep=1.-exp(-f.x*3.1);
       vec3 tone=mix(vec3(.16,.315,.235),vec3(.012,.114,.135),deep);
+      // Suspended fines scatter light below the surface. Keep the inlet
+      // clear at background concentration and advect detail with the flow.
+      float plume=0.;
+      float load=max(0.,turbidity.y-.00016);
+      if(load>0.){
+        vec2 drift=uv*.16+n*.085;
+        float grains=mix(texture2D(siltTex,drift-flow*other*.39).r,
+                         texture2D(siltTex,drift-flow*phase*.39).r,1.-abs(2.*phase-1.));
+        plume=.79*load/(load+.0021)*(.82+min(.4,grains*2.45));
+        tone=mix(tone,mix(vec3(.32,.222,.102),vec3(.235,.139,.064),deep),plume);
+      }
       tone=mix(tone,sky,clamp(.29+.94*fresnel,.15,.94));
       float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
-      tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity,0.))*.93));
+      tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
       tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
-      gl_FragColor=vec4(tone,smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam,.0,.98));
+      gl_FragColor=vec4(tone,smoothstep(.002,.037,f.x)*clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   })
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   function sync(dirty=true){
-    const {bed,water,flowX,flowZ,wet,original}=sim
+    const {bed,water,flowX,flowZ,wet,original,sediment}=sim
+    const change=sim.erosion?.change
     for(const [j,s] of sim.tributaries.entries())
       uniform.seeps.value[j].set(s.x,s.z,s.table,s.exposed?Math.min(1,s.flow*2100):0)
     for(let i=0;i<bed.length;i++){
-      const d=water[i];sediment.array[i]=sim.turbidity[i]
-      if(dirty)gp.setY(i,bed[i])
-      soil.setXY(i,wet[i],Math.abs(bed[i]-original[i]))
+      const d=water[i], deposit=change?Math.max(0,change[i]):0
+      // Convert suspended volume per unit area to concentration before
+      // interpolation. A nearly dry vertex should not tint the whole bank.
+      const concentration=sediment&&d>.003?Math.min(.02,Math.max(0,sediment[i]/d)):0
+      silt.setXY(i,sim.turbidity[i],concentration)
+      if(dirty){gp.setY(i,bed[i]);margin.setW(i,deposit)}
+      soil.setXY(i,wet[i],Math.abs(bed[i]-original[i]-deposit))
       if(sim.logged)margin.setXY(i,sim.recovery[i],sim.bankDamp[i])
       let y=bed[i]+d,depth=d
       if(d<.003){
@@ -347,8 +371,8 @@ export function buildWorld(scene,renderer,sim){
       fluid.setXYZW(i,depth,u,v,Math.abs((flowX[i]-flowX[i-1]||0)+(flowZ[i]-flowZ[i-N]||0))/Math.max(.1,d))
     }
     if(dirty){gp.needsUpdate=true;land.computeVertexNormals()}
-    if(sim.logged)margin.needsUpdate=true
-    sediment.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
+    if(sim.logged||dirty)margin.needsUpdate=true
+    silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
   function reflect(camera,t,root,yaw,refresh,focus){

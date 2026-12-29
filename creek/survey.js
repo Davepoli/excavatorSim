@@ -6,6 +6,7 @@ import {springStatus} from './headwaters.js'
 const edge=(N-1)*S/2,clamp=MathUtils.clamp
 export function makeSurvey(sim,camera,op,track){
   const focus=new Vector3(),projected=new Vector3(),pins=[]
+  const meter=$('probe')
   const offset={x:0,z:0},lift=new Vector3()
   const target={get x(){return op.root.position.x},get z(){return op.root.position.z}}
   let wide=false
@@ -105,15 +106,20 @@ export function makeSurvey(sim,camera,op,track){
     }
   }
   function inspect(point,cursor){
-    const meter=$('probe')
     meter.hidden=!point
     if(!point)return
     const {x,z}=point,d=sim.depth(x,z)
     const speed=Math.hypot(sample(sim.flowX,x,z),sample(sim.flowZ,x,z))/Math.max(.05,d)
-    meter.textContent=d>.03?'Depth '+d.toFixed(2)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
-    if(d<.03&&sim.moisture(x,z)>.53)meter.textContent+=' · Damp soil'
-    meter.style.left=clamp(cursor.x+18,5,innerWidth-205)+'px'
-    meter.style.top=clamp(cursor.y-39,5,innerHeight-42)+'px'
+    let text=d>.03?'Depth '+d.toFixed(2)+' m  ·  '+speed.toFixed(2)+' m/s':'Elevation '+sim.ground(x,z).toFixed(2)+' m'
+    if(d<.03&&sim.moisture(x,z)>.53)text+=' · Damp soil'
+    const change=sample(sim.erosion.change,x,z)
+    if(Math.abs(change)>.002)text+=(change<0?' · Scour −':' · Silt +')+(Math.abs(change)*100).toFixed(1)+' cm'
+    if(meter.textContent!==text)meter.textContent=text
+    const w=meter.offsetWidth,h=meter.offsetHeight
+    const left=cursor.x+18+w>innerWidth-5?cursor.x-w-18:cursor.x+18
+    const top=cursor.y-h-8<5?cursor.y+12:cursor.y-h-8
+    meter.style.left=clamp(left,5,innerWidth-w-5)+'px'
+    meter.style.top=clamp(top,5,innerHeight-h-5)+'px'
   }
   return {reset,toSpring,leaveWide,pan,position,hud,inspect,focus,
     get wide(){return wide},
