@@ -59,6 +59,22 @@ test('a plunging jet scours a pool even at low mean speed and a fast leak wears 
   close(e.eroded,volume(h.sediment))
 })
 
+test('half-rate erosion slows both the spillway and its banks without slowing settling',()=>{
+  const h=basin(),jet=mid+5,pond=mid+10
+  h.water[mid]=h.water[jet]=h.water[pond]=.5
+  h.initialWater[mid+1]=.25 // bare bank
+  h.original[mid+1]=h.bed[mid+1]=.25
+  const e=makeErosion(h)
+  h.flowZ[mid]=h.flowZ[mid-N]=1 // 2 m/s
+  h.flowZ[jet]=h.flowZ[jet-N]=2 // reaches the per-second cut limit
+  h.sediment[pond]=.005
+  e.exchange(.4)
+  close(-h.bed[mid],.4*.5*(4-1.05)*.00048)
+  close(.25-h.bed[mid+1],-h.bed[mid]*.55,1e-8)
+  close(-h.bed[jet],.4*.002)
+  close(h.bed[pond],.005*(1-Math.exp(-.4*.022/.5)))
+})
+
 test('grass slows bank erosion and no water can cut below the excavation floor',()=>{
   const h=basin()
   h.initialWater[mid+1]=.3

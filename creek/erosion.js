@@ -4,6 +4,7 @@ import {makeBankCover} from './bankCover.js'
 const {abs,min,max,exp,fround}=Math
 const area=S*S, count=N*N, last=count-N
 const background=.00016 // m³ of fines per m³ of incoming water
+const erosionRate=.5 // Slow soil pickup while water and settling run at full speed.
 
 // Attach after the hydraulic warm-up. Suspended volume per unit area is
 // measured in metres of bed material, so pickup and settling are 1:1.
@@ -111,6 +112,7 @@ export function makeErosion(sim,timber){
     pending+=dt
     if(pending<.4)return
     dt=pending;pending=0
+    const erosionDt=dt*erosionRate
     coverTime+=dt
     if(coverTime>=1.5){banks.update();coverTime=0}
     edits()
@@ -128,14 +130,14 @@ export function makeErosion(sim,timber){
       const loose=abs(previous[i]-original[i]-change[i])>.015
       const threshold=loose?.55:max(1.05,reference[i]*1.14+.15)
       if(energy>threshold){
-        const cut=dt*min(.004,(energy-threshold)*.00048)
+        const cut=erosionDt*min(.004,(energy-threshold)*.00048)
         scour(i,i,cut)
         const cross=abs(x)>abs(z)?N:1
         undercut(i,i+cross,cut)
         undercut(i,i-cross,cut)
       }else if(change[i]>0 && energy>.38){
         // A flushed pond can remobilise the soft layer first.
-        scour(i,i,min(change[i],dt*(energy-.38)*.001))
+        scour(i,i,min(change[i],erosionDt*(energy-.38)*.001))
       }else if(sediment[i] && energy<.38){
         const trapped=depth>initialWater[i]+.025 || energy<reference[i]*.55
         const excess=sediment[i]-(trapped?0:background*depth)
