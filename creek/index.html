@@ -21,6 +21,8 @@
 <symbol id="speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 15l5-7"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V4q4-3 8-1t8 0v11q-5 2-8 0t-8 0"/></symbol>
+<symbol id="tree" viewBox="0 0 24 24"><path d="M12 2 5 11h3l-5 7h18l-5-7h3ZM12 18v4"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5 11-11"/></symbol>
 </defs></svg>
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
@@ -31,22 +33,31 @@
 <div class="bar"><i id="progress"></i></div>
 </section>
 <nav>
-<div class="glass cluster"><div class="line daylight"><svg><use href="#sun"/></svg><span id="clock">09:00</span></div><button id="rate" title="Simulation speed (X)"><svg><use href="#time"/></svg><span>1×</span></button></div>
+<div class="glass cluster"><div class="line daylight"><svg><use href="#sun"/></svg><span id="clock">09:00</span></div><button id="slower" title="Slower (−)" aria-label="Slower">−</button><button id="rate" title="Normal speed (1)"><span>0.5×</span></button><button id="faster" title="Faster (+ or X)" aria-label="Faster">+</button></div>
 <button class="glass" id="cam" title="Change camera (C)" aria-label="Change camera"><svg><use href="#camera"/></svg></button>
 <button class="glass" id="sound" title="Toggle sound (M)" aria-label="Toggle sound"><svg><use href="#muted"/></svg></button>
 <button class="glass" id="stop" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
 </nav>
+<div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden>beavers</button></div>
+<button class="glass" id="activity" hidden></button>
 <div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div></div>
 <button id="map" title="Survey view (V)" aria-label="Toggle survey view"><canvas width="410" height="410" id="radar"></canvas></button>
 <div id="instrument" class="glass">
 <div class="line"><svg class="digger"><use href="#digger"/></svg><h2>CAT 330F</h2><span class="spacer"></span><svg class="gauge"><use href="#speed"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
-<div class="line stat"><span class="line"><svg><use href="#bucket"/></svg>Bucket</span><strong><b id="fill">0.0</b> / 2.0 m³</strong></div>
+<div class="line stat"><span class="line"><svg><use href="#bucket"/></svg><span id="payload">Bucket</span></span><strong><b id="fill">0.0</b> / 2.0 m³</strong></div>
 <div class="segments"><i id="amount"></i></div>
+<div id="materials" role="group" aria-label="Bucket material">
+<button data-material="auto" aria-pressed="true" title="Scoop water or soil at the surface">Auto</button>
+<button data-material="soil" aria-pressed="false" title="Dig the bed even under water">Soil</button>
+<button data-material="water" aria-pressed="false" title="Scoop and pour water"><svg viewBox="0 0 24 24"><path d="M12 2C10 6 5 11 5 15a7 7 0 1 0 14 0c0-4-5-9-7-13Z"/></svg>Water</button>
+</div>
 </div>
 <div id="tools">
+<button id="timber" class="glass" title="Fell and move trees (L)"><svg><use href="#tree"/></svg>Timber</button>
 <button id="guide" class="glass" title="Show five placements for a starter dam (B)"><svg><use href="#flag"/></svg>Dam guide</button>
 <button id="help" class="glass"><kbd>?</kbd> Controls</button>
 </div>
+<div id="grip" hidden><button class="glass" data-key="KeyJ" aria-label="Rotate timber (J)"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2.4 7"/></svg></button><button class="glass" id="release">Release</button><button class="glass" data-key="KeyK" aria-label="Rotate timber (K)"><svg viewBox="0 0 24 24"><path d="M21 5v6h-6m6 0a9 9 0 1 0-2.4 7"/></svg></button></div>
 <div id="quick" class="glass">
 <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>Drive
 <i></i><div class="mouse click"></div><span id="action">Dig</span><i></i><div class="mouse drag"></div>Orbit
@@ -59,7 +70,7 @@
 <h2 id="heading">Simulation paused</h2>
 <p id="summary"></p>
 <div id="details"></div>
-<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button></div>
+<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button><button id="importOld" hidden>Load original save</button></div>
 </dialog>
 <div id="loading"><svg class="logo"><use href="#pine"/></svg><h2>Blackpine Creek</h2><span>Preparing the valley…</span></div>
 <script type="module" src="game.js"></script>

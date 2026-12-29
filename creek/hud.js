@@ -77,39 +77,3 @@ export function makeRadar(sim,op){
     c.restore()
   }
 }
-
-export function makeSound(){
-  let ac,master,filter,rumble,hiss,motor,enabled=false
-  function init(){
-    ac=new AudioContext()
-    master=ac.createGain();master.gain.value=0;master.connect(ac.destination)
-    const buffer=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate)
-    const noise=buffer.getChannelData(0)
-    for(let i=0;i<noise.length;i++)noise[i]=Math.random()*2-1
-    const src=ac.createBufferSource();src.buffer=buffer;src.loop=true
-    const band=(hz,gain,q)=>{
-      const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=hz;f.Q.value=q
-      const g=ac.createGain();g.gain.value=gain;src.connect(f);f.connect(g);g.connect(master);return [f,g]
-    }
-    ;[filter,rumble]=band(97,.6,.87)
-    ;[,hiss]=band(970,.03,1.1);band(3100,.032,.62);src.start()
-    motor=ac.createOscillator();motor.type='triangle';motor.frequency.value=36
-    const level=ac.createGain();level.gain.value=.068;motor.connect(level);level.connect(master);motor.start()
-  }
-  function toggle(){
-    if(!ac)init()
-    ac.resume();enabled=!enabled
-    $('sound').querySelector('use').setAttribute('href',enabled?'#audio':'#muted')
-    if(!enabled)master.gain.setTargetAtTime(0,ac.currentTime,.07)
-  }
-  function update(active,pause=false){
-    if(!enabled)return
-    const t=ac.currentTime
-    master.gain.setTargetAtTime(pause?0:.72,t,.1)
-    filter.frequency.setTargetAtTime(active?148:76,t,.28)
-    rumble.gain.setTargetAtTime(active?.88:.51,t,.25)
-    hiss.gain.setTargetAtTime(active?.11:.043,t,.11)
-    motor.frequency.setTargetAtTime((active?58:32)+Math.sin(7*t)*.72,t,.17)
-  }
-  return {update,toggle}
-}

@@ -81,16 +81,52 @@ function discharge(q, ba, bb, da, db, dt) {
   return clamp(next,-limit,limit)
 }
 
+// Project a log onto the cross section normal to a flow direction. A trunk
+// across the current covers its full span; one pointing downstream presents
+// mainly its end. Share each strip between the two nearest staggered faces so
+// a narrow floating log still resists the current between grid lines.
+function woodStrips(faces,a,b,r,along,across,stride) {
+  const u=a[across], span=b[across]-u, rise=b.y-a.y
+  const endOn=Math.abs(span)<1e-6
+  const tilt=endOn?1:Math.hypot(1,rise/span)
+  const lo=Math.min(u,b[across])-r, hi=Math.max(u,b[across])+r
+  const first=Math.max(0,Math.ceil(lo/S+half-.5))
+  const last=Math.min(N-1,Math.floor(hi/S+half+.5))
+  for(let k=first;k<=last;k++){
+    const center=(k-half)*S
+    const left=Math.max(lo,center-S/2), right=Math.min(hi,center+S/2)
+    if(right-left<1e-7)continue
+    const offset=(left+right)*.5-u
+    const t=endOn?.5:clamp(offset/span,0,1)
+    const y=a.y+t*rise
+    const edge=offset-t*span
+    const thickness=Math.sqrt(Math.max(0,r*r-edge*edge))
+    const extent=thickness*tilt+(endOn?.5*Math.abs(rise):0)
+    const bottom=Math.max(Math.min(a.y,b.y)-r,y-extent)
+    const top=Math.min(Math.max(a.y,b.y)+r,y+extent)
+    const position=(a[along]+t*(b[along]-a[along]))/S+half-.5
+    if(position<=-1 || position>=N-1)continue
+    const start=Math.floor(position)
+    for(let j=start;j<=start+1;j++){
+      const weight=1-Math.abs(position-j)
+      if(j<0 || j>=N-1 || weight<=0)continue
+      faces.push({i:j*stride+k*(stride===1?N:1),stride,bottom,top,width:(right-left)/S,weight})
+    }
+  }
+}
+
 export class Hydro {
   constructor() {
     this.bed = new Float32Array(count)
     this.water = new Float32Array(count)
     this.turbidity = new Float32Array(count)
+    this.lastScoopTurbidity = 0
     this.rutDepth = new Float32Array(count)
     this.tracer = new Float32Array(count)
     this.wet = new Float32Array(count)
     this.flowX = new Float32Array(count)
     this.flowZ = new Float32Array(count)
+    this.woodFaces = []
     this.inlet = new Float32Array(N)
     this.inflow = 1.75 // m³/s, shared across the upstream channel
     let weights = 0
@@ -115,6 +151,15 @@ export class Hydro {
   ground(x,z) { return sample(this.bed,x,z) }
   depth(x,z) { return sample(this.water,x,z) }
   moisture(x,z) { return sample(this.wet,x,z) }
+
+  setWood(bodies) {
+    this.woodFaces.length=0
+    for(const {a,b,radius} of bodies){
+      if(!(radius>0))continue
+      woodStrips(this.woodFaces,a,b,radius,'x','z',1)
+      woodStrips(this.woodFaces,a,b,radius,'z','x',N)
+    }
+  }
 
   step(dt) {
     // Deep excavations increase gravity-wave speed. Keep the Courant number
@@ -147,6 +192,21 @@ export class Hydro {
           fz[i] = discharge(fz[i],b[i],b[i+N],d[i],d[i+N],dt)
         }
       }
+    }
+    // Apply quadratic form drag to the shared face flux, never to the water
+    // storage or soil. Both the gap beneath a trunk and water spilling over
+    // it remain open. A small residual aperture represents leaks in a jam.
+    for(const face of this.woodFaces){
+      const {i,stride,bottom,top,width,weight}=face, j=i+stride
+      const flow=stride===1?fx:fz
+      if(!flow[i])continue
+      const sill=Math.max(b[i],b[j]), level=Math.max(b[i]+d[i],b[j]+d[j])
+      const covered=Math.min(top,level)-Math.max(bottom,sill)
+      if(covered<=0)continue
+      const h=level-sill, blocked=width*covered/h
+      const open=Math.max(.07,1-blocked)
+      const loss=1.1*weight*blocked/(open*open)
+      flow[i]/=1+dt*loss*Math.abs(flow[i])/(2*S*h)
     }
     // A donor can only export the water it owns. Limit each outgoing face
     // exactly once so deposits displace water without creating or losing it.
@@ -219,6 +279,80 @@ export class Hydro {
 
   dig(x,z,radius,amount) { return this._soil(x,z,radius,amount,-1) }
   drop(x,z,radius,amount) { return this._soil(x,z,radius,amount,1) }
+
+  // Volumes are in m³. The operator can blend lastScoopTurbidity across
+  // partial loads, then pass the saved concentration when emptying the bucket.
+  scoopWater(x,z,volume) {
+    this.lastScoopTurbidity=0
+    return this._transfer(x,z,volume,true,0)
+  }
+
+  pourWater(x,z,volume,turbidity=this.lastScoopTurbidity) {
+    return this._transfer(x,z,volume,false,clamp(turbidity,0,1))
+  }
+
+  _transfer(x,z,volume,scoop,silt) {
+    if(!(volume>0) || !Number.isFinite(volume) || Math.max(Math.abs(x),Math.abs(z))>half*S)return 0
+    const radius=1.13, cells=[]
+    const {water,turbidity,flowX,flowZ}=this
+    const x0=Math.max(0,Math.ceil(half+(x-radius)/S)), x1=Math.min(N-1,Math.floor(half+(x+radius)/S))
+    const z0=Math.max(0,Math.ceil(half+(z-radius)/S)), z1=Math.min(N-1,Math.floor(half+(z+radius)/S))
+    let available=0, weights=0
+    for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++){
+      const i=j*N+k, dx=(k-half)*S-x, dz=(j-half)*S-z
+      const w=1-(dx*dx+dz*dz)/(radius*radius)
+      if(w<=0 || (scoop && !water[i]))continue
+      cells.push({i,j,k,w,dx,dz})
+      available+=water[i]
+      weights+=scoop?w*water[i]:w
+    }
+    if(!cells.length)return 0
+    const requested=volume/area
+    const fraction=scoop?Math.min(1,requested/available):0
+    const mean=scoop?weights/available:0
+    let moved=0, sediment=0, rounding=0
+    for(const {i,j,k,w,dx,dz} of cells){
+      const before=water[i]
+      // Take more at the centre, but keep each removed fraction in [0,1].
+      // The weighted deviations sum to zero. At full withdrawal every
+      // available cell drains, including thin water at the edge of a bank.
+      const share=scoop?before*fraction*(1+(1-fraction)*(w-mean)):requested*w/weights
+      const delta=Math.max(0,share+rounding)
+      water[i]=scoop?Math.max(0,before-delta):before+delta
+      const after=water[i], change=Math.abs(after-before)
+      rounding+=share-change  // carry Float32 rounding to the next cell
+      if(!change)continue
+      moved+=change
+      if(scoop){
+        // Removing a fraction of a well-mixed cell removes the same
+        // fraction of suspended fines and outgoing momentum.
+        sediment+=change*turbidity[i]
+        if(!after)turbidity[i]=0
+        const ratio=after/before
+        if(flowX[i]>0)flowX[i]*=ratio
+        if(flowZ[i]>0)flowZ[i]*=ratio
+        if(k && flowX[i-1]<0)flowX[i-1]*=ratio
+        if(j && flowZ[i-N]<0)flowZ[i-N]*=ratio
+      }else{
+        turbidity[i]=(before*turbidity[i]+change*silt)/after
+        this.wet[i]=1
+        // Add an outward impulse on the donor side of each staggered face.
+        // Cap it at the shallow-water speed limit, including tiny pours.
+        const limit=after*Math.min(2.4,.96*Math.sqrt(9.81*after))
+        const push=change*1.35/radius
+        if(k<N-1 && dx>-S/2)flowX[i]=Math.min(limit,flowX[i]+push*(dx+S/2))
+        if(k>0 && dx<S/2)flowX[i-1]=Math.max(-limit,flowX[i-1]+push*(dx-S/2))
+        if(j<N-1 && dz>-S/2)flowZ[i]=Math.min(limit,flowZ[i]+push*(dz+S/2))
+        if(j>0 && dz<S/2)flowZ[i-N]=Math.max(-limit,flowZ[i-N]+push*(dz-S/2))
+      }
+    }
+    if(scoop && moved)this.lastScoopTurbidity=sediment/moved
+    // The next accelerated step may immediately encounter a deeper pool.
+    let peak=0
+    for(let i=0;i<count;i++)if(water[i]>peak)peak=water[i]
+    this.maxDepth=peak
+    return Math.min(volume,moved*area)
+  }
 
   _soil(x,z,radius,amount,sign) {
     if (!(amount>0)) return 0

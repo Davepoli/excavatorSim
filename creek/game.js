@@ -1,10 +1,15 @@
 import * as T from 'three'
+import {Timber} from './timber.js'
+import {makeWoodTools} from './woodTools.js'
+import {makeMallards} from './mallards.js'
+import {makeEagle} from './eagle.js'
 import {Hydro} from './hydro.js'
 import {makeForest} from './forest.js'
 import {makeEcology} from './ecology.js'
 import {buildWorld} from './world.js'
 import {operator} from './operator.js'
-import {makeRadar,makeSound,$} from './hud.js'
+import {makeRadar,$} from './hud.js'
+import {makeSound} from './sound.js'
 
 const V=T.Vector3, clamp=T.MathUtils.clamp
 const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.065,340)
@@ -17,18 +22,49 @@ const renderer=new T.WebGLRenderer({canvas,context:ctx,antialias:true})
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02
 const sim=new Hydro(),world=buildWorld(scene,renderer,sim)
-const forest=makeForest(scene,sim),eco=makeEcology(scene,sim)
-world.blocked=forest.blocked
+const timber=new Timber(sim,(t,why)=>{
+  if(!watching&&(t.a.distanceTo(op.root.position)<16||why==='Beaver cut'))toast(why+' · '+(t.kind==='stump'?'stump loosened':'tree falling'),1800)
+  sound.play('fall','split',t.a,t.kind==='tree'?.53:.23,.83)
+},(x,z)=>{
+  world.disturb(x,z)
+  sound.play('logWater','splash',{x,z},.39,.8,.55)
+},t=>sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49))
+const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
+const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
+world.blocked=(x,z)=>timber.blocked(x,z)
 let toastTimer
 function toast(text,ms=2400){
   $('toast').textContent=text;clearTimeout(toastTimer)
   toastTimer=setTimeout(()=>$('toast').textContent='',ms)
 }
 const keys=new Set(),op=operator(scene,sim,world,toast,keys)
-const radar=makeRadar(sim,op),sound=makeSound()
+const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys)
+const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 let angle=-.51,elev=.345,radius=15.6,mode=0,zoom=21,cabYaw=0,cabPitch=-.31
-let tick=0,time=0,rate=1,frame=0,dtAccum=0,last=0,refresh=true,won=false
+let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
+let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
+const watchFocus=new V(),watchers={Eagle:eagle,Ducks:ducks,Beavers:eco}
+function observe(name){
+  watching=name===watching?'':name
+  for(const label of Object.keys(watchers))$(label).classList.toggle('on',label===watching)
+  if(watching){
+    const subject=watchers[watching].watch()
+    if(subject)watchFocus.copy(subject)
+    watchDistance=name==='Eagle'?4.7:name==='Ducks'?2.65:3.2
+    watchHeight=name==='Eagle'?.23:.39
+    watchAngle=-.55
+    $('toast').textContent=''
+    keys.clear()
+  }
+  $('activity').hidden=!watching
+  $('quick').hidden=!!watching
+  $('drive').hidden=!!watching
+  $('hud').classList.toggle('observing',!!watching)
+  if(!guide&&!world.woodMode)$('prompt').textContent=''
+  refresh=true
+}
+for(const label of Object.keys(watchers))$(label).onclick=()=>observe(label)
 const channelSites=[-2,-1,0,1,2].map(x=>[x,0])
 const sources=[-3.1,-5.7,-8.4,3.2,5.9].map(z=>[-2.8,z])
 const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
@@ -42,6 +78,20 @@ layout();addEventListener('resize',layout)
 function setCamera(){
   const p=op.root.position
   const factor=clamp(1.33/size(),1,2.25)
+  if(watching){
+    const bird=watchers[watching].watch()
+    if(bird){
+      // Bound the lag so fast flight stays in frame even at 10× speed.
+      watchFocus.sub(bird).multiplyScalar(.69).clampLength(0,watchDistance*.055).add(bird)
+      const d=watchDistance*Math.min(1.45,factor)
+      camera.position.set(watchFocus.x+Math.sin(watchAngle)*d*Math.cos(watchHeight),watchFocus.y+Math.sin(watchHeight)*d,watchFocus.z+Math.cos(watchAngle)*d*Math.cos(watchHeight))
+      camera.position.y=Math.max(camera.position.y,sim.ground(camera.position.x,camera.position.z)+1.2)
+      camera.lookAt(watchFocus)
+      camera.fov=49;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+      return
+    }
+    observe('')
+  }
   if(mode===1){
     camera.position.copy(op.house.localToWorld(new V(1.094,2.8,.89)))
     const v=new V(Math.cos(cabYaw)*Math.cos(cabPitch),Math.sin(cabPitch),-Math.sin(cabYaw)*Math.cos(cabPitch))
@@ -61,6 +111,7 @@ function setCamera(){
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 function view(n){
+  if(watching)observe('')
   mode=(n+3)%3;refresh=true;cursor.show=false
   if(mode===1){cabYaw=.238;cabPitch=-.31}
   toast(['Orbit camera','Cab camera','Survey camera'][mode],1300)
@@ -89,9 +140,32 @@ function ring(r,color){
   g.rotation.x=-Math.PI*.5;g.visible=false;g.renderOrder=10;scene.add(g);return g
 }
 const aim=ring(.69,0xffd26b),markers=channelSites.map(()=>ring(.43,0xffc042)),borrow=ring(.87,0x93f1c8)
+let material='auto'
+const modes=document.querySelectorAll('[data-material]')
+function wantWater(x,z){
+  if(op.load>0)return op.water>0
+  if(guide||world.woodMode)return false
+  return material==='water'||(material==='auto'&&sim.depth(x,z)>.12)
+}
+function chooseMaterial(value){
+  if(op.task){toast('Finish the current stroke first');return}
+  if(op.load){toast('Empty the bucket before switching material');return}
+  if(world.woodMode){wood.toggle();if(world.woodMode)return}
+  if(guide)startGuide()
+  material=value
+  toast({auto:'Click water to scoop it, or a bank to dig',soil:'Soil · dig through water into the bed',water:'Water · scoop from the creek, then click to pour'}[value])
+}
+for(const button of modes)button.onclick=()=>chooseMaterial(button.dataset.material)
 function marker(mesh,x,z){mesh.visible=true;mesh.position.set(x,sim.ground(x,z)+sim.depth(x,z)+.075,z)}
 function refreshAim(){
   aim.visible=borrow.visible=false;markers.forEach(m=>m.visible=false)
+  if(watching){wood.highlight(null,null,true);return}
+  if(world.woodMode){
+    const pt=cursor.show?hit(cursor.x,cursor.y):null
+    wood.highlight(cursor.show?ray.ray:null,pt)
+    if(pt&&timber.held){marker(aim,pt.x,pt.z);aim.material.color.setHex(op.check(pt.x,pt.z,true)?0xf28269:0x93f1c8)}
+    return
+  }
   if(guide){
     markers.forEach((g,i)=>{
       if(i<index)return
@@ -100,12 +174,12 @@ function refreshAim(){
     })
     if(!op.load&&index<5)marker(borrow,...sources[index])
   }
-  if(op.task){marker(aim,op.task.x,op.task.z);aim.material.color.setHex(0xffc042);return}
+  if(op.task){marker(aim,op.task.x,op.task.z);aim.material.color.setHex(op.task.water?0x76e3ff:0xffc042);return}
   if(!cursor.show||paused)return
   const point=hit(cursor.x,cursor.y)
   if(point&&point.distanceTo(op.root.position)<15){
     marker(aim,point.x,point.z)
-    aim.material.color.setHex(op.check(point.x,point.z)?0xf28269:op.load?0xffbe41:0xfaf8da)
+    aim.material.color.setHex(op.check(point.x,point.z,op.load>0,wantWater(point.x,point.z))?0xf28269:wantWater(point.x,point.z)?0x76e3ff:op.load?0xffbe41:0xfaf8da)
     aim.material.opacity=.85
   }
 }
@@ -115,16 +189,32 @@ function act(x,z){
     const [tx,tz]=op.load?channelSites[index]:sources[index]
     if(Math.hypot(x-tx,z-tz)<(op.load?1.32:1.55)){x=tx;z=tz}
   }
+  world.waterMode=wantWater(x,z)
   op.command(x,z)
 }
 function assist(){
+  if(watching)return
+  if(world.woodMode){
+    if(timber.held&&!op.task)timber.release()
+    else if(cursor.show){const pt=hit(cursor.x,cursor.y);wood.activate(ray.ray,pt)}
+    return
+  }
   if(guide&&index<5)act(...(op.load?channelSites[index]:sources[index]))
   else{
     const q=op.tip.getWorldPosition(new V())
     act(q.x,q.z)
   }
 }
+function toggleTimber(){
+  if(watching)observe('')
+  if(guide)startGuide()
+  wood.toggle()
+}
+$('timber').onclick=toggleTimber
 function startGuide(){
+  if(!guide&&(op.water||op.task?.water)){toast('Pour the water before starting the dam guide');return}
+  if(world.woodMode){wood.toggle();if(world.woodMode)return}
+  if(watching)observe('')
   guide=!guide
   if(guide&&index===5)index=0
   $('guide').classList.toggle('on',guide)
@@ -142,7 +232,8 @@ canvas.onpointerdown=e=>{
 }
 const distance=()=>Math.hypot(...[0,1].map(i=>[...touch.values()][0][i]-[...touch.values()][1][i]))
 function magnify(f){
-  if(mode===2)zoom=clamp(zoom*f,9,47)
+  if(watching)watchDistance=clamp(watchDistance*f,1.35,21)
+  else if(mode===2)zoom=clamp(zoom*f,9,47)
   else if(mode===0)radius=clamp(radius*f,5.9,31)
   else cabPitch=clamp(cabPitch+(1-f)*.5,-1.23,.54)
   refresh=true
@@ -157,7 +248,8 @@ canvas.onpointermove=e=>{
   if(!drag.moved&&Math.hypot(dx,dy)<5)return
   canvas.classList.add('pan')
   drag={x,y,moved:true}
-  if(mode===1){cabYaw+=dx*.004;cabPitch=clamp(cabPitch+dy*.004,-1.23,.54)}
+  if(watching){watchAngle-=dx*.006;watchHeight=clamp(watchHeight+dy*.005,.035,1.46)}
+  else if(mode===1){cabYaw+=dx*.004;cabPitch=clamp(cabPitch+dy*.004,-1.23,.54)}
   else if(mode===2){magnify(Math.exp(dy*.006))}
   else{angle-=dx*.006;elev=clamp(elev+dy*.005,.035,1.46)}
   refresh=true
@@ -166,15 +258,26 @@ canvas.onpointerleave=()=>cursor.show=false
 canvas.onpointerup=e=>{
   if(drag&&!drag.moved&&!paused){
     const pt=hit(e.clientX,e.clientY)
-    if(pt)act(pt.x,pt.z)
+    if(!watching){
+      if(world.woodMode)wood.activate(ray.ray,pt)
+      else if(pt)act(pt.x,pt.z)
+    }
   }
   canvas.classList.remove('pan')
   drag=null;touch.delete(e.pointerId)
 }
 canvas.onpointercancel=()=>{touch.clear();drag=null}
 canvas.addEventListener('wheel',e=>{e.preventDefault();magnify(Math.exp(e.deltaY*.0011))},{passive:false})
-function cycle(){rate=rate===1?4:rate===4?10:1;$('rate').querySelector('span').textContent=rate+'×';toast('Water and wildlife · '+rate+'×',1200)}
-$('rate').onclick=cycle
+const rates=[.25,.5,1,2,4,10]
+function changeRate(value){
+  rate=rates.includes(value)?value:.5
+  $('rate').querySelector('span').textContent=rate+'×'
+  $('slower').disabled=rate===rates[0];$('faster').disabled=rate===rates.at(-1)
+}
+function shiftRate(step){changeRate(rates[clamp(rates.indexOf(rate)+step,0,rates.length-1)])}
+$('rate').onclick=()=>changeRate(1)
+$('slower').onclick=()=>shiftRate(-1)
+$('faster').onclick=()=>shiftRate(1)
 $('guide').onclick=startGuide
 $('cam').onclick=()=>view(mode+1)
 $('map').onclick=()=>view(mode===2?0:2)
@@ -183,13 +286,13 @@ $('stop').onclick=()=>panel()
 $('help').onclick=()=>panel('help')
 const modal=$('panel')
 const controls=[
-  ['Click or tap ground','Scoop / place soil'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V','Cycle view · survey'],['X · M','Time speed · sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V','Cycle view · survey'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 function panel(page='pause'){
-  paused=true;keys.clear();sound.update(false,true)
+  paused=true;keys.clear();sound.pause(true)
   const help=page==='help',reset=page==='reset',success=page==='won'
   $('heading').textContent=help?'Operator controls':reset?'Restart level?':success?'Wetland restored':'Simulation paused'
-  $('summary').textContent=help?'Click a bank to scoop, then the creek to dump. Or lower the boom with F and curl H through soil. Hold Y to empty the raised bucket. Build a continuous ridge and keep 90 m² flooded for 20 seconds to start regrowth.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and new trees are taking root. Keep shaping the valley or open a channel to see how it drains.':'Create 120 m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
+  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and shoreline growth can begin. Keep shaping the valley or open a channel to see how it drains.':'Create 120 m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
   const stats=[['Wetland',Math.floor(area)+' m²'],['Soil placed',op.moved.toFixed(1)+' m³'],['Habitat',['Clearing','Waterfowl','Beavers','Regrowth'][stage]]]
   $('details').innerHTML=(help?controls:stats).map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
   $('resume').textContent=reset?'Restart':success?'Keep playing':'Resume'
@@ -198,15 +301,17 @@ function panel(page='pause'){
   $('controls').onclick=()=>panel(help||reset?'pause':'help')
   for(const name of ['save','restore','reset'])$(name).style.display=help||reset?'none':''
   $('save').disabled=!!op.task
-  $('restore').disabled=!hasSave()
+  const original=hasSave(legacy),recent=hasSave(slot)
+  $('restore').disabled=!(original||recent)
+  $('importOld').hidden=help||reset||!recent||!original
   if(!modal.open)modal.showModal()
 }
-function resume(){modal.close();last=performance.now();paused=false;refresh=true}
+function resume(){modal.close();last=performance.now();paused=false;sound.pause(false);refresh=true}
 $('dismiss').onclick=resume
 modal.oncancel=e=>{e.preventDefault();resume()}
 $('reset').onclick=()=>panel('reset')
-const slot='blackpine-save-v1'
-function hasSave(){try{return !!localStorage.getItem(slot)}catch{return false}}
+const legacy='blackpine-save-v1',slot='blackpine-wood-v2'
+function hasSave(name){try{return !!localStorage.getItem(name)}catch{return false}}
 function encode(a){
   const bytes=new Uint8Array(a.buffer);let result=''
   for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192))
@@ -215,20 +320,27 @@ function encode(a){
 const arrays=['bed','water','flowX','flowZ','wet','rutDepth','turbidity']
 $('save').onclick=()=>{
   try{
-    const data={tracks:world.trackState(),machine:op.state(),eco:eco.state(),tick,won,index,arrays:arrays.map(k=>encode(sim[k]))}
+    const data={wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),machine:op.state(),eco:eco.state(),tick,won,index,arrays:arrays.map(k=>encode(sim[k]))}
     localStorage.setItem(slot,JSON.stringify(data));resume();toast('Valley saved on this device')
   }catch{ $('summary').textContent='Save failed. Allow local storage and check available space.' }
 }
-$('restore').onclick=()=>{
-  try{sessionStorage.setItem(slot,'load');location.reload()}catch{$('summary').textContent='Load unavailable. Allow local storage in this browser.'}
+function loadValley(name){
+  try{sessionStorage.setItem(slot,name);location.reload()}catch{$('summary').textContent='Load unavailable. Allow local storage in this browser.'}
 }
+$('restore').onclick=()=>loadValley(hasSave(slot)?slot:legacy)
+$('importOld').onclick=()=>loadValley(legacy)
 try{
-  if(sessionStorage.getItem(slot)==='load'){
+  const source=sessionStorage.getItem(slot)
+  if(source===slot||source===legacy){
     sessionStorage.removeItem(slot)
-    const data=JSON.parse(localStorage.getItem(slot))
+    const data=JSON.parse(localStorage.getItem(source))
     arrays.forEach((k,i)=>sim[k].set(new Float32Array(Uint8Array.from(atob(data.arrays[i]),c=>c.charCodeAt(0)).buffer)))
     if(data.tracks)world.restoreTracks(data.tracks)
     sim.maxDepth=Math.max(...sim.water);op.restore(data.machine);eco.restore(data.eco);stage=eco.stage;tick=data.tick;won=data.won;index=data.index
+    timber.restore(data.wood);eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    changeRate(data.rate)
+    material=data.material||'auto'
+    if(timber.held){world.woodMode=true;$('timber').classList.add('on')}
     world.sync(true);toast('Valley loaded')
   }
 }catch{toast('Saved valley unavailable')}
@@ -237,21 +349,27 @@ addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
-  keys.add(e.code)
+  if(!watching)keys.add(e.code)
   switch(e.code){
-    case 'Escape':case 'KeyP':e.preventDefault();panel();break
+    case 'Escape':case 'KeyP':e.preventDefault();if(watching)observe('');else panel();break
     case 'Slash':panel('help');break
     case 'KeyC':view(mode+1);break
     case 'KeyV':$('map').click();break
     case 'KeyB':startGuide();break
-    case 'KeyX':cycle();break
+    case 'KeyL':toggleTimber();break
+    case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
+    case 'Equal':case 'NumpadAdd':case 'KeyX':shiftRate(1);break
+    case 'Digit1':changeRate(1);break
+    case 'Digit2':case 'Digit3':case 'Digit4':
+      if(!watching)chooseMaterial(modes[Number(e.code.at(-1))-2].dataset.material)
+      break
     case 'KeyM':sound.toggle();break
     case 'Space':assist();break
   }
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>keys.clear())
-document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();if(document.hidden)sound.update(false,true)})
+document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();sound.pause(document.hidden||paused)})
 for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
@@ -259,8 +377,12 @@ for(const b of document.querySelectorAll('[data-key]')){
 function hud(){
   $('area').textContent=Math.floor(area);$('progress').style.width=Math.min(100,area/1.2)+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
-  $('fill').textContent=op.load.toFixed(1);$('amount').style.width=op.load*50+'%'
-  $('action').textContent=op.task?(op.task.drop?'Placing':'Digging'):op.load?'Place':'Dig'
+  $('fill').textContent=op.load>0&&op.load<.05?'<0.1':op.load.toFixed(1);$('amount').style.width=op.load*50+'%'
+  const water=op.task?.water||op.water>0
+  $('payload').textContent=water?'Water':op.load?'Soil':'Bucket'
+  $('instrument').classList.toggle('water',!!water)
+  for(const button of modes)button.setAttribute('aria-pressed',String(!world.woodMode&&button.dataset.material===(guide?'soil':material)))
+  $('action').textContent=op.task?(op.task.drop?(water?'Pouring':'Placing'):(water?'Scooping':'Digging')):op.load?(water?'Pour':'Place'):guide||material==='soil'?'Dig':'Scoop'
   $('objective').textContent=won?'Wetland restored':area>=120?'Allow regrowth':'Restore wetland'
   const minutes=540+Math.floor(tick/30)
   $('clock').textContent=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
@@ -268,17 +390,27 @@ function hud(){
     const label=(op.task?op.task.drop:op.load)?'Place at the bright gold ring':'Dig at the green ring'
     $('prompt').textContent=op.task?'Moving soil · '+(index+1)+' / 5':label+' · '+(index+1)+' / 5 · or press Space'
   }
+  wood.updateHUD()
+  $('Ducks').hidden=!ducks.watch()
+  $('Beavers').hidden=!eco.watch()
+  if(watching){
+    const target=watchers[watching].watch()
+    $('activity').textContent=watching+' · '+(target?.activity||'Watching')+(watching==='Beavers'?' · Dams '+(target?.dams??0):'')+'  ×'
+    $('prompt').textContent=''
+  }
   const theta=mode===0?angle:mode===2?0:op.yaw+op.house.rotation.y+cabYaw-Math.PI/2
-  radar(theta,frame%10===1 && (area>1||!!op.task||frame<14))
-  sound.update(op.active)
+  if(!watching)radar(theta,frame%10===1 && (area>1||!!op.task||frame<14))
 }
 function step(now){
   requestAnimationFrame(step)
   if(paused||document.hidden)return
-  const dt=Math.min(.09,Math.max(0,(now-last)/1000))
+  const realDt=Math.min(.09,Math.max(0,(now-last)/1000))
+  const dt=realDt*Math.min(1,rate)
   last=now;time+=dt;frame++
   const prev=op.task
+  if(!prev)world.waterMode=wantWater(op.motion.x,op.motion.z)
   let dirty=op.update(dt)
+  wood.move(dt)
   if(prev&&!op.task&&guide&&prev.drop){
     const [x,z]=channelSites[index]
     if(Math.hypot(x-prev.x,z-prev.z)<.7)index++
@@ -287,22 +419,33 @@ function step(now){
       toast('Dam in place · watch the upstream floodplain',4200)
     }
   }
-  dtAccum+=dt*rate
+  dtAccum+=realDt*rate
   let elapsed=0
-  const inc=rate===1?1/30:1/18
+  const inc=rate<=1?1/30:1/18
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
   tick+=elapsed
+  timber.step(realDt*rate)
   if(elapsed||dirty){
     area=sim.flooded()
     dirty=eco.update(elapsed,area)||dirty
+    const threats=[]
+    if(op.active){
+      const base=op.root.position,tip=op.tip.getWorldPosition(new V())
+      threats.push({x:base.x,z:base.z,radius:7.5},{x:tip.x,z:tip.z,radius:4.5})
+    }
+    eagle.update(elapsed,eco.stage,threats)
+    const raptor=eagle.watch()
+    if(raptor&&raptor.y-sim.ground(raptor.x,raptor.z)<4)threats.push({x:raptor.x,z:raptor.z,radius:5.4})
+    ducks.update(elapsed,eco.stage,threats)
     if(eco.stage!==stage){
       stage=eco.stage
-      toast(['','Waterfowl are arriving','Beavers are building upstream','Willows are taking root'][stage],4200)
+      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Willows are taking root'][stage],4200)
     }
   }
   if(elapsed||dirty)world.sync(dirty)
   setCamera();refreshAim()
-  forest.update(time,mode===0?radius*Math.min(1.09,1.33/Math.min(size(),1.33)):0)
+  if(sound.active)sound.update(camera,mode,watching?watchFocus:null,ducks.watch(),eagle.watch(),eco.workers)
+  forest.update(time,watching?-camera.position.distanceTo(watchFocus):mode===0?radius*Math.min(1.09,1.33/Math.min(size(),1.33)):0)
   if(frame%5===1||frame===1)hud()
   world.reflect(camera,time,op.root,op.yaw,refresh||frame%4===0)
   refresh=false
@@ -310,6 +453,7 @@ function step(now){
   if(!ready){$('loading').remove();ready=true}
   if(!won&&stage===3&&area>=120&&!op.task){won=true;panel('won')}
 }
+$('activity').onclick=()=>observe('')
 setCamera();hud()
 T.DefaultLoadingManager.onLoad=()=>{if(!last){last=performance.now();requestAnimationFrame(step)}}
 setTimeout(()=>{if(!last){last=performance.now();requestAnimationFrame(step)}},4000)

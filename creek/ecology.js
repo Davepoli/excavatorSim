@@ -1,16 +1,19 @@
 import * as T from 'three'
 import { channel } from './hydro.js'
-import { Batch, foliageMaterial } from './forest.js'
+import { Batch, foliageMaterial, roots } from './forest.js'
+import { makeColony } from './beavers.js'
 
-const { PI, sin, cos, abs, min, max, sqrt, atan2, exp } = Math
+const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
+const saplingHeight=2.95, saplingRadius=.102
+const treeLimit=9, treeSpacing=4.5, germinationTime=12, treeTime=98, grassTime=14
+const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
 function ease(t) { t=saturate(t); return t*t*(3-2*t) }
 function polar(a,r,h) { return V(r*cos(a),h,r*sin(a)) }
-const feathers = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+const animalMat = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 
-// A single mesh for each animal, including two feathered wing poses. +X is
-// the direction of travel. Morphing happens on the GPU, independently per bird.
+// Two blend shapes per animal control bites and strides, or wing motion.
 function creature(kind) {
   const pos=[], colors=[], idx=[], up=[], down=[]
   function point(p, c, u=p, d=p) {
@@ -18,78 +21,51 @@ function creature(kind) {
     pos.push(p.x,p.y,p.z); up.push(u.x,u.y,u.z); down.push(d.x,d.y,d.z)
     return pos.length/3-1
   }
-  function oval(x,y,z,l,h,w,color,a=0) {
+  function oval(x,y,z,l,h,w,color,a=0,bite=0,stride=0) {
     const n=l>.08?10:7, m=l>.08?7:5, base=C(color)
     for (let k=0;k<=m;k++) for (let j=0;j<=n;j++) {
       const t=k*PI/m, b=j*TAU/n
       const u=l*sin(t)*cos(b), v=h*cos(t)
       const p=V(x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),z+w*sin(t)*sin(b))
-      const q=point(p,base.clone().multiplyScalar(.88+.17*cos(t)))
+      const q=point(p,base.clone().multiplyScalar(.88+.17*cos(t)),
+        bite?V(p.x+.029,p.y+bite,p.z):p,stride?V(p.x+.1*stride,p.y+.037*stride,p.z):p)
       if (j&&k) idx.push(q-n-2,q-n-1,q, q-n-2,q,q-1)
     }
   }
   if (kind==='beaver') {
     oval(-.535,-.05,0,.305,.042,.144,0x382c29,.12)
     oval(-.103,-.012,0,.445,.220,.252,0x59351f,.07)
-    oval(.244,.047,0,.21,.176,.192,0x744426)
-    oval(.378,.034,0,.134,.097,.129,0x9b6946)
-    oval(.479,.086,0,.045,.029,.075,0x211c16)
+    oval(.244,.047,0,.21,.176,.192,0x744426,0,-.013)
+    oval(.378,.052,0,.134,.075,.129,0x9b6946,0,-.017)
+    oval(.416,-.067,0,.082,.038,.086,0x58321c,0,.032)
+    oval(.479,.086,0,.045,.029,.075,0x211c16,0,-.017)
     for(const s of [-1,1]) {
-      oval(.221,.196,s*.105,.042,.046,.032,0x462e19)
-      oval(.348,.135,s*.119,.025,.024,.021,0x100d09)
-      oval(.357,.145,s*.134,.006,.006,.006,0xfdf4ce)
-      oval(.469,-.006,s*.015,.019,.032,.011,0xe89b38)
-      oval(.183,-.11,s*.159,.138,.047,.05,0x453123,.25)
-      oval(-.321,-.145,s*.171,.156,.064,.071,0x432d24,.23)
+      oval(.221,.196,s*.105,.042,.046,.032,0x462e19,0,-.013)
+      oval(.348,.135,s*.119,.025,.024,.021,0x100d09,0,-.013)
+      oval(.357,.145,s*.134,.006,.006,.006,0xfdf4ce,0,-.013)
+      oval(.505,.012,s*.025,.026,.057,.022,0xf6a338,.23,-.017)
+      oval(.493,-.061,s*.025,.029,.021,.022,0xffcb70,.54,.032)
+      oval(.183,-.11,s*.159,.138,.047,.05,0x453123,.25,0,s)
+      oval(-.321,-.145,s*.171,.156,.064,.071,0x432d24,.23,0,-s)
     }
-  } else if (kind==='hawk') {
-    oval(0,0,0,.263,.063,.071,0x45372c)
-    oval(.215,.028,0,.072,.062,.059,0x756348)
-    oval(.283,.01,0,.044,.018,.02,0xb88f43)
-    oval(-.278,.012,0,.168,.026,.13,0x615342,.09)
-  } else if(kind!=='butterfly') {
-    const male=kind==='drake'
-    oval(-.044,-.001,0,.275,.127,.151,male?0xccc6b6:0x9d764d)
-    oval(.112,.019,0,.165,.135,.136,male?0x7d4326:0xbf9964)
-    oval(.151,.107,0,.092,.063,.089,male?0xfcf7da:0xa38160,.1)
-    oval(.173,.186,0,.11,.105,.101,male?0x14553f:0x94653e)
-    oval(.301,.16,0,.094,.022,.053,male?0xe8a737:0xd08b4c,-.09)
-    oval(-.266,.035,0,.13,.042,.08,0x342e2b,-.35)
-    for (const s of [-1,1]) {
-      oval(.212,.204,s*.094,.013,.013,.012,0x0b1213)
-      oval(-.084,.044,s*.101,.202,.066,.059,male?0x82786a:0x755038,.06)
-      oval(-.149,.056,s*.143,.076,.028,.021,0xdedbc3,.04)
-      oval(-.159,.062,s*.151,.058,.021,.015,0x243b75,.04)
-    }
-  }
-  if(kind!=='beaver') for (const side of [-1,1]) {
-    const moth=kind==='butterfly', hawk=kind==='hawk'
+  } else for (const side of [-1,1]) {
     const wing=(x,r,color)=>{
-      const s=moth?.079:hawk?.96:.63
-      const stroke=(a,bend)=>V(x*s, (moth?0:.041)+s*(sin(a)*r-bend*r*r), (moth?.005:.056)*side+side*s*cos(a)*r)
-      const p=hawk?stroke(.116,.055):moth?stroke(.2,.05):V(-.04+.26*x-.247*r,.065+.031*(1-r),side*(.06+.052*r))
-      return point(p,C(color),stroke(.96,.066),stroke(-.58,.27))
+      const stroke=(a,bend)=>V(x*.079,.079*(sin(a)*r-bend*r*r),side*(.005+.079*cos(a)*r))
+      return point(stroke(.2,.05),C(color),stroke(.96,.066),stroke(-.58,.27))
     }
-    const bands=moth?[0xf5c245,0xfcdb58,0xb55719,0x5c331c]:hawk?[0x615244,0x49382d,0x362d26,0x262421]:[0x998365,0xc0ad85,0x313f75,0x453f39]
-    const profile=moth?[[0,.17,-.24],[.42,.51,-.47],[.72,.62,-.51],[.92,.49,-.13],[1,.02,-.06]]:
-      [[0,.23,-.27],[.33,.19,-.22],[.58,.16,-.19],[.77,.085,-.153],[1,-.068,-.134]]
+    const bands=[0xf5c245,0xfcdb58,0xb55719,0x5c331c]
+    const profile=[[0,.17,-.24],[.42,.51,-.47],[.72,.62,-.51],[.92,.49,-.13],[1,.02,-.06]]
     for (let j=0;j<4;j++) {
       const [r,a,b]=profile[j], [r2,c,d]=profile[j+1], col=bands[j]
       const k=wing(a,r,col); wing(b,r,col); wing(c,r2,col); wing(d,r2,col)
       idx.push(k,k+1,k+3,k,k+3,k+2)
-    }
-    if(hawk)for(let f=0;f<5;f++){
-      const k=wing(.065-.038*f,.80,0x3d3128)
-      wing(.016-.038*f,.8,0x3d3128)
-      wing(.06-.068*f,1-.026*f,0x251e1a)
-      idx.push(k,k+1,k+2)
     }
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(idx); geo.computeVertexNormals()
-  if(kind!=='beaver') geo.morphAttributes.position=[up,down].map(a=>new T.Float32BufferAttribute(a,3))
+  geo.morphAttributes.position=[up,down].map(a=>new T.Float32BufferAttribute(a,3))
   return geo
 }
 
@@ -109,8 +85,13 @@ function sprouts(kind,rand) {
   }
   const willow=kind===2
   const crown=willow?0xb4dc95:0xe9f092
-  const apex=V(.17,2.95,.11)
-  b.wood(V(0,-.12,0),apex,.102,.018,C(0xdeebd4),8)
+  const apex=V(0,saplingHeight,0)
+  b.wood(V(0,-.12,0),apex,saplingRadius,.018,C(0xdeebd4),8,true)
+  let seed=kind
+  roots(b,V(),saplingRadius,(lo,hi)=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    return lo+(hi-lo)*seed/4294967296
+  })
   for(let i=0;i<12;i++) {
     const a=2.40*i, f=i/12, r=(1-.57*f)*rand(.8,1.34)
     const p=apex.clone().multiplyScalar(.23+.66*f)
@@ -143,16 +124,16 @@ function brushwood(rand) {
   return b.build()
 }
 
-export function makeEcology(scene,hydro) {
+export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   const root=new T.Group()
   root.name='Stream life'; scene.add(root)
   let seed=18237
   function rand(a,b){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a+(b-a)*seed/4294967296}
-  const clock={value:0}, plantMat=foliageMaterial(clock)
+  const clock={value:0}, plantMat=foliageMaterial(clock,wildlifeDepth)
   const pose=new T.Object3D()
   const geometry={}
   function animal(kind,cast=true){
-    const m=new T.Mesh(geometry[kind]??=creature(kind),feathers)
+    const m=new T.Mesh(geometry[kind]??=creature(kind),animalMat)
     m.name=kind; m.castShadow=cast; m.rotation.order='YXZ'
     root.add(m)
     return m
@@ -167,7 +148,7 @@ export function makeEcology(scene,hydro) {
   }
   const ringMat=new T.MeshBasicMaterial({color:0xb1decc,opacity:.35,transparent:true,side:T.DoubleSide,depthWrite:false})
   const ringGeo=new T.RingGeometry(.938,1,24).rotateX(-PI/2)
-  const ripples=batch(ringGeo,ringMat,24,'Swimming wakes')
+  const ripples=batch(ringGeo,ringMat,6,'Swimming wakes')
   ripples.renderOrder=4
   const surface=(x,z)=>hydro.ground(x,z)+hydro.depth(x,z)
   function wake(x,z,a,t) {
@@ -180,41 +161,153 @@ export function makeEcology(scene,hydro) {
       pose.updateMatrix();ripples.setMatrixAt(ripples.count++,pose.matrix)
     }
   }
-  const hawks=Array.from({length:3},()=>animal('hawk',false))
   const butterflies=Array.from({length:8},()=>animal('butterfly',false))
-  const ducks=Array.from({length:6},(_,i)=>animal(i%2?'hen':'drake'))
   const pair=[animal('beaver'),animal('beaver')]
   const brush=brushwood(rand)
-  const dam=batch(brush,plantMat,28,'Woven branch dam',true)
-  const supplies=batch(brush,plantMat,2,'Branches in transit')
+  const dam=batch(brush,plantMat,220,'Woven branch dam',true)
+  const chips=batch(new T.BoxGeometry(.044,.014,.026),new T.MeshLambertMaterial({color:0xe7be82}),16,'Bark chips')
+  const supplies=batch(brush,foliageMaterial(clock),2,'Branches in transit')
   const plants=[0,1,2,3].map((k)=>({
     mesh:batch(sprouts(k,rand),plantMat,k<2?220:12,['Bank flowers','Bulrushes','Willows','Alders'][k],k>=2),
     sites:[],
   }))
   const sticks=[]
-  let stage=0, time=0, flyIn=0, building=0, growth=0, beaverTime=0, wetTime=0, lastGrowth=-1
-  function regrow(paintOnly=false) {
-    // Establish new cohorts near the actual waterline. Clumps can die back
-    // under deep water and will disappear if their soil is scooped away.
-    for(let trial=0;!paintOnly && trial<260;trial++) {
+  const colony=makeColony(hydro,timberSim,sticks)
+  let stage=0, time=0, growth=0, beaverTime=0, wetTime=0, lastGrowth=-1
+  let seeds=[], nextSeed=0
+
+  // Keep runtime objects outside the saveable site records. The original site
+  // stays occupied after release so we never spawn a new tree under a log.
+  const saplings=new Map()
+  const vertical=V(0,1,0), direction=V()
+  function bindTree(s,k,scale,slot) {
+    let binding=saplings.get(s)
+    if(!binding){
+      s.woodScale=scale
+      const {x,z,base}=s
+      // Sites have an exclusion radius; centimetres distinguish them even
+      // if an earlier cohort was removed or a legacy save has no tree IDs.
+      const body=timberSim.add({
+        id:'sapling'+Math.round(x*100)+'_'+Math.round(z*100),
+        kind:'tree',species:k===2?'willow':'alder',
+        a:[x,base,z], b:[x,base+saplingHeight*scale,z], radius:saplingRadius*scale
+      })
+      binding={body,mesh:plants[k].mesh,scale,yaw:new T.Quaternion().setFromAxisAngle(vertical,s.a)}
+      saplings.set(s,binding)
+    }
+    if(binding.slot!==slot){
+      binding.slot=slot
+      binding.version=null
+    }
+  }
+  function syncTimber(){
+    for (const binding of saplings.values()){
+      const {body,mesh,scale,yaw,slot}=binding
+      if(binding.version===body.version)continue
+      direction.subVectors(body.b,body.a).normalize()
+      pose.position.copy(body.a)
+      pose.quaternion.setFromUnitVectors(vertical,direction).multiply(yaw)
+      pose.scale.setScalar(scale)
+      pose.updateMatrix()
+      mesh.setMatrixAt(slot,pose.matrix)
+      mesh.instanceMatrix.needsUpdate=true
+      binding.version=body.version
+    }
+  }
+  function dampShore(x,z,rooted=false) {
+    // The trunk must stand above the waterline. A narrow, low fringe beside
+    // saturated soil is damp by capillary action even on previously dry land.
+    if(hydro.depth(x,z)>.001)return false
+    const height=hydro.ground(x,z), wet=hydro.moisture(x,z)
+    const reach=rooted?1.38:1
+    for(const [dx,dz] of shoreOffsets){
+      const u=x+dx*reach,v=z+dz*reach,d=hydro.depth(u,v)
+      if(d<.024)continue
+      const rise=height-hydro.ground(u,v)-d
+      if(rise>.025 && rise<.26*reach && (wet>.23 || (rise<.18*reach && hydro.moisture(u,v)>.65)))return true
+    }
+    return false
+  }
+  function seedShore(dt,area){
+    // Germination is invisible. Waves and rising water restart the entire
+    // waiting period rather than leaving a sapling in the middle of a pool.
+    seeds=seeds.filter(s=>{
+      if(!dampShore(s.x,s.z)||abs(hydro.ground(s.x,s.z)-s.base)>.09)return false
+      s.dry+=dt
+      if(s.dry<germinationTime)return true
+      const {x,z,kind}=s
+      plants[kind].sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),
+        size:rand(.68,1.22),age:time,health:1})
+      return false
+    })
+    if(time<nextSeed || area<45 ||
+       seeds.length+plants[2].sites.length+plants[3].sites.length>=treeLimit)return
+    nextSeed=time+rand(2,4.5)
+    for(let i=0;i<76;i++){
+      // Follow both banks as the pool widens. Also sample the floodplain
+      // independently so an inlet or a disconnected pond can gain trees.
+      const z=rand(-30,20)
+      let x=rand(-15,22)
+      if(i%2===0){
+        const side=rand(0,1)<.5?-1:1
+        x=channel(z)
+        const edge=x+side*22
+        while(side*(edge-x)>0&&hydro.depth(x,z)>.001)x+=side*.35
+        x+=side*rand(0,.45)
+      }
+      if((x>-10 && x<-3 && abs(z)<4)||!dampShore(x,z))continue
+      const crowded=q=>(q.x-x)**2+(q.z-z)**2<treeSpacing**2
+      if(seeds.some(crowded)||plants[2].sites.some(crowded)||plants[3].sites.some(crowded))continue
+      let blocked=false
+      for(const tree of timberSim?.byId.values()||[]){
+        if(tree.state==='rooted' && (tree.a.x-x)**2+(tree.a.z-z)**2<2.4**2){blocked=true;break}
+      }
+      if(blocked)continue
+      seeds.push({x,z,base:hydro.ground(x,z),kind:rand(0,1)<.53?2:3,dry:0})
+      break
+    }
+  }
+  function regrow(paintOnly=false,area=0) {
+    const dt=max(0,time-max(growth,lastGrowth))
+    if(!paintOnly)seedShore(dt,area)
+    // Ground cover grows faster than trees. Bulrushes can tolerate shallow
+    // water, but wildflowers need exposed ground.
+    for(let trial=0;!paintOnly && trial<86;trial++) {
       const x=rand(-4.3,17), z=rand(-26,2)
       const depth=hydro.depth(x,z), wet=hydro.moisture(x,z)
-      const kind=trial<28?(trial%2?2:3):depth>.01?1:0
-      const {mesh,sites}=plants[kind]
-      if(sites.length>=mesh.instanceMatrix.count || depth>(kind<2?.34:.084))continue
+      const kind=depth>.01?1:0
+      const {sites}=plants[kind]
+      if(sites.length>=180 || depth>.34)continue
       if(depth<.01 && wet<.4 && hydro.depth(x-1,z)<.06 && hydro.depth(x+1,z)<.06 && hydro.depth(x,z-1)<.06 && hydro.depth(x,z+1)<.06) continue
-      if(kind>=2 && plants.slice(2).some(p=>p.sites.some(q=>(q.x-x)**2+(q.z-z)**2<4.2))) continue
-      sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),size:rand(.58,1.29),age:time+rand(-2,5),health:1})
+      sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),size:rand(.58,1.29),age:time+rand(0,7),health:1})
     }
     for (let k=0;k<plants.length;k++) {
       const {mesh,sites}=plants[k]
       mesh.count=0
       for(const s of sites) {
+        if(k>=2 && timberSim && s.woodScale){
+          bindTree(s,k,s.woodScale,mesh.count++)
+          continue
+        }
         const y=hydro.ground(s.x,s.z)
-        if(!paintOnly && abs(y-s.base)>.2) s.health=0
-        if(!paintOnly && hydro.depth(s.x,s.z)>(k===1?.59:.31))s.health=max(0,s.health-.04)
-        const f=ease((time-s.age)/(k<2?10:28))
+        const disturbed=abs(y-s.base)>.2, depth=hydro.depth(s.x,s.z)
+        if(!paintOnly&&k>=2&&!s.woodScale){
+          if(disturbed||depth>.001)s.health=0
+          else if(!dampShore(s.x,s.z)&&!dampShore(s.x,s.z,true)){
+            // A retreating shoreline halts growth, then dries out seedlings.
+            s.age+=dt
+            s.health=max(0,s.health-dt/18)
+          }else s.health=min(1,s.health+dt/12)
+        }else if(!paintOnly&&k<2){
+          if(disturbed)s.health=0
+          else if(depth>(k===1?.59:.31))s.health=max(0,s.health-dt/8)
+        }
+        const f=ease((time-s.age)/(k<2?grassTime:treeTime))
         if(!s.health || !f) continue
+        if(k>=2&&f===1&&s.health===1){
+          s.woodScale=s.size
+          if(timberSim){bindTree(s,k,s.woodScale,mesh.count++);continue}
+        }
         pose.position.set(s.x,y-.04,s.z);pose.rotation.set(0,s.a,0)
         pose.scale.setScalar(f*s.health*s.size*(k===0?.73:k===1?1.32:1))
         pose.updateMatrix();mesh.setMatrixAt(mesh.count++,pose.matrix)
@@ -224,44 +317,25 @@ export function makeEcology(scene,hydro) {
     }
   }
 
-  // Follow the bends on the approach, then swim a short collection circuit
-  // on the upstream side. Both ends of every circuit meet a delivery point.
-  function swim(i,age){
-    const side=i*2-1, elapsed=age-i*2
-    const cycle=elapsed/4.3, index=Math.floor(cycle), f=cycle-index
-    const bank=channel(-13)+side*2.06, endpoint=bank-side*.145*13
-    if(index<1) {
-      const arrival=saturate((age+.001)/(4.3+i*2))
-      const z=-13.52-7.7*(1-arrival)
-      const x=channel(z)+side*.84
-      return [x+(bank-x)*ease(arrival),z]
-    }
-    if(index>=14) {
-      const p=elapsed-14*4.3, blend=ease(p*.31)
-      const z=-13.52+(-3.9+2.36*sin(.52*p))*blend
-      return [endpoint+(channel(z)+side*1.14*cos(.52*p)-endpoint)*blend,z]
-    }
-    const z=-13.52-2.7*sin(PI*f)**2
-    const x=bank-side*.145*(index-1+f)
-    return [x+(channel(z)+side-x)*sin(PI*f)**2+.38*side*sin(TAU*f),z]
+  function watch(){
+    if(stage<2)return null
+    // Keep a single continuous camera target through every delivery.
+    const w=colony.workers[0],{x,y,z}=pair[0].position
+    const labels={idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
+      forage:'Seeking a tree',gnaw:'Gnawing bark',wait:'Tree falling',
+      gather:'Gathering wood',carry:colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches'}
+    return {x,y,z,activity:labels[w.leisure||w.phase],dams:colony.dams.filter(d=>d.loads>0).length}
   }
 
   function update(dt,area) {
-    const deliveries=sticks.length
     time+=dt;clock.value+=min(dt,.065)
     const t=clock.value
-    if(!stage && area>=15){stage=1;flyIn=time}
+    if(!stage && area>=15)stage=1
     if(area>=45)beaverTime+=dt
     if(area>=90)wetTime+=dt
-    if(stage===1 && beaverTime>=5){stage=2;building=time}
-    if(stage===2 && wetTime>=20){stage=3;growth=time}
+    if(stage===1 && beaverTime>=5)stage=2
+    if(stage===2 && wetTime>=32){stage=3;growth=time}
     ripples.count=0
-    hawks.forEach((m,i)=>{
-      const a=i*2.35+t*(.21+.047*i)
-      m.position.set(cos(a)*24-3,17+2.25*i+sin(.7*t+i),sin(a)*18-9)
-      m.rotation.set(.16+.075*sin(t+i),-atan2(18*cos(a),-24*sin(a)),.03*sin(a))
-      flapping(m,t*11+i,.77*ease((sin(.71*t+i)-.59)/.35))
-    })
     butterflies.forEach((m,i)=>{
       const z=4*sin(i*2.96)+2.2*sin(t*.79+i)+1.2
       const x=channel(z)+(i%3?-1:1)*(3.1+.94*sin(t*1.06+i*4))
@@ -269,49 +343,43 @@ export function makeEcology(scene,hydro) {
       m.rotation.set(.41*sin(t*2+i),t+i*2,.1)
       flapping(m,t*51+i*11,1)
     })
-    ducks.forEach((m,i)=>{
-      const age=time-flyIn-i*.58
-      m.visible=stage>0 && age>=0
-      if(!m.visible)return
-      const progress=saturate(age/7.8), dist=(1-progress)**1.37
-      const phase=age*.31+i*TAU/6
-      const z=-6.48+3.1*sin(phase)-dist*31
-      const x=channel(z)+1.23*cos(phase)+dist*(i-2.5)*2
-      const water=hydro.depth(x,z)
-      const a=atan2(.96*cos(phase)+5*dist,-.381*sin(phase))
-      const y=surface(x,z)+.042+dist*12+.014*sin(4*t+i)
-      m.position.set(x,y+max(0,.1-water),z)
-      m.rotation.set(.04*sin(i+t*2),-a,.03*sin(i+3*t)+.18*exp(-((progress-.93)**2)/.003))
-      flapping(m,t*36+i,1-ease((progress-.93)*14))
-      if(progress>=1 && water>.12)wake(x,z,a,age)
-    })
-    supplies.count=0
-    const age=time-building
-    // Alternate banks, filling from the margins towards the deepest part.
-    while(stage>=2 && sticks.length<28 && age>=4.3*(1+(sticks.length>>1))+2*(sticks.length%2)){
-      const n=sticks.length, z=-13+rand(-.12,.12)
-      const x=channel(-13)+(n%2?1:-1)*(2.06-.145*(n>>1))
-      hydro.drop(x,z,.81,.252)
-      sticks.push({x,z,a:rand(-.68,.68),size:rand(.82,1.22),rise:rand(.03,.17)})
-    }
+    supplies.count=chips.count=0
+    const dirty=stage>=2 && colony.advance(dt)
     pair.forEach((m,i)=>{
       m.visible=stage>=2
       if(!m.visible)return
-      const cycle=(age-i*2)/4.3
-      const index=Math.floor(cycle), f=cycle-index
-      const [x,z]=swim(i,age), [u,v]=swim(i,age+.125)
-      const a=atan2(v-z,u-x)
-      const y=surface(x,z)+.018+.016*sin(t*5+i)+max(0,.16-hydro.depth(x,z))
-      m.position.set(x,y,z)
-      m.rotation.set(.028*sin(t*4+i),-a+.085*cos(t*5),.03*cos(t*2+i))
-      if(index>=0 && index<14 && f>.51){
-        pose.position.set(x+.47*cos(a),y+.036,z+.47*sin(a))
+      const w=colony.workers[i],{x,z,angle:a}=w
+      const tree=timberSim?.byId.get(w.tree)
+      const chewing=w.phase==='gnaw' && tree
+      const browse=w.leisure==='browse'?ease(.6+.65*sin(2*t+i)):0
+      const bite=chewing?.5+.5*sin(t*24):browse*(.5+.5*sin(t*13))
+      const depth=hydro.depth(x,z)
+      const y=hydro.ground(x,z)+max(.196,depth+.025)
+      const tilt=chewing?Math.asin(T.MathUtils.clamp((tree.a.y+.3-y)/.505,-.61,.64)):.03*cos(t*5)-.28*browse
+      const step=w.walking?.5+.5*sin(t*15+i):0
+      m.position.set(x,y+.012*sin(t*5+i)+.023*step,z)
+      m.rotation.set(.028*sin(t*4+i),-a,tilt)
+      m.morphTargetInfluences[0]=bite
+      m.morphTargetInfluences[1]=step
+      if(chewing){
+        // Chips leave the cut at the height of the paired incisors.
+        for(let j=0;j<8;j++){
+          const f=(t*2.7+j*.125)%1,dir=a+PI+sin(j*3.94)*1.17
+          pose.position.set(tree.a.x-tree.radius*cos(a)+cos(dir)*f*.44,
+            tree.a.y+.31+f*(.36-f*.66),tree.a.z-tree.radius*sin(a)+sin(dir)*f*.44)
+          pose.rotation.set(j+7*f,2*j,4*f)
+          pose.scale.setScalar(1-f*.5)
+          pose.updateMatrix();chips.setMatrixAt(chips.count++,pose.matrix)
+        }
+      }
+      if(w.phase==='carry'){
+        pose.position.set(x+.51*cos(a),m.position.y+.02,z+.51*sin(a))
         pose.rotation.set(.07,PI/2-a,.11);pose.scale.set(.79,.34,.37)
         pose.updateMatrix();supplies.setMatrixAt(supplies.count++,pose.matrix)
       }
-      wake(x,z,a,age)
+      if(w.walking)wake(x,z,a,clock.value+i)
     })
-    supplies.instanceMatrix.needsUpdate=ripples.instanceMatrix.needsUpdate=true
+    chips.instanceMatrix.needsUpdate=supplies.instanceMatrix.needsUpdate=ripples.instanceMatrix.needsUpdate=true
     dam.count=0
     if(sticks.length) {
       for (const s of sticks) {
@@ -324,28 +392,43 @@ export function makeEcology(scene,hydro) {
       }
       dam.instanceMatrix.needsUpdate=true
     }
-    if(stage===3 && time-growth>=0 && time-lastGrowth>.25) {regrow();lastGrowth=time}
-    return sticks.length!==deliveries
+    if(dt>0 && stage===3 && time-growth>=0 && time-lastGrowth>.25) {regrow(false,area);lastGrowth=time}
+    syncTimber()
+    return dirty
   }
   const copy=items=>items.map(item=>({...item}))
   function state(){
     return {
-      seed,stage,time,flyIn,building,growth,beaverTime,wetTime,lastGrowth,
-      animation:clock.value,sticks:copy(sticks),plants:plants.map(p=>copy(p.sites))
+      seed,stage,time,growth,beaverTime,wetTime,lastGrowth,nextSeed,seeds:copy(seeds),
+      animation:clock.value,colony:colony.state(),sticks:copy(sticks),plants:plants.map(p=>copy(p.sites))
     }
   }
   // The terrain snapshot already contains past deliveries. Rebuild the meshes
   // from that snapshot without depositing a second time or aging saplings.
   function restore(saved){
     if(!saved)return
-    ;({seed,stage,time,flyIn,building,growth,beaverTime,wetTime,lastGrowth}=saved)
+    ;({seed,stage,time,growth,beaverTime,wetTime,lastGrowth}=saved)
     clock.value=saved.animation
     sticks.length=0
     sticks.push(...copy(saved.sticks))
-    plants.forEach((p,i)=>{p.sites=copy(saved.plants[i])})
+    colony.restore(saved.colony)
+    saplings.clear()
+    seeds=copy(saved.seeds??[])
+    nextSeed=saved.nextSeed??time
+    plants.forEach((p,i)=>{
+      p.sites=copy(saved.plants[i])
+      // Legacy ages use 10 s for grass and 28 s for trees. Preserve their
+      // fractional growth and every mature body, even above the new limit.
+      if(!saved.seeds)for(const s of p.sites){
+        if(s.woodScale||s.age>=time)continue
+        const age=time-s.age
+        s.age=time-age*(i<2?grassTime/10:treeTime/28)
+        if(i>=2&&age>=28&&s.health>0)s.woodScale=s.size*s.health
+      }
+    })
     regrow(true)
     update(0,0)
   }
   update(0,0)
-  return {update,state,restore,get stage(){return stage}}
+  return {update,state,restore,watch,get workers(){return stage>=2?colony.workers:[]},syncTimber,get stage(){return stage}}
 }

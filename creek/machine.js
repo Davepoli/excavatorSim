@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { makeBucketContents } from './bucketContents.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -417,7 +418,7 @@ export function makeMachine(){
   const bowl=[[-.094,.139],[-.246,.561],[-.229,.849],[-.095,1.067],[.129,1.165],[.431,1.165],[.682,1.077],[.893,.849],[1.272,.104],[1.304,-.007]];
   const ironBucket=0x594e40;
   const inner=bowl.map(([x,y])=>[.5+(x-.5)*.903,.116+(y-.116)*.922]);
-  poly(bowl.concat(inner.reverse()),0,1.367,ironBucket,.004);
+  poly(bowl.concat(inner.slice().reverse()),0,1.367,ironBucket,.004);
   for(const s of [-1,1]){
     poly(bowl,s*.665,.068,0x645849,.009);
     poly([[.095,.148],[.357,.204],[1.113,.069],[1.346,-.04],[1.313,-.12],[.443,-.003]],s*.699,.061,0x827561,.005);
@@ -433,18 +434,7 @@ export function makeMachine(){
     poly([[.193,1.146],[.482,1.142],[.69,1.037],[.899,.804],[1.144,.384],[.94,.859],[.714,1.107],[.469,1.195],[.215,1.185]],z,.091,edge,0);
   }
   commit(bucket);
-  // A convex aggregate surface sits in the mouth of the bucket. As it fills
-  // the centre rises and the material spreads towards the side plates.
-  const loadMesh=group(bucket,.469,.724,0);
-  const earth=new T.IcosahedronGeometry(1,2),soilP=earth.attributes.position;
-  for(let i=0;i<soilP.count;i++){
-    const x=soilP.getX(i),y=soilP.getY(i),z=soilP.getZ(i);
-    const k=1+.064*Math.sin(31*x+7*y+83*z)*Math.cos(34*x-28*z);
-    soilP.setXYZ(i,x*k,y*k,z*k);
-  }
-  earth.computeVertexNormals();
-  add(earth,0x483021);
-  commit(loadMesh);
+  const updateContents=makeBucketContents(bucket,inner);
   mark();
   // Cylinders share their parent's XY frame. Local coordinates avoid
   // world-matrix updates and keep the eyelets pinned on uneven terrain.
@@ -543,7 +533,7 @@ export function makeMachine(){
     hose(house,.146,2.32,.235,2.965,.9,1.85,.442,.505,-.35+.17*s,.044,boom,1);
   }
   let prevTravel,prevTurn,prevBoom,prevStick;
-  function update(load=0,travel=0,turn=0){
+  function update(load=0,travel=0,turn=0,water=0,soilMoisture=0,dt=0){
     if(prevTravel!==travel||prevTurn!==turn){
       tracks(travel,turn);
       prevTravel=travel;prevTurn=turn;
@@ -553,10 +543,7 @@ export function makeMachine(){
       prevBoom=boom.rotation.z;prevStick=stick.rotation.z;
     }
     updateHydraulics();
-    const f=T.MathUtils.clamp(load,0,1),k=Math.cbrt(f);
-    loadMesh.visible=f>.001;
-    loadMesh.position.y=.724-.367*k;
-    loadMesh.scale.set(.648*k,.527*k,.671*k);
+    updateContents(load,water,soilMoisture,dt);
   }
   update();
   return {root,house,boom,stick,bucket,tip,update};

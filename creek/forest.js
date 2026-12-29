@@ -229,13 +229,67 @@ export class Batch {
   }
 }
 
+// A broken disk of bank soil and tapering roots lies mostly below the
+// original surface. Digging around the trunk or tipping it exposes both.
+export function roots(batch,base,radius,random,stump=false) {
+  const R=min(.89,.18+radius*2.35);
+  const bark=col(0xdac0a0),earth=col(0x92623d),clay=col(0x684730);
+  const center=batch.vertex(base.clone().add(V(0,-R*.77,0)),V(0,-1,0),clay,15,.5,.5);
+  let first,previous;
+  for(let i=0;i<=9;i++){
+    const angle=i*TAU/9;
+    let rim=first;
+    if(i<9){
+      const direction=rad(angle,1,-.38).normalize();
+      const edge=base.clone().add(rad(angle,R*random(.68,1.05),-R*random(.14,.41)));
+      const collar=base.clone().add(rad(angle,radius*.92,stump?.065:radius*.89));
+      rim=batch.vertex(collar,rad(angle,.46,1),earth,15,.5,.94);
+      batch.vertex(edge,direction,clay,15,.5+.44*cos(angle),.5+.44*sin(angle));
+      if(i===0)first=rim;
+      if(i%2===0){
+        const start=collar.clone().add(V(0,stump?.03:radius*.42,0));
+        const outer=edge.clone().add(V(0,R*.11,0));
+        const tip=outer.clone().add(rad(angle+random(-.52,.52),R*random(.18,.62),-R*random(.23,.61)));
+        batch.wood(start,outer,radius*.53,radius*.23,bark,4);
+        batch.wood(outer,tip,radius*.26,.012,bark,3,true);
+        if(i%4===0){
+          const fork=outer.clone().add(rad(angle+.8,R*.43,-R*.18));
+          batch.wood(outer,fork,radius*.16,.008,bark,3);
+        }
+      }
+    }
+    if(i){
+      batch.quad(previous,rim,rim+1,previous+1);
+      batch.indices.push(previous+1,rim+1,center);
+    }
+    previous=rim;
+  }
+}
+
 function makeTrees(hydro) {
   const rand=rng(4043), near=new Batch(),far=new Batch();
+  const rootRand=rng(5484);
   const trunks=[];
+  // Two short, independently attached sections meet at biting height. The
+  // upper half rides with the fallen tree, the lower one stays at its roots.
+  function stem(batch,p,top,r,tip,bark){
+    const at=y=>p.clone().lerp(top,(y+.23)/(top.y-p.y));
+    const width=y=>r+(tip-r)*(y+.23)/(top.y-p.y);
+    const upper=at(.45),middle=at(.3),lower=at(.15);
+    const joint=batch.wind.length;
+    batch.wood(upper,middle,width(.45),width(.3),bark,8);
+    batch.wood(upper,top,width(.45),tip,bark,8);
+    return ()=>{
+      const base=batch.wind.length;
+      batch.wood(lower,middle,width(.15),width(.3),bark,8);
+      batch.wood(p,lower,r,width(.15),bark,8);
+      return {joint,base,middle};
+    };
+  }
   function spruce(p,h,tone) {
     const bark=col(0xffead6,rand(.65,1.35));
     const radius=rand(.125,.184)*h, base=rand(.16,.41), n=70;
-    near.wood(p,p.clone().add(V(0,h,0)),h*.015,.023,bark,8);
+    const foot=stem(near,p,p.clone().add(V(0,h,0)),h*.015,.023,bark);
     for(let i=0;i<8;i++){
       const origin=p.clone().add(V(0,rand(.06,base)*h,0));
       near.wood(origin, origin.clone().add(rad(i*2.39,rand(.41,1.35),rand(-.3,.5))),.052,.008,bark,3);
@@ -266,11 +320,12 @@ function makeTrees(hydro) {
     for(let j=0;j<2;j++){
       near.card(j,p.clone().add(V(0,h-.84,0)),rad(j*PI/2,.32),V(0,1.14,0),V(0,1,0),tone,.06);
     }
+    return foot();
   }
   function alder(p,h,tint){
     const bark=col(0xf1eddd,rand(.77,1.62));
     const top=p.clone().add(rad(rand(0,TAU),h*.08,h*.78));
-    near.wood(p,top,h*.019,h*.005,bark,8);
+    const foot=stem(near,p,top,h*.019,h*.005,bark);
     for(let i=0;i<12;i++){
       const a=i*2.4, f=(i+.5)/12;
       const trunk=p.clone().lerp(top,.29+.63*f);
@@ -285,6 +340,28 @@ function makeTrees(hydro) {
         near.card(2+j%2,origin,side,rise,rad(r,.95,.55+f*.42),c,.06);
       }
     }
+    return foot();
+  }
+  function tree(x,z,h,pine,tint,close,species=pine?'pine':'alder'){
+    const a=V(x,hydro.ground(x,z),z), b=a.clone().add(V(0,h,0));
+    const origin=a.clone().add(V(0,-.23,0));
+    const radius=h*(pine?.015:.019);
+    const batch=close?near:far, start=batch.wind.length;
+    let cut;
+    if(close){
+      cut=pine?spruce(origin,h,tint):alder(origin,h,tint);
+      roots(batch,a,radius,rootRand);
+    }else{
+      const foot=stem(far,origin,a.clone().add(V(0,.66,0)),radius,radius*.92,col(0xebe0cb));
+      const canopy=a.clone().add(V(0,.54,0));
+      const angle=rand(0,TAU);
+      for(let i=0;i<2;i++){
+        const id=(pine?4:6)+(rand()<.5?1:0);
+        far.card(id,canopy,rad(angle+PI*i/2,(pine?.21:.35)*h),V(0,h-.54,0),V(-.4,.75,.19),tint,.09);
+      }
+      cut=foot();
+    }
+    trunks.push({a,b,radius,species,close,start,end:batch.wind.length,cut});
   }
   // Stagger the edge of the harvest, with younger stands near the bank.
   for(let ix=-19;ix<=19;ix++)for(let iz=-19;iz<=19;iz++){
@@ -292,25 +369,28 @@ function makeTrees(hydro) {
     const edge=max(-20-x,x-11,-17-z,z-22);
     const d=abs(x-channel(z));
     if(edge<0 || d<3.1 || rand()<.19)continue;
-    const origin=V(x,hydro.ground(x,z)-.23,z);
     const pine=rand()<(.67-.17*sin(x*.32)*cos(z*.2)) && d>5;
     const h=(pine?rand(10.5,20.2):rand(7.7,14))*(edge<2?rand(.59,.98):1)*
       (x< -12 && z>1 && z<19 && x> -24?.69:1);
     const tint=col(pine?0xd6f4f3:0xe5eddb,rand(.73,1.33));
-    const close=edge<9 || (edge<20 && rand()<.21);
-    const batch=close?near:far, start=batch.wind.length;
-    if(close){
-      if(pine)spruce(origin,h,tint);
-      else alder(origin,h,tint);
-    }else{
-      const angle=rand(0,TAU);
-      for(let i=0;i<2;i++){
-        const id=(pine?4:6)+(rand()<.5?1:0);
-        far.card(id,origin,rad(angle+PI*i/2,(pine?.21:.35)*h),V(0,h,0),V(-.4,.75,.19),tint,.09);
-      }
-    }
-    trunks.push({x,z,radius:h*(pine?.015:.019),y:origin.y+.23,
-      close,start,end:batch.wind.length,shift:0});
+    tree(x,z,h,pine,tint,edge<9 || (edge<20 && rand()<.21));
+  }
+  // Keep the machine's initial sightline clear. Append these after the old
+  // stand so that the original forest retains its seeded layout and IDs.
+  tree(-4.2,-6.8,6.2,false,col(0xdcedd5),true);
+  tree(-11.55,5.5,5.7,true,col(0xd6f4f3),true);
+  tree(4,-7,6.8,false,col(0xf6efd1),true);
+  // Young alders within carrying distance of several possible beaver sites.
+  // Offsets are measured from the channel centre, including the meanders.
+  const forage=[
+    [-12.5,-3.35,5.3],[-15,-3.68,5.1],[-12.5,3.83,5.2],[-14.5,3.75,5.45],
+    [-10,-3.46,4.7],[-9.8,3.38,4.95],[-18.6,-3.48,5.72],[-19,3.19,4.6],
+    [-23,-3.54,5.32],[-25,3.72,5.53],[-31,-3.29,4.79],[-30,3.47,5.46],
+    [10.5,-3.49,4.73],[12,3.61,5.83],[15,-3.75,5.54],[17,3.41,4.62],
+    [19.5,-3.37,5.07],[22,3.58,5.37],[25,-3.25,4.89],[27,3.42,5.68],
+  ];
+  for(const [z,d,h] of forage){
+    tree(channel(z)+d,z,h,false,col(0xeff4cf,1+.11*sin(z)),true,'forage');
   }
   return [near.build(),far.build(),trunks];
 }
@@ -362,9 +442,11 @@ function cover(hydro) {
     stones.push({x,z,sx:r*rand(1,1.7),sy:r*rand(.49,.96),sz:r,angle:rand(0,TAU),color,offset:-.12*r});
   }
   for(let i=0;i<38;i++){
-    const x=rand(-20,11),z=rand(-17,22);
+    const x=rand(-20,11);
+    let z=rand(-17,22);
     if(abs(x-channel(z))<4.2||hypot(x+6.85,z)<6.33)continue;
     const r=rand(.18,.39);
+    if(timber.some(s=>hypot(s.x-x,s.z-z)<r+s.sx+.2))z-=1.5;
     timber.push({x,z,sx:r,sz:r,sy:rand(.27,.63),angle:rand(0,TAU),color:col(0xfff3e7,rand(.75,1.28)),offset:0});
   }
   return {plants,stones,timber};
@@ -383,7 +465,11 @@ export function foliageMaterial(time, focus=null) {
       shader.vertexShader='varying vec3 viewPoint;\n'+shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nviewPoint=mvPosition.xyz;');
       shader.fragmentShader='uniform float focusDepth; varying vec3 viewPoint;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
         float d=-viewPoint.z;
-        float hide=(1.-smoothstep(focusDepth-5.,focusDepth-1.6,d))*(1.-smoothstep(.38,.67,length(viewPoint.xy)/max(1.,d)));
+        // Wildlife is much smaller than the excavator. Clear an aperture up
+        // to the animal itself, including low leaves and shoreline grasses.
+        float hide=focusDepth<0.?
+          (1.-smoothstep(-focusDepth-.12,-focusDepth+.04,d))*(1.-smoothstep(.30,.64,length(viewPoint.xy)/max(1.,d))):
+          (1.-smoothstep(focusDepth-5.,focusDepth-1.6,d))*(1.-smoothstep(.38,.67,length(viewPoint.xy)/max(1.,d)));
         float dith=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
         if(hide>dith)discard;
       `);
@@ -403,15 +489,128 @@ export function foliageMaterial(time, focus=null) {
   return mat;
 }
 
-export function makeForest(scene,hydro) {
-  const time={value:0}, material=foliageMaterial(time);
+// Pale shavings accumulate around the bite as the beaver works. Their
+// positions are deterministic so a saved, half-cut tree looks the same.
+function makeShavings(a,radius,hydro,material) {
+  const chips=new Batch(),random=rng(399+Math.round(a.x*38+a.z*251));
+  for(let i=0;i<42;i++){
+    const theta=random(0,TAU);
+    const p=a.clone().add(rad(theta,radius+random(.025,.52)));
+    p.y=hydro.ground(p.x,p.z)+random(.015,.039);
+    const side=rad(random(0,TAU),random(.017,.046),random(-.012,.016));
+    const width=V(-side.z,random(-.009,.013),side.x).multiplyScalar(.52);
+    const color=col(0xffedbe,random(.9,1.52)),up=V(0,1,0);
+    const j=chips.vertex(p.clone().sub(side),up,color,14,.32,.49);
+    chips.vertex(p.clone().add(width),up,color,14,.49,.59);
+    chips.vertex(p.clone().add(side),up,color,14,.66,.48);
+    chips.vertex(p.clone().sub(width),up,color,14,.55,.37);
+    chips.quad(j,j+1,j+2,j+3);
+  }
+  return new THREE.Mesh(chips.build(),material);
+}
+
+function gnaw(item,depth) {
+  const {cut,start,position,normal,geometry}=item;
+  const {uv,color}=geometry.attributes;
+  const n=V(),p=V();
+  for(const first of [cut.joint,cut.base]){
+    // wood() stores the two rings as nine alternating vertex pairs.
+    for(let i=0;i<9;i++){
+      const j=first+i*2,offset=j*3-start;
+      const bite=depth*(1+.08*sin(i*PI*.75)*(1-depth));
+      p.fromArray(item.points,offset+3).lerp(cut.middle,bite).toArray(position.array,j*3+3);
+      n.fromArray(item.normals,offset);
+      n.y+=(first===cut.base?1:-1)*bite*.81;
+      n.normalize().toArray(normal.array,j*3);
+      n.toArray(normal.array,j*3+3);
+      // Sample exposed wood instead of the bark tile.
+      uv.setXY(j,.55+i*.017,.12);
+      uv.setXY(j+1,.55+i*.017,.157);
+      const shade=1.3+.14*cos(i*3.1);
+      color.setXYZ(j,shade,shade*.95,shade*.81);
+      color.setXYZ(j+1,shade*.86,shade*.82,shade*.7);
+    }
+    for(const attr of [uv,color]){
+      attr.addUpdateRange(first*attr.itemSize,18*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+  }
+  item.chips.geometry.setDrawRange(0,Math.ceil(depth*42)*6);
+  item.bite=depth;
+}
+
+// A batch keeps a contiguous vertex range per piece of timber. Only moving
+// pieces need a rest pose, so an intact forest needs no duplicate buffers.
+function bindTimber(timberSim,hydro,material,add) {
+  const bindings=[];
+  const rotation=new THREE.Quaternion(),direction=V(),tmp=V();
+  function bind(kind,index,geometry,{a,b,radius,species,start,end,cut}) {
+    const body=timberSim.add({id:kind+index,kind,a:a.toArray(),b:b.toArray(),radius,species});
+    const {position,normal}=geometry.attributes;
+    position.setUsage(THREE.DynamicDrawUsage);
+    normal.setUsage(THREE.DynamicDrawUsage);
+    const axis=b.clone().sub(a).normalize();
+    const version=body.a.equals(a)&&body.b.equals(b)?body.version:null;
+    bindings.push({body,geometry,position,normal,a,axis,start:start*3,end:end*3,version,cut,bite:0});
+  }
+  function update(){
+    for(let i=0;i<bindings.length;i++){
+      const item=bindings[i],body=item.body;
+      const bite=item.cut&&body.notch>0?(body.state==='rooted'?min(1,body.notch):1):0;
+      if(body.version===item.version&&bite===item.bite)continue;
+      const {position,normal,a,axis,start,end}=item;
+      item.version=body.version;
+      item.points??=position.array.slice(start,end);
+      item.normals??=normal.array.slice(start,end);
+      if(bite!==item.bite){
+        if(!item.chips){
+          item.chips=makeShavings(a,body.radius,hydro,material);
+          add(item.chips,'Beaver shavings',false);
+        }
+        gnaw(item,bite);
+        if(body.state==='rooted'){
+          position.addUpdateRange(start,end-start);
+          normal.addUpdateRange(start,end-start);
+          position.needsUpdate=normal.needsUpdate=true;
+          continue;
+        }
+      }
+      direction.subVectors(body.b,body.a).normalize();
+      rotation.setFromUnitVectors(axis,direction);
+      // A beaver leaves the stump and roots behind. An uprooted tree instead
+      // carries the entire root ball with it.
+      const movingEnd=bite?item.cut.base*3:end;
+      for(let j=start;j<movingEnd;j+=3){
+        tmp.fromArray(item.points,j-start).sub(a).applyQuaternion(rotation).add(body.a)
+          .toArray(position.array,j);
+        tmp.fromArray(item.normals,j-start).applyQuaternion(rotation).toArray(normal.array,j);
+      }
+      if(bite){
+        tmp.copy(item.cut.middle).sub(a).applyQuaternion(rotation).add(body.a);
+        for(let j=0;j<9;j++)tmp.toArray(position.array,(item.cut.joint+j*2+1)*3);
+      }
+      position.addUpdateRange(start,end-start);
+      normal.addUpdateRange(start,end-start);
+      position.needsUpdate=normal.needsUpdate=true;
+    }
+  }
+  return {bind,update};
+}
+
+export function makeForest(scene,hydro,timberSim) {
+  const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth);
+  const bodies=bindTimber(timberSim,hydro,material,add);
+  // Sample the original bed even when loading a previously excavated valley.
+  const original=Object.create(hydro);
+  original.bed=hydro.original;
   const items=[];
   function add(mesh,name,shadows=true){
     mesh.castShadow=shadows;
     mesh.receiveShadow=true;
     mesh.name=name;scene.add(mesh);
   }
-  const [near,far,trunks]=makeTrees(hydro);
+  const [near,far,trunks]=makeTrees(original);
+  trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
   const focus={value:0},crowns=foliageMaterial(time,focus);
   add(new THREE.Mesh(near,crowns),'Forest fringe');
   add(new THREE.Mesh(far,crowns),'Distant woods',false);
@@ -420,7 +619,7 @@ export function makeForest(scene,hydro) {
     const transform=new THREE.Object3D();
     for(let i=0;i<sites.length;i++){
       const s=sites[i];
-      s.y=hydro.ground(s.x,s.z);
+      s.y=original.ground(s.x,s.z);
       transform.position.set(s.x,s.y+s.offset,s.z);
       transform.rotation.y=s.angle;
       transform.scale.set(s.sx,s.sy,s.sz);
@@ -452,16 +651,26 @@ export function makeForest(scene,hydro) {
   // Keep rounded, stream-worn normals on the irregular stone geometry.
   const rockMat=new THREE.MeshLambertMaterial({vertexColors:true});
   scatter(stone,rockMat,stones,'Gravel',true);
-  const stump=new Batch();
-  stump.wood(V(0,-.35,0),V(0,1,0),1.18,.92,col(0xffffff),14,true);
-  for(let j=0;j<6;j++)stump.wood(V(0,.45,0),rad(j*1.04,2,-.18),.42,.21,col(0xffffff),5);
-  scatter(stump.build(),material,timber,'Stumps',true);
+  // Stumps and logs share the same rigid transformation path as standing
+  // trees. Both remain visible if moved beyond their original patch.
+  const stumpBatch=new Batch(),rootRand=rng(8254);
+  const stumps=timber.map(({x,z,sx:radius,sy:height,color})=>{
+    const a=V(x,original.ground(x,z),z),b=a.clone().add(V(0,height,0));
+    const start=stumpBatch.wind.length;
+    stumpBatch.wood(a.clone().add(V(0,-.13,0)),b,radius*1.18,radius*.92,color,14,true);
+    roots(stumpBatch,a,radius,rootRand,true);
+    return {start,end:stumpBatch.wind.length,a,b,radius};
+  });
+  const stumpsMesh=new THREE.Mesh(stumpBatch.build(),material);
+  stumpsMesh.frustumCulled=false;
+  stumps.forEach((s,i)=>bodies.bind('stump',i,stumpsMesh.geometry,s));
+  add(stumpsMesh,'Stumps');
   const logs=new Batch(),downed=[];
   for(const [x,z,a,l,r] of [[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]]){
     const start=logs.wind.length;
-    const p=V(x,hydro.ground(x,z)+r*.53,z);
+    const p=V(x,original.ground(x,z)+r*.53,z);
     const q=p.clone().add(rad(a,l));
-    q.y=hydro.ground(q.x,q.z)+r*.58;
+    q.y=original.ground(q.x,q.z)+r*.58;
     const mid=p.clone().lerp(q,.5);
     logs.wood(mid,p,r,r*1.15,col(0xfff1de),11,true);
     logs.wood(mid,q,r,r*.81,col(0xfff2d3),11,true);
@@ -469,38 +678,20 @@ export function makeForest(scene,hydro) {
       const t=p.clone().lerp(q,j/5);
       logs.wood(t,t.clone().add(rad(a+j*1.63,.37,.27+j*.04)),r*.3,.023,col(0xffffff),5);
     }
-    const supports=[p,mid,q].map(({x,z})=>({x,z,y:hydro.ground(x,z)}));
-    downed.push({start,end:logs.wind.length,shift:0,supports});
+    downed.push({start,end:logs.wind.length,a:p,b:q,radius:r});
   }
-  const wood=logs.build();
-  add(new THREE.Mesh(wood,material),'Fallen logs');
-  function shiftGeometry(geometry,item,delta){
-    if(abs(delta-item.shift)<.014)return;
-    const pos=geometry.attributes.position;
-    for(let i=item.start;i<item.end;i++)pos.array[3*i+1]+=delta-item.shift;
-    pos.addUpdateRange(item.start*3,(item.end-item.start)*3);
-    pos.needsUpdate=true;
-    item.shift=delta;
-  }
-  function blocked(x,z){
-    for(const tree of trunks){
-      const dx=x-tree.x,dz=z-tree.z,r=tree.radius+1.33;
-      if(dx*dx+dz*dz<r*r)return true;
-    }
-    return false;
-  }
+  const wood=new THREE.Mesh(logs.build(),material);
+  wood.frustumCulled=false;
+  downed.forEach((s,i)=>bodies.bind('log',i,wood.geometry,s));
+  add(wood,'Fallen logs');
   let last=-1;
-  return {blocked,update(t,distance=0){
+  return {wildlifeDepth,update(t,distance=0){
     focus.value=distance;
+    wildlifeDepth.value=min(0,distance);
     time.value=t;
+    bodies.update();
     if(t-last<.18 && t>=last)return;
     last=t;
-    // Keep roots in contact as a bank slumps. Downed logs rest on the
-    // highest remaining support until the soil beneath them is excavated.
-    for(const tree of trunks)
-      shiftGeometry(tree.close?near:far,tree,hydro.ground(tree.x,tree.z)-tree.y);
-    for(const log of downed)
-      shiftGeometry(wood,log,max(...log.supports.map(s=>hydro.ground(s.x,s.z)-s.y)));
     for(const {sites,mesh} of items){
       const attr=mesh.instanceMatrix,a=attr.array;
       let dirty=false;

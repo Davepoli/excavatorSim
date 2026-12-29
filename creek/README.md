@@ -4,13 +4,14 @@ A single-player, browser-based creek restoration simulator. This is a fictional 
 
 ## Play
 
-Open **Blackpine Creek.html** in a WebGL 2 browser. The standalone file includes the code, fonts and textures, so it works offline. A mouse and keyboard give the most control. For touch, use the arrows to drive, drag to orbit, pinch to zoom and tap to scoop or place. Landscape orientation works best on small screens.
+Open **Blackpine Creek - Wildlife.html** in a WebGL 2 browser. The standalone file includes the code, fonts, sound effects and textures, so it works offline. A mouse and keyboard give the most control. For touch, use the arrows to drive, drag to orbit, pinch to zoom and tap to scoop or place. Landscape orientation works best on small screens.
 
-From the starting position, press **B** for the dam guide. Click the mint ring to excavate the bank. Wait for the bucket to fill, then click the highlighted amber ring to place the soil. Repeat five times to run the ridge across the stream. **Space** performs the next indicated stroke while guidance is on. Press **X** to accelerate the water and wildlife. Zoom out in survey view to see water spread into the upstream forest. To drain the pond, excavate the ridge and move the spoil away from the flow.
+From the starting position, press **B** for the dam guide. Click the mint ring to excavate the bank. Wait for the bucket to fill, then click the highlighted amber ring to place the soil. Repeat five times to run the ridge across the stream. **Space** performs the next indicated stroke while guidance is on. The game starts at **0.5×**. Press **1** to return to normal speed. Use **−** and **+** for 0.25× through 10×. Above 1× the environment speeds up while the controls stay at normal speed. Zoom out in survey view to see water spread into the upstream forest. To drain the pond, excavate the ridge and move the spoil away from the flow.
 
 | Input | Action |
 | --- | --- |
-| Click terrain | Aim, swing and scoop. Click again to unload |
+| Click terrain or water | Swing, scoop, then click a destination to empty the bucket |
+| 2 / 3 / 4 | Choose Auto, Soil or Water |
 | W / S, A / D | Drive and turn the tracks |
 | Q / E | Swing the upper carriage |
 | R / F | Raise or lower the boom |
@@ -20,18 +21,39 @@ From the starting position, press **B** for the dam guide. Click the mint ring t
 | Drag, scroll | Orbit or look around, zoom |
 | C / V | Cycle orbit, cab and survey views / toggle survey |
 | B | Toggle the starter dam guide |
-| X / M | Cycle 1×, 4× and 10× environmental time / toggle sound |
+| L | Switch between bucket work and timber |
+| J / K | Rotate a lifted trunk |
+| − / + or X / 1 | Slow down / speed up / normal speed |
+| M | Toggle game sound |
 | ? / Esc | Controls / pause menu with local save, load and restart |
 
-For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep. Finishing an assisted stroke unlocks saving. Saving writes one slot to browser storage. Keep using the same browser and address, since the local server and standalone file have different storage.
+### Moving soil, water and timber
+
+**Auto** collects water where it is deeper than 12 cm. The starter dam guide uses soil. Choose **Soil** to cut the bed underwater, or **Water** to scoop even from a shallow pool. Click a bank to pour. Water leaves the source, carries suspended silt and spreads across the receiving terrain. Shallow scoops may only partly fill the bucket. Empty the bucket before switching materials.
+
+For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep. The arm and bucket can also push timber. Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods. Logs drift in deep water and restrict flow where they lodge against the bed.
+
+### Saving and sound
+
+Finish a stroke and press **Esc → Save**. Saved valleys include the bucket contents, tree positions, wildlife and water. **Load** reads the new slot first and can import the previous game's save if the new slot is empty. When both slots exist, choose **Load original save** to revisit the earlier version. The old slot is left intact. Keep using the same browser and address. The local server and standalone file have separate storage.
+
+Press **M** to enable audio. Engine pitch and load follow the controls. Hydraulics, travel, soil, splashes and wildlife have separate sounds. Nearby current and height changes drive the stream and rapids mix. The cab filters exterior sounds. Pause and hidden tabs mute the game.
 
 ## Level progression
 
-The wetland score counts initially dry cells with more than 5.5 cm of standing water. Ducks arrive at 15 m². Five accumulated seconds above 45 m² bring beavers. They build a second barrier upstream from both sides of the creek. After 20 accumulated seconds above 90 m², wetland plants start growing. Reach 120 m² with regrowth to complete the level. Play can continue afterwards.
+The score counts initially dry cells with more than 5.5 cm of standing water. Mallards arrive at 15 m². Five accumulated simulated seconds above 45 m² bring a pair of beavers. After 32 accumulated seconds above 90 m², wetland growth starts. Reach 120 m² with regrowth to complete the level. Play can continue afterwards.
+
+Alder and willow seeds require 12 continuous seconds on exposed damp shore. A new tree takes a further 98 simulated seconds to mature, and a rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine sites. Earlier saves keep established trees. Reeds also grow in shallow water.
+
+Select **Eagle**, **Ducks** or **Beavers** below the objective as each species arrives. Drag to orbit and scroll to zoom. Click the activity label or press **Esc** to return.
+
+- Mallard pairs seek shallow, sheltered feeding sites. They dabble, tip up, watch for danger and fly to safer water. The feeding and group behavior draw on the [Cornell Lab's mallard footage](https://academy.allaboutbirds.org/a-couple-of-mallards-dabble-and-feed-on-aquatic-vegetation/).
+- A white-tailed eagle watches from real shoreline trees, makes low fishing passes and may retreat if its perch falls or the machine comes close. See [RSPB](https://www.rspb.org.uk/birds-and-wildlife/white-tailed-eagle/) and the [Leibniz Institute for Zoo and Wildlife Research](https://www.izw-berlin.de/de/pressemitteilung/white-tailed-eagles-no-competitors-for-fishermen.html).
+- Beavers survey the current, chew through trunks, retrieve branches and add brush and mud to low spots. They can widen, raise or repair their dams and work on up to four sites when suitable reaches remain. They also browse and rest. See [Beaver Trust](https://beavertrust.org/beaver-basics/beaver-impacts/).
 
 ## Model limits
 
-The simulation uses metres and seconds. Water flows between cells on a 181 by 181 grid with 0.5 m spacing, fixed upstream discharge and an open downstream boundary. Soil is transferred by volume. Steep cuts slump locally, moisture changes traction and rutting, and suspended silt is a visual tracer. The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife follows scripted habitat thresholds. This model cannot predict safe or effective real-world water retention projects.
+The simulation uses metres and seconds. Water flows between cells on a 181 by 181 grid with 0.5 m spacing, fixed upstream discharge and an open downstream boundary. Soil is transferred by volume. Steep cuts slump locally, moisture changes traction and rutting, and suspended silt is a visual tracer. The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. A trunk is a rigid segment, branches do not each have a collision body, and fish are shown during fishing without simulating a population. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
 
 ## Development
 
@@ -46,8 +68,10 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. forest.js and ecology.js populate and restore the valley. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. game.js and hud.js handle the player interface.
 
 ## Assets
+
+The embedded sound effects are original Sound generations, edited into short effects and crossfaded loops for Web Audio.
 
 [Three.js](https://threejs.org/) uses the MIT license. Inter and Barlow Condensed use the SIL Open Font License. Notices are embedded in the offline file. Terrain textures by Poly Haven are [CC0](https://polyhaven.com/license) — [Brown Mud 02](https://polyhaven.com/a/brown_mud_02), [Forest Ground 04](https://polyhaven.com/a/forest_ground_04), [Grass Path 2](https://polyhaven.com/a/grass_path_2), and [Rocky Terrain 02](https://polyhaven.com/a/rocky_terrain_02). The game is an independent simulation with no manufacturer endorsement.

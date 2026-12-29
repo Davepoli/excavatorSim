@@ -1,0 +1,147 @@
+import {sampleCreek} from './creekAudio.js'
+import {$} from './hud.js'
+
+const {min,max,sqrt,hypot,sin,random}=Math
+const clips=['creek','woods','diesel','pump','tracks','clack','dig','dump','split','crash','gnaw','splash','duck','wings']
+const clamp=x=>max(0,min(1,x))
+const variation=(n=.1)=>1+n*(random()*2-1)
+
+export function makeSound(sim,op){
+  let ac,master,gate,enabled=false,ready=false,paused=false
+  const samples={},layers={},last={}
+  const ear={x:0,z:0,rx:1,rz:0,cab:false,high:0}
+  let prev={},nextWater=0,nextCall=0,flow={stream:0,rapids:0,pan:0}
+  function smooth(param,value,tc){
+    param.setTargetAtTime(value,ac.currentTime,tc)
+  }
+  function volume(){if(master)smooth(master.gain,enabled&&ready&&!paused?.86:0,.055)}
+  function pause(value){paused=value;volume()}
+  function voice(name,loop){
+    const src=ac.createBufferSource(),gain=ac.createGain(),pan=ac.createStereoPanner()
+    src.buffer=samples[name];src.loop=loop
+    gain.gain.value=0
+    src.connect(gain);gain.connect(pan);pan.connect(gate)
+    return {src,gain:gain.gain,pan:pan.pan}
+  }
+  function layer(id,name=id){
+    const v=voice(name,true)
+    layers[id]=v
+    v.src.start(0,random()*v.src.buffer.duration)
+  }
+  function mix(id,level,rate,pan=0,response=.095){
+    const v=layers[id]
+    smooth(v.gain,level,response)
+    smooth(v.src.playbackRate,rate,response)
+    smooth(v.pan,pan,.13)
+  }
+  async function init(){
+    ac=new AudioContext()
+    const limiter=ac.createDynamicsCompressor()
+    limiter.threshold.value=-12;limiter.knee.value=9;limiter.ratio.value=7
+    limiter.attack.value=.003;limiter.release.value=.19
+    master=ac.createGain();master.gain.value=0
+    gate=ac.createBiquadFilter();gate.type='lowpass';gate.Q.value=-.8;gate.frequency.value=14700
+    gate.connect(limiter);limiter.connect(master);master.connect(ac.destination)
+    await Promise.all(clips.map(async name=>{
+      const path='assets/audio/'+name+'.wav'
+      const response=await fetch(window.embedded?.[path]||path)
+      samples[name]=await ac.decodeAudioData(await response.arrayBuffer())
+    }))
+    for(const id of ['diesel','tracks','pump','creek','woods','gnaw'])layer(id)
+    layer('rapids','creek');layer('load','diesel');layer('swing','pump')
+    ready=true;volume()
+  }
+  function toggle(){
+    if(!ac)init().catch(()=>{enabled=false;button();$('toast').textContent='Audio failed to load'})
+    if(!ac)return
+    ac.resume();enabled=!enabled;button();volume()
+  }
+  function button(){
+    $('sound').querySelector('use').setAttribute('href',enabled?'#audio':'#muted')
+    $('sound').setAttribute('aria-pressed',String(enabled))
+  }
+  function spatial(p,reach=10){
+    const dx=p.x-ear.x,dz=p.z-ear.z,r=hypot(dx,dz,ear.high)
+    return {pan:.81*(dx*ear.rx+dz*ear.rz)/max(1,r),gain:1/(1+(r/reach)**2)}
+  }
+  // An individual transient is heard once per event, independent of render
+  // rate. Limit overlapping hits from clustered trees during fast forward.
+  function play(key,name,p,level,rate,interval=.28,offset=0){
+    if(!enabled||paused||!ready)return
+    const t=ac.currentTime
+    if(t-(last[key]??-10)<interval)return
+    const spot=spatial(p,name==='duck'?14:11)
+    if(spot.gain<.045)return
+    last[key]=t
+    const v=voice(name,false)
+    v.src.playbackRate.value=rate*variation(.075)
+    v.gain.setTargetAtTime(level*spot.gain*(ear.cab?.74:1),t,.007)
+    v.pan.value=spot.pan;v.src.start(0,offset)
+  }
+  function wildlife(duck,eagle,beavers){
+    const t=ac.currentTime
+    let chewing=0,pan=0
+    for(const b of beavers){
+      const spot=spatial(b,5)
+      if(b.phase==='gnaw'&&spot.gain>chewing){chewing=spot.gain;pan=spot.pan}
+    }
+    mix('gnaw',chewing*.4,1+.06*sin(t*4.3),pan)
+    if(duck){
+      if(duck.airborne&&!prev.flight){
+        play('duckWings','wings',duck,.2,1.35,2)
+        if(duck.alarm)play('duck','duck',duck,.18,1.04,6,.05)
+      }
+      if(!duck.airborne&&prev.flight)play('landing','splash',duck,.16,1.3,1,.29)
+      if(!duck.airborne&&t>nextCall){
+        play('duck','duck',duck,.112,.99,7)
+        nextCall=t+12+random()*19
+      }
+    }
+    if(prev.perch&&!eagle.perched)play('takeoff','wings',eagle,.33,.79,2)
+    if(eagle.caught&&!prev.fish)play('catch','splash',eagle,.24,1.3,2)
+  }
+  function update(camera,mode,watch,duck,eagle,beavers){
+    if(!enabled||!ready||paused)return
+    const t=ac.currentTime
+    if(prev.t!==undefined&&t-prev.t<.026)return
+    const base=op.root.position,m=op.motion,cab=mode===1&&!watch
+    const right=camera.matrixWorld.elements
+    ear.rx=right[0];ear.rz=right[2];ear.cab=cab
+    ear.x=watch?watch.x:cab?camera.position.x:base.x+2.4*right[2]
+    ear.z=watch?watch.z:cab?camera.position.z:base.z-2.4*right[0]
+    ear.high=watch?max(0,watch.y-sim.ground(ear.x,ear.z)-1):0
+    smooth(gate.frequency,cab?1850:14100,.18)
+    if(t>=nextWater){
+      flow=sampleCreek(sim,ear.x,ear.z,ear.rx,ear.rz)
+      nextWater=t+.125
+    }
+    const outside=(cab?.46:1)/(1+ear.high*.095)
+    mix('woods',outside*(watch?.063:.043),.93+.025*sin(t*.17),0,.38)
+    mix('creek',outside*.226*sqrt(flow.stream),.76+.15*flow.stream+.024*sin(t*.78),flow.pan*.73,.34)
+    mix('rapids',outside*.14*flow.rapids,.56+.093*flow.rapids,flow.pan*.91,.42)
+    const source=spatial(base,7),engine=watch?source.gain*.57:cab?.93:1
+    const pan=watch?source.pan:cab?-.11:source.pan*.5
+    const demand=clamp(.8*m.drive+.18*m.turn+.52*m.swing+.47*m.hydraulic+.34*m.dig+.13*m.dump+op.load*.084*m.hydraulic)
+    const rpm=.88+.48*demand+.011*sin(2.46*t)+.006*sin(6.15*t)
+    mix('diesel',engine*(.29+.12*demand),rpm,pan,.24)
+    mix('load',engine*.19*demand,rpm*.727,pan,.165)
+    mix('tracks',engine*(.235*m.drive+.052*m.turn),.61+.56*m.drive,pan)
+    mix('pump',engine*(.137*m.hydraulic+.045*m.dig),.84+.33*m.hydraulic+.09*m.dig,pan*.48)
+    mix('swing',engine*.105*m.swing,.62+.24*m.swing,pan)
+    if(prev.drive>.1&&m.drive<=.1)play('brake','clack',base,.158,.76)
+    if(prev.swing>.12&&m.swing<=.12)play('brake','clack',base,.09,.96)
+    if(m.dig||m.dump){
+      const digging=m.dig>0,k=digging?'dig':'dump'
+      if(!prev[k]||t-last[k]>1.45){
+        if(!m.water)play(k,k,m,.52-.17*m.wet,.96-.18*m.wet,.53,digging?.085:0)
+        if(m.wet>.18)play(m.water?k:'mud','splash',m,(m.water?.46:.31)*m.wet,digging?.79:1.04,1.1,digging?.2:0)
+      }
+    }else if(m.wet>.72&&prev.wet<.5&&m.hydraulic>.11){
+      play('dip','splash',m,.19,1.14,1.55)
+    }
+    wildlife(duck,eagle,beavers)
+    prev={t,drive:m.drive,swing:m.swing,dig:m.dig,dump:m.dump,wet:m.wet,
+      perch:eagle.perched,fish:eagle.caught,flight:duck?.airborne}
+  }
+  return {toggle,update,pause,play,get active(){return enabled&&ready&&!paused}}
+}
