@@ -262,7 +262,9 @@ test('expert restoration credits one bank anywhere, including the far southwest'
   assert.equal(eco.stage,1)
   assert.equal(eco.habitat().trees,0)
   assert.equal(trees().length,0)
-  assert.ok(eco.habitat().flowers>120&&eco.habitat().reeds>120)
+  // This narrow inlet earns substantial credit but cannot finish both
+  // targets in the first few minutes.
+  for(const n of [eco.habitat().flowers,eco.habitat().reeds])assert.ok(n>20&&n<100)
   advance(600,305,50)
   assert.ok(eco.habitat().trees>3)
   assert.ok(eco.state().plants.flat().every(s=>s.z>7&&s.x< -35))
@@ -351,4 +353,25 @@ test('expert bank recovery starts on the first pond independently of beaver arri
   project.dams=0
   b.advance(100,40)
   assert.equal(b.eco.workers.length,2)
+})
+
+test('sparse growth limits a tiny patch but a broad, healthy shore can reach both goals',()=>{
+  const small=shoreline(true,{dams:0,channels:0}),large=shoreline(true,{dams:0,channels:0})
+  small.h.recoveryAt=(x,z)=>Math.abs(x-4)<1.2&&Math.abs(z)<6?1:0
+  large.h.recoveryAt=x=>Math.abs(Math.abs(x)-4)<2.8?1:0
+  for(const a of [small,large]){
+    a.h.habitatRecovery=1
+    a.advance(300,305,49)
+    for(const k of ['flowers','reeds'])assert.ok(a.eco.habitat()[k]<100)
+    a.advance(900,305,49)
+    for(const group of a.eco.state().plants.slice(0,2)){
+      assert.ok(group.length<=150)
+      for(const [i,p] of group.entries())for(const q of group.slice(0,i))
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=.82)
+    }
+  }
+  for(const k of ['flowers','reeds']){
+    assert.ok(small.eco.habitat()[k]>0&&small.eco.habitat()[k]<30)
+    assert.ok(large.eco.habitat()[k]>=120)
+  }
 })

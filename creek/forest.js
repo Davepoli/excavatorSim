@@ -804,7 +804,7 @@ function bankBrush(sites,scatter,material,hydro){
   return scatter(twigs.build(),material,sites,hydro.logged?'Logging slash':'Fallen branches',true,true);
 }
 
-// Keep the full seeded site list but pack only visible growth into the draw.
+// Pack only visible growth into the draw.
 // Stagger emergence within the damp patch, starting with grass. A few old
 // bleached tufts persist on the cut, and green up as moisture returns.
 function understory(hydro,sites,mesh,kind,rand) {
@@ -820,6 +820,19 @@ function understory(hydro,sites,mesh,kind,rand) {
     s.span=min(1-s.start,random(.26,.54));
     s.c=cos(s.angle);s.s=sin(s.angle);
   }
+  // Most of a recovering clearing stays open. Use a separate deterministic
+  // draw after site generation so existing trees and timber keep their IDs.
+  const scrub=kind===5;
+  if(scrub){
+    const sprout=rng(84351);
+    sites=sites.filter(s=>{
+      if(s.persistent)return true;
+      if(sprout()>.45)return false;
+      s.start=sprout(.48,.8);
+      s.span=min(1-s.start,sprout(.28,.5));
+      return true;
+    });
+  }
   const matrix=mesh.instanceMatrix,color=mesh.instanceColor,owner=[];
   color.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled=false;
@@ -832,6 +845,7 @@ function understory(hydro,sites,mesh,kind,rand) {
       const ground=hydro.ground(s.x,s.z), intact=abs(ground-s.y)<.13;
       const green=s.persistent&&intact?1:THREE.MathUtils.smoothstep(recovery,s.start,s.start+s.span);
       const depth=hydro.depth(s.x,s.z);
+      if(scrub&&!s.persistent&&depth>.003)continue;
       const size=max(green,intact?s.straw:0)*(1-THREE.MathUtils.smoothstep(depth,reed?.16:.015,reed?.37:.11));
       if(size<.04)continue;
       const i=active++,j=i*16,a=matrix.array;

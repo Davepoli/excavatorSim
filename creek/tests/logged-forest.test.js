@@ -233,3 +233,18 @@ test('removing a pioneer costs local retention and survives a save until the ban
   assert.equal(b.timber.byId.get('spring0_2').state,'rooted')
   assert.equal(weather.sites[0].pioneers.length,2)
 })
+
+test('only a minority of new scrub returns and it waits for dry, established ground',()=>{
+  const {hydro,scene,forest}=valley('expert'),scrub=scene.getObjectByName('Scrub')
+  const survivors=scrub.count
+  hydro.recoveryAt=()=>.4
+  forest.update(1)
+  assert.equal(scrub.count,survivors)
+  hydro.recoveryAt=()=>1
+  forest.update(2)
+  const share=(scrub.count-survivors)/(scrub.instanceMatrix.count-survivors)
+  assert.ok(share>.35&&share<.5)
+  hydro.depth=()=>.01
+  forest.update(3)
+  assert.ok(scrub.count<=survivors)
+})

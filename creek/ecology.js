@@ -8,7 +8,7 @@ const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
 const saplingHeight=2.95, saplingRadius=.102
 const regrowthArea=90, sproutingArea=60
-const treeLimit=9, treeSpacing=4.5
+const treeLimit=9
 const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
 function ease(t) { t=saturate(t); return t*t*(3-2*t) }
@@ -133,7 +133,8 @@ function brushwood(rand) {
 export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   const logged=hydro.logged
   const projects=logged&&hydro.projects
-  const coverLimit=180,fringe=(N-1)*S*.5-1.6
+  const treeSpacing=logged?6:4.5
+  const coverLimit=logged?150:180,fringe=(N-1)*S*.5-1.6
   const regrowthTime=logged?105:32, grassTime=logged?78:14
   const germinationTime=logged?36:12, treeTime=logged?260:98
   const root=new T.Group()
@@ -280,7 +281,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       return false
     })
     if(time<nextSeed || seeds.length+treeCount()>=treeLimit)return
-    nextSeed=time+(logged?rand(13,25):rand(2,4.5))
+    nextSeed=time+(logged?rand(24,40):rand(2,4.5))
     // Let seed reach the least crowded suitable shore. A single pond may
     // support the whole stand, or several pools can share it naturally.
     let best=null,spread=-1
@@ -330,24 +331,36 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(!paintOnly && canSeed)seedShore(dt)
     // Ground cover grows faster than trees. Bulrushes can tolerate shallow
     // water, but wildflowers need exposed ground.
-    for(let trial=0;!paintOnly && trial<(logged?18:86);trial++) {
+    // Disperse seed every three seconds on logged terrain, independently
+    // of how frequently we update existing plants or redraw a loaded save.
+    const planting=!logged||Math.floor((time-growth)/3)>Math.floor((lastGrowth-growth)/3)
+    for(let trial=0;!paintOnly && planting && trial<(logged?10:86);trial++) {
       let x=logged?rand(-fringe,fringe):rand(-4.3,17)
       let z=logged?rand(-fringe,fringe):rand(-26,2)
       if(logged){
         if(plants[0].sites.length>=coverLimit&&plants[1].sites.length>=coverLimit)break
         // Sweep alternating directions to catch thin or distant inlets.
         // Keep the starting point random so the near edge is not favoured.
-        if(trial%3===0)for(let i=0;i<63&&hydro.recoveryAt(x,z)<.1;i++){
-          if(trial%2){z+=2*fringe/63;if(z>fringe)z-=2*fringe}
-          else {x+=2*fringe/63;if(x>fringe)x-=2*fringe}
+        if(trial%3===0){
+          for(let i=0;i<63&&hydro.recoveryAt(x,z)<.1;i++){
+            if(trial%2){z+=2*fringe/63;if(z>fringe)z-=2*fringe}
+            else {x+=2*fringe/63;if(x>fringe)x-=2*fringe}
+          }
+          // Let some seed reach the inside of a recovering strip as well.
+          if(trial<6){
+            const offset=rand(0,3.8)
+            if(trial%2)z+=offset
+            else x+=offset
+            if(max(abs(x),abs(z))>fringe)continue
+          }
         }
       }
-      if(logged && hydro.recoveryAt(x,z)<rand(.1,.34))continue
+      if(logged && hydro.recoveryAt(x,z)<rand(.16,.42))continue
       const depth=hydro.depth(x,z), wet=hydro.moisture(x,z)
       const kind=depth>.01?1:0
       const {sites}=plants[kind]
       if(sites.length>=coverLimit || depth>.34)continue
-      if(logged&&sites.some(s=>(s.x-x)**2+(s.z-z)**2<.35**2))continue
+      if(logged&&sites.some(s=>(s.x-x)**2+(s.z-z)**2<.82**2))continue
       if(!logged && depth<.01 && wet<.4 && hydro.depth(x-1,z)<.06 && hydro.depth(x+1,z)<.06 && hydro.depth(x,z-1)<.06 && hydro.depth(x,z+1)<.06) continue
       sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),size:rand(.58,1.29),age:time+rand(0,7),health:1})
     }
@@ -570,6 +583,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   function habitat(){
     // Only established, living clusters and standing new trees earn points.
     const counts={flowers:0,reeds:0,trees:0,loads:0}
+    if(hydro.recoveredShore!==undefined)counts.shore=hydro.recoveredShore
     for(let k=0;k<2;k++)for(const s of plants[k].sites){
       if(time-s.age>=grassTime&&s.health>=.7)counts[k?'reeds':'flowers']++
     }

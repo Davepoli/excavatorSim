@@ -78,6 +78,7 @@ You could eventually create a new spring somewhere completely unexpected through
 
 - **6** opens the clay survey. Check the depth to native clay and look for gaps in a placed lining.
 - The bucket keeps its mixture during excavation, transport, placement and saves. **5** switches between piling and spreading. Purity, thickness and compaction determine the local seal.
+- Wet pond beds now allow slow vertical seepage through the top 60 cm. Sand and gravel drain more freely than clay. The water table, pond depth and packing affect the rate.
 - Water can still evaporate or escape through a gap. Fine sediment gradually seals a bed. Recutting or scouring it exposes the underlying material.
 - Future work includes tracking individual sediment grain sizes in moving water and delayed lateral seepage between cells.
 

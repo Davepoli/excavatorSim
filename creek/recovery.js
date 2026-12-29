@@ -22,6 +22,7 @@ export function makeRecovery(sim){
   }
   sim.recoveryAt=(x,z)=>sample(green,x,z)
   sim.habitatRecovery=0
+  sim.recoveredShore=0
   let pending=0
   function measure(dt){
     let n=0
@@ -53,7 +54,7 @@ export function makeRecovery(sim){
       const tmp=from;from=to;to=tmp
     }
     projects?.update(dt)
-    let established=0,fringe=0
+    let established=0,fringe=0,shore=0
     for(let i=0;i<green.length;i++){
       const depth=water[i],supply=damp[i]*Math.min(1,(.44-depth)/.16)
       if(Math.abs(previous[i]-bed[i])>.035)green[i]=0
@@ -62,10 +63,19 @@ export function makeRecovery(sim){
       if(supply>0){
         established+=green[i]*S*S
         fringe+=S*S
+        // Count exposed, rooted margins anywhere in the valley. Compare
+        // both sides so a sharp crest cannot pass as a gentle bank.
+        if(depth<.01&&initialWater[i]<.012&&damp[i]>.2&&green[i]>.4&&
+          i>=N&&i<bed.length-N&&i%N>0&&i%N<N-1){
+          const y=bed[i],rise=Math.max(Math.abs(y-bed[i-1]),Math.abs(y-bed[i+1]),
+            Math.abs(y-bed[i-N]),Math.abs(y-bed[i+N]))
+          if(rise<=.4*S)shore+=S*S*Math.min(1,(green[i]-.4)/.4)
+        }
       }
     }
     previous.set(bed)
     // A broad but newly flooded basin still needs time to establish.
+    sim.recoveredShore=shore
     sim.habitatRecovery=Math.min(1,established/Math.max(projects?192:135,fringe*.58))
   }
   return {

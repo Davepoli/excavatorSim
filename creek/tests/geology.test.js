@@ -169,3 +169,79 @@ test('a v8 valley retains all grids, weather and sediment, then a v9 save preser
   assert.deepEqual(g.inspect(i),saved)
   assert.ok(g.intake.every(Number.isFinite))
 })
+
+test('saturated beds still transmit water slowly through sand and gravel, much less through a packed liner',()=>{
+  const h=new Hydro('expert',{layers:true}),g=h.geology
+  const cells=Array.from({length:7},(_,k)=>cell(24+k,15))
+  const [gaps,beach,loose,packed,shallow,submerged,creek]=cells
+  h.wet.fill(0);h.water.fill(0);h.initialWater.fill(0);h.soilHead.fill(-10)
+  const totals={evaporated:0,seeped:0,percolated:0,soilDrying:0}
+  const soil=makeSoilWater(h,N,S,totals)
+  for(const i of cells){
+    add(h,i,i===beach?sand:gravel,.65)
+    if(i===loose||i===packed)add(h,i,clay,.15)
+    if(i===packed)g.compact(i,3)
+    h.water[i]=i===shallow?.005:.2
+    h.soilWater[i]=g.capacity[i]
+  }
+  h.soilHead[submerged]=h.bed[submerged]+.1
+  h.initialWater[creek]=.1
+  const before=volume(h.water)+volume(h.soilWater)
+  const climate={season:'Spring',drought:0,winter:0,snowCover:0}
+  soil.advance(4,climate)
+  const loss=h.lossRate
+  assert.ok(loss[gaps]>loss[beach]&&loss[beach]>loss[loose]&&loss[loose]>loss[packed])
+  assert.ok(loss[gaps]>loss[shallow]&&loss[shallow]>loss[creek])
+  near(loss[submerged],loss[creek])
+  for(let n=1;n<300;n++)soil.advance(4,climate)
+  const extra=h.water[creek]-h.water[gaps]
+  assert.ok(extra>.0005&&extra<.001,'modest extra loss in one season')
+  assert.ok(.2-h.water[packed]<.001,'evaporation still applies on clay')
+  near(before,volume(h.water)+volume(h.soilWater)+totals.evaporated+totals.percolated,1e-6)
+  assert.ok(g.drainage.every(v=>Number.isFinite(v)&&v>0&&v<=3.601))
+})
+
+test('the buried layer matters under identical gravel and survives loads, packing and recutting',()=>{
+  const h=new Hydro('expert',{layers:true}),g=h.geology
+  const i=h.bed.findIndex((y,i)=>g.inspect(i).depth===0&&g.inspect(i).thickness>.6)
+  assert.ok(i>=0)
+  add(h,i,gravel,.2)
+  near(g.intake[i],3.6)
+  assert.ok(g.drainage[i]<.2,'native clay under loose gravel')
+  cut(h,i,.2)
+  add(h,i,gravel,.7)
+  const open=g.drainage[i]
+  near(open,3.6)
+  add(h,i,clay,.15)
+  const loose=g.drainage[i]
+  g.compact(i,3)
+  add(h,i,gravel,.2)
+  const lined=g.drainage[i],layer=encodeSave(g.state())
+  assert.ok(lined<loose&&loose<.05)
+  g.restore(decodeSave(layer))
+  near(g.drainage[i],lined)
+  cut(h,i,.35)
+  near(g.drainage[i],open,.0001)
+})
+
+test('discontinuous legacy deposits cannot leave a zero-capacity surface or create clay',()=>{
+  const h=new Hydro('classic',{layers:true}),g=h.geology,i=cell(-11,7)
+  const base=h.bed[i]
+  add(h,i,clay,.02)
+  const saved=g.state()
+  h.bed[i]+=.26
+  g.restore(saved)
+  near(g.capacity[i],.014)
+  assert.ok(g.intake[i]>0&&g.intake[i]<=1)
+  near(g.inspect(i).clay,.02)
+  assert.equal(g.inspect(i).label,'Topsoil')
+  g.restore(g.state())
+  const removed=cut(h,i,.27)
+  near(removed[0],.26*S*S)
+  near(removed[3],.01*S*S)
+  // Older interfaces can also overlap, or project above the cut.
+  g.restore([[i,[[base,base+.02,0,...sand],[base+.005,base+.2,0,...clay]]]])
+  near(g.inspect(i).clay,.005)
+  near(g.state()[0][1].at(-1)[1],h.bed[i])
+  assert.ok(g.capacity[i]>0&&Number.isFinite(g.intake[i]))
+})

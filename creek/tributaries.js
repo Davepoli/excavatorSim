@@ -159,6 +159,9 @@ export function makeWatershed(h,N,S){
   // Soil holds a fraction of each shower. A wet, vegetated rim slows its
   // loss and helps recharge the local lens. Trees affect retention, never
   // inject water directly. Regional seepage enters only at exposed gravel.
+  function waterTable(s,recharge){
+    return s.base-.085+.055*s.soil+.1*recharge+.035*s.treeCover-.065*climate.drought*(1-.65*s.treeCover)
+  }
   function spring(dt,s,cells,drainage){
     const {water,bed}=h
     const habitat=s.conductance,roots=s.treeCover
@@ -169,7 +172,7 @@ export function makeWatershed(h,N,S){
     const recharge=smooth(.05,5,s.reserve)
     const target=Math.min(1,damp*(.31+.25*habitat+.27*roots)+.57*recharge)
     s.soil+=(target-s.soil)*(1-Math.exp(-dt/(target>s.soil?72:155+220*roots)))
-    s.table=s.base-.085+.055*s.soil+.1*recharge+.035*roots-.065*climate.drought*(1-.65*roots)
+    s.table=waterTable(s,recharge)
     let deficit=0
     s.exposed=false
     for(const cell of cells){
@@ -264,14 +267,30 @@ export function makeWatershed(h,N,S){
   }
   function restore(saved,tick){
     sky.restore(saved||{},tick)
-    Object.assign(totals,saved?.totals)
+    for(const k of Object.keys(totals)){
+      const value=saved?.totals?.[k]
+      totals[k]=Number.isFinite(value)?value:0
+    }
     ground.restore(saved?.ground)
     ice.restore(saved?.ice)
     if(!saved)return
-    soil=saved.soil??0
+    soil=Number.isFinite(saved.soil)?saved.soil:0
     h.rainRate=saved.rainRate??0;h.springRate=saved.springRate??0
     sites.forEach((s,j)=>{
-      if(saved.sites?.[j])Object.assign(s,structuredClone(saved.sites[j]))
+      const incoming=saved.sites?.[j]
+      if(incoming){
+        Object.assign(s,structuredClone(incoming))
+        // A bad infiltration value could reach both spring reserves. Recover
+        // their local state immediately, before the first HUD or physics tick.
+        if(!Number.isFinite(s.reserve))s.reserve=0
+        if(!Number.isFinite(s.soil))s.soil=0
+        if(!Number.isFinite(s.firstSeep))s.firstSeep=0
+        if(!Number.isFinite(s.table)){
+          s.table=waterTable(s,smooth(.05,5,s.reserve))
+          measure(s,beds[j])
+          s.exposed=beds[j].cells.some(({i})=>h.bed[i]<s.table)
+        }
+      }
       if(saved.moist)beds[j].moist.set(saved.moist[j])
     })
   }

@@ -409,7 +409,8 @@ function report(){
   const totals=[['Wetland',score.water,35,'aqua'],['Plants',score.greenery,35,'green'],['Wildlife',score.wildlife,30,'gold']]
   const captions=[
     ratio('area')+' m² of new wetland',
-    ratio('flowers')+' flowers · '+ratio('reeds')+' reeds · '+ratio('trees')+' new trees',
+    ratio('flowers')+' flowers · '+ratio('reeds')+' reeds · '+ratio('trees')+' new trees'+
+      (score.shoreGoal?'<br>'+Math.floor(score.shore)+' / '+score.shoreGoal+' m² of recovered gentle banks':''),
     ratio('ducks')+' settled ducks · '+ratio('loads')+' beaver loads'
   ]
   const sections=totals.map(([label,points,max,tone],i)=>

@@ -12,6 +12,7 @@ const strata=[
 const [TOP,SAND,GRAVEL,CLAY,PEAT,ROCK,SILT]=strata.map((_,k)=>k)
 const {min,max,sin,cos,exp}=Math
 const n=strata.length
+const drainageDepth=.6 // metres of soil beneath the pool bed
 export const blankSoil=()=>Array(n).fill(0)
 const pure=strata.map((_,k)=>blankSoil().map((_,j)=>Number(j===k)))
 export function fractions(amounts){
@@ -37,7 +38,7 @@ export function makeGeology(h,N,S){
   const field=()=>new Float32Array(size)
   const surface=new Uint8Array(size),sub=new Uint8Array(size)
   const humus=field(),roof=field(),bottom=field(),rock=field(),fracture=field()
-  const capacity=field(),intake=field(),bite=field(),slope=field(),scour=field()
+  const capacity=field(),intake=field(),drainage=field(),bite=field(),slope=field(),scour=field()
   const seal=field(),lining=field(),packing=field(),depth=field()
   const tint=new Float32Array(4*size),stacks=new Map()
   const palette=strata.map(s=>[16,8,0].map(shift=>((s[6]>>shift&255)/255)**2.2))
@@ -67,14 +68,38 @@ export function makeGeology(h,N,S){
     if(y<=humus[i])return [sub[i],max(roof[i],bottom[i])]
     return [surface[i],max(humus[i],roof[i],bottom[i])]
   }
+  function nativeIntake(i,id){
+    return strata[id][1]*(id===ROCK?fracture[i]:1)
+  }
+  // A legacy cut or fill can leave the bed and its deposit contacts out
+  // of sync. Honour the actual terrain. Keep known material where it lies,
+  // clip overlaps and treat unrecorded fill as ordinary spoil, never clay.
+  function reconcile(i,height){
+    const stack=stacks.get(i)
+    if(!stack)return
+    let ceiling=height
+    const repaired=[]
+    for(let k=stack.length-1;k>=0;k--){
+      const layer=stack[k],hi=min(ceiling,layer.hi)
+      if(!(hi>layer.lo))continue
+      if(hi<ceiling)repaired.push({lo:hi,hi:ceiling,pack:0,mix:pure[TOP]})
+      repaired.push({...layer,hi})
+      ceiling=layer.lo
+    }
+    if(repaired.length)stacks.set(i,repaired.reverse())
+    else stacks.delete(i)
+  }
   function refresh(i){
+    const old=stacks.get(i)
+    if(old&&old.at(-1).hi!==bed[i])reconcile(i,bed[i])
     const stack=stacks.get(i),top=stack?.at(-1)
     const base=stack?stack[0].lo:bed[i]
     const [id]=native(i,base)
     const mix=top?.mix??pure[id]
     let clay=0,packed=0,barrier=0,fines=0
-    const nativePerm=strata[id][1]*(id===ROCK?fracture[i]:1)
-    let resistance=0,pores=0
+    const nativePerm=nativeIntake(i,id)
+    const floor=bed[i]-drainageDepth
+    let resistance=0,pores=0,deepResistance=0
     if(stack)for(const layer of stack){
       const d=layer.hi-layer.lo,f=layer.mix[CLAY]
       clay+=d*f
@@ -84,7 +109,7 @@ export function makeGeology(h,N,S){
       // Resolve the top 12 cm as a series of permeable strata. A dusting
       // of sand or silt must not instantly replace the pore store below.
       const share=max(0,layer.hi-max(layer.lo,bed[i]-.12))/.12
-      if(share){
+      if(layer.hi>floor){
         let permeability=0
         for(let k=0;k<n;k++){
           // Excavated rock is loose rubble, unlike rock still in place.
@@ -93,7 +118,15 @@ export function makeGeology(h,N,S){
           pores+=share*layer.mix[k]*s[2]
         }
         resistance+=share/permeability
+        deepResistance+=(layer.hi-max(layer.lo,floor))/permeability
       }
+    }
+    // A permeable surface can sit on a natural clay lens. Follow the
+    // native contacts below any placed material without changing the stack.
+    for(let y=base;y>floor;){
+      const [kind,contact]=native(i,y),low=max(floor,contact)
+      deepResistance+=(y-low)/nativeIntake(i,kind)
+      y=low
     }
     lining[i]=clay
     packing[i]=clay?packed/clay:0
@@ -110,6 +143,8 @@ export function makeGeology(h,N,S){
     const remaining=max(0,1-(bed[i]-base)/.12)
     capacity[i]=strata[id][2]*remaining+pores
     intake[i]=(1-seal[i])/(remaining/nativePerm+resistance)
+    // Both surface intake and the soil column limit downward flow.
+    drainage[i]=min(intake[i],(1-seal[i])*drainageDepth/deepResistance)
     bite[i]=cut*(1-.18*packing[i])
     slope[i]=angle
     scour[i]=erode*(1-.55*packing[i])
@@ -119,6 +154,7 @@ export function makeGeology(h,N,S){
   }
   function take(i,from,to,amounts){
     if(to>=from)return
+    if(stacks.has(i)&&stacks.get(i).at(-1).hi!==from)reconcile(i,from)
     const stack=stacks.get(i)
     let y=from
     while(stack?.length&&y>to){
@@ -138,6 +174,7 @@ export function makeGeology(h,N,S){
   }
   function place(i,lo,hi,mix=pure[TOP]){
     if(hi<=lo)return
+    if(stacks.has(i)&&stacks.get(i).at(-1).hi!==lo)reconcile(i,lo)
     let stack=stacks.get(i)
     if(!stack){stack=[];stacks.set(i,stack)}
     const top=stack.at(-1)
@@ -145,7 +182,7 @@ export function makeGeology(h,N,S){
     else stack.push({lo,hi,mix,pack:0})
     // Repeated grading can lay hundreds of slivers. Blend the deepest
     // pair by volume, keeping the surface and recent interfaces intact.
-    if(stack.length>10){
+    while(stack.length>10){
       const [a,b]=stack,va=a.hi-a.lo,vb=b.hi-b.lo
       const mix=combine(a.mix,va,b.mix,vb)
       const pack=mix[CLAY]?(a.pack*va*a.mix[CLAY]+b.pack*vb*b.mix[CLAY])/((va+vb)*mix[CLAY]):0
@@ -175,6 +212,7 @@ export function makeGeology(h,N,S){
     stacks.clear()
     if(saved)for(const [i,layers] of saved){
       stacks.set(i,layers.map(([lo,hi,pack,...mix])=>({lo,hi,pack,mix})))
+      reconcile(i,bed[i])
     }
     for(let i=0;i<size;i++){
       if(!saved&&change?.[i]>0)place(i,bed[i]-change[i],bed[i],pure[SILT])
@@ -182,6 +220,6 @@ export function makeGeology(h,N,S){
     }
   }
   restore()
-  return h.geology={capacity,intake,bite,slope,scour,seal,tint,inspect,state,restore,take,place,compact,
+  return h.geology={capacity,intake,drainage,bite,slope,scour,seal,tint,inspect,state,restore,take,place,compact,
     settle:(i,lo,hi)=>place(i,lo,hi,pure[SILT])}
 }

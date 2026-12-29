@@ -15,18 +15,24 @@ export function restoration(area,habitat={},ducks=0,projects=null,logged=false,b
   const coverage=fraction(area,projects?expertGoals.area:goals.area)
   const water=projects?17*coverage+3*works:35*coverage
   const habitatShare=logged||projects?coverage:1
-  const plants=habitatShare*(10*fraction(flowers,goals.flowers)+10*fraction(reeds,goals.reeds)+15*fraction(trees,goals.trees))
+  // Reserve the final five canopy points for established gentle banks.
+  // Seedlings can still unlock at the same progress as before.
+  const shoreGoal=projects?120:logged?90:0,shore=habitat.shore??0
+  const canopy=fraction(trees,goals.trees)
+  const treePoints=shoreGoal?10*canopy+5*Math.min(canopy,fraction(shore,shoreGoal)):15*canopy
+  const plants=habitatShare*(10*fraction(flowers,goals.flowers)+10*fraction(reeds,goals.reeds)+treePoints)
   const wildlife=habitatShare*(15*fraction(ducks,goals.ducks)+15*fraction(loads,goals.loads))
   // Early ground cover can earn up to four of the plant points while the
   // canopy establishes. Full credit still requires all three plant targets.
   const greenery=plants+4*bankRecovery*(1-plants/35)
   const total=water+greenery+wildlife
   const percent=total>0&&total<10?Math.max(.1,Math.floor(total*10)/10):Math.floor(total)
-  return {area,flowers,reeds,trees,ducks,loads,water,greenery,wildlife,percent,dams,channels,works,expert:!!projects}
+  return {area,flowers,reeds,trees,shore,shoreGoal,ducks,loads,water,greenery,wildlife,percent,dams,channels,works,expert:!!projects}
 }
 
 export function objective(s,logged=false){
   if(s.percent===100)return 'Valley restored'
+  const bankTip='Grade a gentle shelf just above the waterline. Keep it damp while the plants take root.'
   if(s.expert){
     if(!s.dams&&!s.channels)return 'Explore both banks with O. Build a low dam or track a hillside spring with I. Every new wetland counts.'
     if(s.dams<2)return 'Retain water behind two separate low dams. Try a narrow bend with a natural hollow nearby.'
@@ -35,6 +41,7 @@ export function objective(s,logged=false){
     if(s.area<expertGoals.area)return 'Reach 900 m² of new wetland. Use the contours to find low ground near your existing pools.'
     if(s.flowers<goals.flowers||s.reeds<goals.reeds)return 'Protect damp banks and shallow pools until flowers and reeds take root.'
     if(s.trees<goals.trees)return 'Keep damp banks exposed while the new trees mature.'
+    if(s.shore<s.shoreGoal)return bankTip
     if(s.ducks<goals.ducks)return 'Give the mallards room to land. Keep the machine away from sheltered shallows.'
     return 'Leave branches close to the creek for the beaver colony to build and repair its dams.'
   }
@@ -42,6 +49,7 @@ export function objective(s,logged=false){
   if(logged&&s.area<475)return 'Follow a low pass on either bank. Open a channel to a hollow and keep spoil clear of the inlet.'
   if(logged&&s.area<goals.area)return 'Follow the water. Extend a leaking dam, dig another inlet or start a new pond at a narrow bend.'
   if(logged&&(s.flowers<goals.flowers||s.reeds<goals.reeds))return 'Keep water in the hollows for several minutes. Leave some banks exposed for flowers and trees, and shallow pools for reeds.'
+  if(logged&&s.trees>=goals.trees&&s.shore<s.shoreGoal)return bankTip
   if(s.area<90)return 'Spread water onto the floodplain. Build a low dam or open a channel to a shallow bank.'
   if(s.flowers<goals.flowers || s.reeds<goals.reeds)return 'Keep the banks damp for flowers and the shallows wet for reeds. Deep water can drown young plants.'
   if(s.area<goals.area)return 'Extend your wetland. Try a second low dam or widen a side channel while keeping exposed banks for trees.'

@@ -92,3 +92,28 @@ test('thin sustained flow recovers stripped gullies more slowly than a wet flood
   growth.update(420)
   assert.equal(sim.recovery[spring],1)
 })
+
+test('only persistent, exposed and gentle banks earn shore area again after a reload',()=>{
+  const {sim,recovery}=valley()
+  sim.water[middle]=.16
+  recovery.update(90)
+  assert.equal(sim.recoveredShore,0)
+  recovery.update(510)
+  const area=sim.recoveredShore
+  assert.ok(area>5)
+  const copy=valley()
+  copy.sim.water.set(sim.water)
+  copy.recovery.restore(recovery.state())
+  assert.equal(copy.sim.recoveredShore,area)
+  sim.bed[middle]-=.55
+  sim.water[middle]+=.55
+  recovery.update(1)
+  copy.recovery.update(1)
+  assert.ok(Math.abs(sim.recoveredShore-(copy.sim.recoveredShore-4*S*S))<1e-6)
+  sim.water.fill(.2)
+  recovery.update(600)
+  assert.equal(sim.recoveredShore,0)
+  sim.water.fill(0)
+  recovery.update(1)
+  assert.equal(sim.recoveredShore,0)
+})

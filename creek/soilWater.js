@@ -1,6 +1,9 @@
 // Stored water depth in the shallow soil, independent of surface puddles
 // and of the instantaneous wetness used by tracks. All rates in m/s.
 export const capacity=.014
+// Saturated topsoil in m/s. Even gravel (3.6x) adds less than 1 mm
+// per 20-minute season at full head, before compaction and frost.
+const saturatedSeepage=2.2e-7
 const {min,max,exp}=Math
 export function makeSoilWater(h,N,S,totals){
   const area=S*S
@@ -16,10 +19,13 @@ export function makeSoilWater(h,N,S,totals){
     }
   }
   let pending=0
+  function initialStore(i){
+    return (h.geology?.capacity[i]??capacity)*min(1,max(wet[i]*.72,water[i]*12))
+  }
   function initialize(){
     // Old ponds have had time to wet their lining. Do not remove any
     // surface water to reconstruct historical soil moisture.
-    for(let i=0;i<stored.length;i++)stored[i]=(h.geology?.capacity[i]??capacity)*min(1,max(wet[i]*.72,water[i]*12))
+    for(let i=0;i<stored.length;i++)stored[i]=initialStore(i)
   }
   initialize()
   function shade(i){
@@ -65,22 +71,28 @@ export function makeSoilWater(h,N,S,totals){
       const trees=shade(i),sat=min(1,s/pores)
       // A river cell already touches the water table. Saturated banks and
       // exposed spring eyes offer little further empty pore space.
-      const level=h.soilHead?h.soilHead[i]:h.reference[Math.floor(i/N)]
       const lens=lenses.get(i)
-      const head=min(1,max(0,(bed[i]-(lens?.table??level)+.04)/.32))
-      const free=initialWater[i]>.012?0:head*(1-sat)**2
+      const table=lens?.table??(h.soilHead?h.soilHead[i]:h.reference[Math.floor(i/N)])
+      const head=initialWater[i]>.012?0:min(1,max(0,(bed[i]-table+.04)/.32))
       const compact=min(1,rutDepth[i]*9)
       const wind=1-.59*trees
+      let deep=0
       if(d>0){
         const air=elapsed*.00000076*drying*wind*(1-.91*(h.ice?.[i]||0))
-        const seep=min(max(0,pores-s),elapsed*.00000245*free*perm*(1-.64*compact)*(1-.65*c.winter)*(1-.5*(c.frost||0)))
-        const loss=air+seep
+        const exposure=elapsed*head*(1-.64*compact)*(1-.65*c.winter)*(1-.5*(c.frost||0))
+        const seep=min(max(0,pores-s),exposure*.00000245*(1-sat)**2*perm)
+        // Wet pores transmit some water below the root zone even when
+        // there is no room to store more. A thin puddle has little pressure.
+        const conductance=h.geology?.drainage?.[i]??perm
+        const through=bed[i]>table?exposure*saturatedSeepage*conductance*sat*d/(d+.10):0
+        const loss=air+seep+through
         if(loss>0){
           water[i]=max(0,d-loss)
           const removed=d-water[i],ground=min(removed*seep/loss,max(0,pores-s))
           losses[i]=removed*3600000/elapsed
-          evaporated+=removed-ground
-          seeped+=ground
+          deep=removed*through/loss
+          evaporated+=removed-ground-deep
+          seeped+=ground+deep
           stored[i]+=ground
         }
       }
@@ -89,8 +101,8 @@ export function makeSoilWater(h,N,S,totals){
       const underground=min(stored[i],stored[i]*drainFraction*perm)
       const air=d>0?0:min(stored[i]-underground,elapsed*.0000017*drying*wind*sat)
       stored[i]=max(0,stored[i]-underground-air)
-      if(lens)lens.reserve+=underground*area
-      drained+=underground
+      if(lens)lens.reserve+=(underground+deep)*area
+      drained+=underground+deep
       transpired+=air
       wet[i]=max(wet[i],min(.74,stored[i]/pores*.74))
     }
@@ -103,8 +115,12 @@ export function makeSoilWater(h,N,S,totals){
   return {advance,receive,state:()=>({pending,stored:Array.from(stored)}),
     restore(saved){
       pending=saved?.pending??0
-      if(saved?.stored?.length===stored.length)stored.set(saved.stored)
-      else initialize()
+      // Repair damaged pore readings without drawing down standing water.
+      const values=saved?.stored
+      for(let i=0;i<stored.length;i++){
+        if(!Number.isFinite(wet[i]))wet[i]=water[i]>.002?1:0
+        stored[i]=values?.length===stored.length&&Number.isFinite(values[i])?values[i]:initialStore(i)
+      }
       h.surfaceLoss=totals.evaporated+totals.seeped
     }}
 }
