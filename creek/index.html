@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Blackpine Creek • Wetland Simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="pine" viewBox="0 0 48 48"><path d="M22 1 11 16h6L7 28h12v5h5v-5h12l-9-12h5ZM37 10l-5 8 5 7h-3l4 5h9l-7-10h4ZM1 34q9-4 18 0t16 0q6-2 12-1v4q-5-1-11 1t-17 0q-9-4-18 0Zm6 7q6-2 13 1t20-1l-2 4q-10 4-18 1T9 45Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14m10-14v14" stroke-width="4"/></symbol>
+<symbol id="audio" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM17 10l5 5m0-5-5 5"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></symbol>
+<symbol id="time" viewBox="0 0 24 24"><path d="M2 5v14l9-7ZM12 5v14l9-7Z" stroke="none" fill="currentColor"/></symbol>
+<symbol id="digger" viewBox="0 0 42 27"><path d="M4 21h17a2.5 2.5 0 0 1 0 5H4a2.5 2.5 0 0 1 0-5M2 19v-7h9V6h7l4 6v7Zm20-6L31 2l6 3 2 14M37 18l-6 4q6 5 10 1l-2-5ZM12 12h9M4 23.5h17" stroke-width="2.1"/></symbol>
+<symbol id="bucket" viewBox="0 0 24 24"><path d="M2 18Q15 23 19 14l2-8-7-2-2 8-10 6Z"/><circle cx="16.8" cy="8" r="1.25"/></symbol>
+<symbol id="speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 15l5-7"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V4q4-3 8-1t8 0v11q-5 2-8 0t-8 0"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5 11-11"/></symbol>
+</defs></svg>
+<canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
+<div id="hud">
+<section id="mission" class="glass">
+<div class="line"><svg class="logo"><use href="#pine"/></svg><div><div class="eyebrow">LEVEL 01</div><h1>Blackpine Creek</h1></div></div>
+<div class="line stat"><span id="objective">Restore wetland</span><strong><b id="area">0</b> / 120 m²</strong></div>
+<div class="bar"><i id="progress"></i></div>
+</section>
+<nav>
+<div class="glass cluster"><div class="line daylight"><svg><use href="#sun"/></svg><span id="clock">09:00</span></div><button id="rate" title="Simulation speed (X)"><svg><use href="#time"/></svg><span>1×</span></button></div>
+<button class="glass" id="cam" title="Change camera (C)" aria-label="Change camera"><svg><use href="#camera"/></svg></button>
+<button class="glass" id="sound" title="Toggle sound (M)" aria-label="Toggle sound"><svg><use href="#muted"/></svg></button>
+<button class="glass" id="stop" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+</nav>
+<div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div></div>
+<button id="map" title="Survey view (V)" aria-label="Toggle survey view"><canvas width="410" height="410" id="radar"></canvas></button>
+<div id="instrument" class="glass">
+<div class="line"><svg class="digger"><use href="#digger"/></svg><h2>CAT 330F</h2><span class="spacer"></span><svg class="gauge"><use href="#speed"/></svg><strong id="speed">0.0</strong><small>km/h</small></div>
+<div class="line stat"><span class="line"><svg><use href="#bucket"/></svg>Bucket</span><strong><b id="fill">0.0</b> / 2.0 m³</strong></div>
+<div class="segments"><i id="amount"></i></div>
+</div>
+<div id="tools">
+<button id="guide" class="glass" title="Show five placements for a starter dam (B)"><svg><use href="#flag"/></svg>Dam guide</button>
+<button id="help" class="glass"><kbd>?</kbd> Controls</button>
+</div>
+<div id="quick" class="glass">
+<div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>Drive
+<i></i><div class="mouse click"></div><span id="action">Dig</span><i></i><div class="mouse drag"></div>Orbit
+</div>
+<div id="drive"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
+</div>
+<dialog id="panel" class="glass">
+<button id="dismiss" aria-label="Return to game"><svg><use href="#close"/></svg></button>
+<div class="eyebrow">BLACKPINE CREEK &nbsp; / &nbsp; 01</div>
+<h2 id="heading">Simulation paused</h2>
+<p id="summary"></p>
+<div id="details"></div>
+<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button></div>
+</dialog>
+<div id="loading"><svg class="logo"><use href="#pine"/></svg><h2>Blackpine Creek</h2><span>Preparing the valley…</span></div>
+<script type="module" src="game.js"></script>
+</body></html>

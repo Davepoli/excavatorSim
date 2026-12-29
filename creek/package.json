@@ -1,0 +1,18 @@
+{
+  "name": "blackpine-creek",
+  "version": "1.0.0",
+  "description": "Blackpine Creek — a playable forest hydrology and excavator simulator",
+  "scripts": {
+    "start": "python3 -m http.server 8173 --bind 127.0.0.1",
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.1",
+    "esbuild": "0.25.12",
+    "three": "0.180.0"
+  },
+  "private": true
+}

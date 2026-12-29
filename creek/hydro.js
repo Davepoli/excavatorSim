@@ -1,0 +1,278 @@
+// Heights, distances and times are in metres and seconds. Water is a depth,
+// while flowX[i] and flowZ[i] are face discharges (m²/s) towards +x and +z.
+export const N = 181, S = 0.5
+const half = (N - 1) / 2, count = N * N, area = S * S
+const sea = z => -0.008 * z
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+function smooth(a, b, x) {
+  const f = clamp((x - a) / (b - a), 0, 1)
+  return f*f*(3-2*f)
+}
+function hash(x,z) {
+  let a = Math.imul(x, 374761393) + Math.imul(z, 668265263)
+  a = Math.imul(a ^ (a >>> 13), 1274126177)
+  return (a ^ (a >>> 16)) / 2147483648
+}
+function noise(x,z,scale) {
+  x = x/scale + 199.4
+  z = z/scale + 48.8
+  const i = Math.floor(x), j = Math.floor(z)
+  const u = smooth(0, 1, x-i), v = smooth(0, 1, z-j)
+  const a = hash(i,j)*(1-u) + hash(i+1,j)*u
+  const b = hash(i,j+1)*(1-u) + hash(i+1,j+1)*u
+  return a*(1-v)+b*v
+}
+
+export function channel(z) {
+  const d = Math.max(0, Math.abs(z)-5)
+  return .14*Math.sin(.53*z) + Math.sign(z)*smooth(0,9,d) *
+    (3.4*Math.sin(.157*d) - 1.65*Math.sin(.072*d))
+}
+
+// Continuous valley function shared by the grid and optional distant scenery.
+export function elevation(x, z) {
+  const d = Math.abs(x-channel(z))
+  const bar = noise(x,z,3.8)
+  const detail = .029*noise(x,z,1.3) + .014*noise(x,z,.63)
+  const shore = 2.22 + .37*noise(x,z,7) + .16*bar
+  const h = (.695 + .079*noise(0,z,9))
+  const bed = h*((d/shore)**1.55 - 1) + .058*bar + detail
+  const toe = d - shore
+  // A low alluvial bench with an old side channel and two spill points.
+  const right = smooth(-1,1,x-channel(z))
+  const plain = right*smooth(-34,-20,z)*(1-smooth(-1,7,z))
+  const saddle = .16*Math.exp(-((z+4.8)**2)/5) + .10*Math.exp(-((z+16)**2)/9)
+  const bank = .52 - plain*(.205+saddle) + .09*bar
+  const beach = smooth(4,8,z)*(1-smooth(8,15,z))*(1-right)
+  const berm = bank*(1 - Math.exp(-Math.max(0,toe)*1.8)) - beach*.2
+  const oxbow = Math.exp(-((x-8-2.2*Math.sin(z*.39))**2)/14)
+  const floodplain = .54 + .1*bar - plain*(.31 + .15*oxbow)
+  const terrace = berm + (floodplain-berm)*smooth(.9,3.6,toe)
+  const high = Math.max(0, toe-4.3-7*plain)
+  const slope = .038*high + .0059*high**2 + smooth(0,14,high)*
+     (1.9*noise(x,z,14) + .66*noise(x,z,5.6) + .22*bar)
+  const valley = terrace + Math.max(.015*high,slope) + detail
+  let y = bed + (valley-bed)*smooth(-.22,.63,toe)
+  const pad = (1-smooth(1.6,3.45,Math.abs(x+6.85))) * (1-smooth(2,5,Math.abs(z)))
+  y += (.54+detail*.32-y)*pad
+  return sea(z)+y
+}
+
+function sample(field, x, z) {
+  const a = clamp(x/S+half,0,N-1), b = clamp(z/S+half,0,N-1)
+  const ix = Math.min(N-2,Math.floor(a)), iz = Math.min(N-2,Math.floor(b))
+  const i = iz*N+ix, u = a-ix, v = b-iz
+  return (field[i]*(1-u)+field[i+1]*u)*(1-v)
+       + (field[i+N]*(1-u)+field[i+N+1]*u)*v
+}
+
+// Local-inertial shallow-water equation, discretized on staggered faces.
+// The higher bed forms a sill. A dry ridge cannot transmit water uphill.
+// Semi-implicit Manning drag and the critical-flow limit keep rapids bounded.
+function discharge(q, ba, bb, da, db, dt) {
+  const a = ba+da, b = bb+db, h = Math.max(a,b)-Math.max(ba,bb)
+  if (h < 0.00015) return 0
+  const gravity = 9.81, n = .047
+  const drag = gravity*dt*n*n / (h*h*Math.cbrt(h))
+  const next = (q + dt*gravity*h*(a-b)/S) / (1 + drag*Math.abs(q))
+  // Momentum left over from a draining cell cannot export water from dry land.
+  if ((next>0 && !da) || (next<0 && !db)) return 0
+  const limit = .96*h*Math.sqrt(gravity*h)
+  return clamp(next,-limit,limit)
+}
+
+export class Hydro {
+  constructor() {
+    this.bed = new Float32Array(count)
+    this.water = new Float32Array(count)
+    this.turbidity = new Float32Array(count)
+    this.rutDepth = new Float32Array(count)
+    this.tracer = new Float32Array(count)
+    this.wet = new Float32Array(count)
+    this.flowX = new Float32Array(count)
+    this.flowZ = new Float32Array(count)
+    this.inlet = new Float32Array(N)
+    this.inflow = 1.75 // m³/s, shared across the upstream channel
+    let weights = 0
+    for (let j=0; j<N; j++) {
+      const z = (j-half)*S
+      for (let k=0; k<N; k++) {
+        const x = (k-half)*S, i = j*N+k
+        const base = this.bed[i] = elevation(x,z)
+        const depth = this.water[i] = Math.max(0,sea(z)-base)
+        this.wet[i] = 1-smooth(.015,.39,base-sea(z))
+        this.flowZ[i] = depth**(5/3)*Math.sqrt(.008)/.047
+        if (!j) weights += this.inlet[k] = depth**(5/3)
+      }
+    }
+    for (let k=0; k<N; k++) this.inlet[k] /= S*weights
+    this.original = this.bed.slice()
+    // Start with a moving stream instead of a dry-valley filling animation.
+    for (let i=0; i<680; i++) this._advance(.0625)
+    this.initialWater = this.water.slice()
+  }
+
+  ground(x,z) { return sample(this.bed,x,z) }
+  depth(x,z) { return sample(this.water,x,z) }
+  moisture(x,z) { return sample(this.wet,x,z) }
+
+  step(dt) {
+    // Deep excavations increase gravity-wave speed. Keep the Courant number
+    // below the 2-D stability limit even during time acceleration.
+    while (dt>1e-10) {
+      const maxStep=Math.min(.0625,.61*S/Math.sqrt(9.81*this.maxDepth))
+      const step=dt/Math.ceil(dt/maxStep)
+      this._advance(step)
+      dt-=step
+    }
+  }
+
+  _advance(dt) {
+    const b = this.bed, d = this.water, fx = this.flowX, fz = this.flowZ
+    const wet = this.wet, scale = dt/S, last = count-N
+    // Upstream source has a fixed discharge. Downstream is an open boundary
+    // with an extrapolated bed slope and a one-way rating curve.
+    for (let k=0;k<N;k++) {
+      d[k] += scale*this.inflow*this.inlet[k]
+      const h = d[last+k]
+      fz[last+k] = h > 0 ? Math.min(h**(5/3)*Math.sqrt(.008)/.047,h*.96*Math.sqrt(9.81*h)) : 0
+    }
+    for (let j=0; j<count; j+=N) {
+      const end = j+N-1
+      for (let i=j; i<=end; i++) {
+        if (i<end && (d[i] || d[i+1] || fx[i])) {
+          fx[i] = discharge(fx[i],b[i],b[i+1],d[i],d[i+1],dt)
+        }
+        if (j<last && (d[i] || d[i+N] || fz[i])) {
+          fz[i] = discharge(fz[i],b[i],b[i+N],d[i],d[i+N],dt)
+        }
+      }
+    }
+    // A donor can only export the water it owns. Limit each outgoing face
+    // exactly once so deposits displace water without creating or losing it.
+    for (let i=0; i<count; i++) {
+      const h = d[i]
+      if (!h) continue
+      const out = Math.max(0,fx[i])+Math.max(0,fz[i])
+        - (i ? Math.min(0,fx[i-1]) : 0) - (i>=N ? Math.min(0,fz[i-N]) : 0)
+      if (out*scale > h) {
+        const factor = h/(out*scale)
+        if (fx[i]>0) fx[i] *= factor
+        if (fz[i]>0) fz[i] *= factor
+        if (i && fx[i-1]<0) fx[i-1] *= factor
+        if (i>=N && fz[i-N]<0) fz[i-N] *= factor
+      }
+    }
+    // Mix a passive silt tracer using the same volume fluxes as the
+    // hydraulic step. Concentration fades as suspended fines settle out.
+    const tracers=this.turbidity, next=this.tracer, settling=Math.exp(-dt/7)
+    const dry = Math.exp(-dt/65)
+    let maximum=0
+    for (let i=0; i<count; i++) {
+      const h = Math.max(0,d[i]+scale*((i ? fx[i-1] : 0)+(i>=N ? fz[i-N] : 0)-fx[i]-fz[i]))
+      if(h>.004){
+        const left=i?Math.max(0,fx[i-1]):0, right=Math.max(0,-fx[i])
+        const back=i>=N?Math.max(0,fz[i-N]):0, front=Math.max(0,-fz[i])
+        const inputs=left+right+back+front
+        const influx=(left?left*tracers[i-1]:0)+(right?right*tracers[i+1]:0)
+          +(back?back*tracers[i-N]:0)+(front?front*tracers[i+N]:0)
+        next[i]=clamp((tracers[i]*Math.max(0,h-inputs*scale)+influx*scale)*settling/h,0,1)
+      }else next[i]=0
+      d[i] = h
+      if(h>maximum)maximum=h
+      if (h>.002) wet[i]=1
+      else if (wet[i]>0) {
+        const base = 1-smooth(.015,.39,b[i]-sea((Math.floor(i/N)-half)*S))
+        wet[i] = base + (wet[i]-base)*dry
+      }
+    }
+    this.turbidity=next;this.tracer=tracers
+    this.maxDepth=maximum
+  }
+
+  // A tread displaces yielding soil into low berms alongside the track.
+  // Limit compaction at each grid point so idling cannot carve a trench.
+  rut(x,z,yaw) {
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    for(const side of [-1,1]){
+      const tx=x+side*s*1.14,tz=z+side*c*1.14
+      const k=Math.round(tx/S+half),j=Math.round(tz/S+half)
+      if(k<4||j<4||k>=N-4||j>=N-4)continue
+      const i=k+j*N
+      const softness=this.wet[i],limit=.024+.145*softness
+      const delta=Math.min(limit-this.rutDepth[i],.006+.031*softness)
+      if(delta<=.00001)continue
+      const q=Math.round(s*1.55)+N*Math.round(c*1.55)
+      this.rutDepth[i]+=delta
+      this.bed[i]-=delta;this.bed[i-q]+=delta*.5;this.bed[i+q]+=delta*.5
+      if(this.water[i]>.01)this.turbidity[i]=1
+    }
+  }
+
+  flooded() {
+    let n=0
+    for (let i=0;i<count;i++) {
+      if (this.initialWater[i] < .012 && this.water[i] > .055) n++
+    }
+    return n*area
+  }
+
+  dig(x,z,radius,amount) { return this._soil(x,z,radius,amount,-1) }
+  drop(x,z,radius,amount) { return this._soil(x,z,radius,amount,1) }
+
+  _soil(x,z,radius,amount,sign) {
+    if (!(amount>0)) return 0
+    const a=x/S+half, b=z/S+half, r=Math.max(.85,radius/S)
+    const xmin=Math.max(0,Math.floor(a-r)), xmax=Math.min(N-1,Math.ceil(a+r))
+    const zmin=Math.max(0,Math.floor(b-r)), zmax=Math.min(N-1,Math.ceil(b+r))
+    const bed=this.bed, weights=[]
+    let total=0
+    for (let j=zmin; j<=zmax; j++) for (let k=xmin; k<=xmax; k++) {
+      const w=1-((k-a)**2+(j-b)**2)/(r*r)
+      if (w<=0) continue
+      weights.push(j*N+k,w*w)
+      total+=w*w
+    }
+    if (!total) return 0
+    let moved=0
+    for (let k=0;k<weights.length;k+=2) {
+      const i=weights[k], before=bed[i]
+      const delta=amount*weights[k+1]/(total*area)
+      this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
+      this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
+      const floor=this.original[i]-4.4
+      bed[i]=sign>0 ? before+delta : Math.max(floor,before-delta)
+      moved+=sign*(bed[i]-before)*area
+    }
+    this._slump(xmin,xmax,zmin,zmax)
+    return Math.max(0,moved)
+  }
+
+  _slump(xmin,xmax,zmin,zmax) {
+    // Pairwise conservative talus relaxation. Saturated banks and soft spoil
+    // collapse more easily than dry earth; untouched rocky slopes are stable.
+    const bed=this.bed, wet=this.wet, original=this.original
+    const x0=Math.max(1,xmin-8), x1=Math.min(N-2,xmax+8)
+    const z0=Math.max(0,zmin-8), z1=Math.min(N-2,zmax+8)
+    for (let t=0;t<12;t++) {
+      let largest=0
+      for (let j=z0; j<=z1; j++) for (let k=x0; k<=x1; k++) {
+        const i=j*N+k
+        for (let m=0;m<4;m++) {
+          const p=i+(m===0?1:m===1?N:m===2?N-1:N+1)
+          const dz=bed[i]-bed[p]
+          if (Math.abs(dz)<.33) continue
+          const slope=.99-.32*Math.max(wet[i],wet[p])
+          const limit=Math.max(Math.abs(original[i]-original[p]),slope*S*(m<2?1:Math.SQRT2))
+          const excess=Math.abs(dz)-limit
+          if (excess<.0005) continue
+          const transfer=.43*excess*Math.sign(dz)
+          bed[i]-=transfer
+          bed[p]+=transfer
+          largest=Math.max(largest,excess)
+        }
+      }
+      if (largest<.001) break
+    }
+  }
+}
