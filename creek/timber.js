@@ -30,11 +30,12 @@ export class Timber {
     this.held=null
     this.age=0;this.nextRoots=0;this.nextWater=0
   }
-  add({id,kind,a,b,radius,species}){
+  add({id,kind,a,b,radius,species,stemLength}){
     if(this.byId.has(id))return this.byId.get(id)
     const length=vec(a).distanceTo(vec(b))
     const r=clamp(.65+radius*2.7,.7,1.52)
-    const body={id,kind,species,a:vec(a),b:vec(b),length,radius,
+    const body={id,kind,species,a:vec(a),b:vec(b),length,radius,stemLength:stemLength??length,
+      cause:null,harvest:0,yield:kind==='tree'?clamp(round(length*1.52+radius*36),4,24):0,
       version:0,state:kind==='log'?'loose':'rooted',va:new V(),vb:new V(),
       rootRadius:r,waterStress:0,loss:0,strain:0,notch:0,bias:new V(),
       angle:0,spin:0,fall:new V(),age:0}
@@ -52,7 +53,7 @@ export class Timber {
     for(const s of t.support){
       const cut=s.y-this.h.ground(s.x,s.z)
       const broken=clamp((cut-.035)/(.41+t.radius*.46),0,1)
-      const saturation=clamp((this.h.depth(s.x,s.z)-.018)/.115,0,1)
+      const saturation=clamp((this.h.depth(s.x,s.z)-.18)/.27,0,1)
       lack+=s.w*broken;flood+=s.w*saturation
       const pressure=s.w*(broken+.32*saturation)
       dx+=pressure*(s.x-base.x);dz+=pressure*(s.z-base.z)
@@ -63,14 +64,22 @@ export class Timber {
     t.loss=clamp(max(lack*1.94+hypot(dx,dz)*.55,(gap-.07)/.43),0,1)
     // Sustained inundation matters. Riparian species tolerate it for longer.
     const endurance={pine:19,alder:39,willow:95,forage:155}[t.species]||33
-    const drowning=clamp((flood-.19)/.56,0,1)
+    // A wet shoreline isn't enough to topple a tree. Most of the root plate
+    // needs to be deeply inundated. Old stumps can still be dug or pried out.
+    const drowning=t.kind==='stump'?0:clamp((flood-.54)/.42,0,1)
     t.waterStress=clamp(t.waterStress+elapsed*(drowning>0?drowning/endurance:-.028),0,1)
     t.strain=max(0,t.strain-elapsed*.06)
     const damage=t.loss+t.waterStress+.82*t.notch+t.strain
-    if(damage>=1)this.fell(t,t.bias,t.loss>.52?'Undercut roots':t.waterStress>.5?'Flooded roots':'Root failure')
+    if(damage>=1){
+      const strongest=max(t.loss,t.waterStress,.82*t.notch,t.strain)
+      const cause=strongest===t.loss?'Undercut roots':strongest===t.waterStress?'Flooded roots':
+        strongest===t.strain?'Bucket push':'Beaver cut'
+      this.fell(t,t.bias,cause)
+    }
   }
   fell(t,vector,reason='Bucket push'){
     if(t.state!=='rooted')return
+    t.cause=reason
     const v=t.fall.copy(vector);v.y=0
     if(v.lengthSq()<.0001){
       const {x,z}=t.a,h=this.h
@@ -100,6 +109,21 @@ export class Timber {
       return true
     }
     return false
+  }
+  // Both workers draw from the same crown. A log keeps its history when
+  // carried by the machine or taken downstream by the current.
+  takeBranch(t){
+    if(!t?.yield||t.state!=='loose'||t.harvest>=1)return false
+    const used=round(t.harvest*t.yield)
+    t.harvest=min(1,(used+1)/t.yield)
+    if(t.harvest===1){
+      // The stripped stem ends below the old crown. Drop the invisible
+      // overhang from bucket contacts, buoyancy and the flow obstruction.
+      t.b.lerp(t.a,1-t.stemLength/t.length)
+      t.length=t.stemLength
+    }
+    t.version++
+    return true
   }
   blocked(x,z){
     for(const t of this.byId.values()){
@@ -271,7 +295,7 @@ export class Timber {
     for(const t of this.byId.values()){
       if(t.state==='rooted'&&!t.waterStress&&!t.notch&&!t.strain)continue
       const {id,state,waterStress,strain,notch,spin,angle,age}=t
-      items.push({id,state,waterStress,strain,notch,spin,angle,age,a:t.a.toArray(),b:t.b.toArray(),va:t.va.toArray(),vb:t.vb.toArray(),fall:t.fall.toArray()})
+      items.push({id,state,waterStress,strain,notch,spin,angle,age,harvest:t.harvest,cause:t.cause,a:t.a.toArray(),b:t.b.toArray(),va:t.va.toArray(),vb:t.vb.toArray(),fall:t.fall.toArray()})
     }
     return {items,gripAt:this.gripAt,gripYaw:this.gripYaw}
   }
@@ -282,6 +306,9 @@ export class Timber {
       const t=this.byId.get(s.id)
       if(!t)continue
       for(const key of ['state','waterStress','strain','notch','spin','angle','age'])t[key]=s[key]
+      t.harvest=s.harvest??0
+      if(t.harvest===1)t.length=t.stemLength
+      t.cause=s.cause??(t.notch&&t.state!=='rooted'?'Beaver cut':null)
       for(const key of ['a','b','va','vb','fall'])t[key].fromArray(s[key])
       if(t.state!=='rooted')this.dynamic.add(t)
       if(t.state==='held')this.held=t

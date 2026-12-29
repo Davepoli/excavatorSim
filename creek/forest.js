@@ -290,16 +290,26 @@ function makeTrees(hydro) {
     const bark=col(0xffead6,rand(.65,1.35));
     const radius=rand(.125,.184)*h, base=rand(.16,.41), n=70;
     const foot=stem(near,p,p.clone().add(V(0,h,0)),h*.015,.023,bark);
+    const limbs=[], stubs=[];
     for(let i=0;i<8;i++){
       const origin=p.clone().add(V(0,rand(.06,base)*h,0));
-      near.wood(origin, origin.clone().add(rad(i*2.39,rand(.41,1.35),rand(-.3,.5))),.052,.008,bark,3);
+      const tip=origin.clone().add(rad(i*2.39,rand(.41,1.35),rand(-.3,.5)));
+      const stub=origin.clone().lerp(tip,.29);
+      stubs.push([origin,stub,.052,.039,bark,3,true]);
+      limbs.push(near.indices.length);
+      near.wood(stub,tip,.039,.008,bark,3);
     }
     for(let i=0;i<n;i++){
+      limbs.push(near.indices.length);
       const f=i/n, a=i*2.39996+rand(-.28,.28);
       const b=radius*(1.08-.94*f)*rand(.78,1.41);
       const y=h*(base+(.994-base)*f)+sin(.4*i)*.12;
       const upper=rad(a,b*.98,b*(rand(-.47,.31)+.53*f));
       const origin=p.clone().add(V(0,y,0));
+      if(i%7===0){
+        const r=h*.0032*(1-.63*f);
+        stubs.push([origin,origin.clone().addScaledVector(upper,.21),r,r*.61,bark,3,true]);
+      }
       const side=rad(a+PI/2,b*.66,b*.19*sin(i));
       const tint=tone.clone().multiplyScalar(rand(.76,1.24)*(.67+.85*f));
       const shaded=tint.clone().multiplyScalar(.42);
@@ -320,27 +330,39 @@ function makeTrees(hydro) {
     for(let j=0;j<2;j++){
       near.card(j,p.clone().add(V(0,h-.84,0)),rad(j*PI/2,.32),V(0,1.14,0),V(0,1,0),tone,.06);
     }
-    return foot();
+    limbs.push(near.indices.length);
+    for(const stub of stubs)near.wood(...stub);
+    return {...foot(),limbs};
   }
   function alder(p,h,tint){
     const bark=col(0xf1eddd,rand(.77,1.62));
     const top=p.clone().add(rad(rand(0,TAU),h*.08,h*.78));
     const foot=stem(near,p,top,h*.019,h*.005,bark);
+    // Keep the broken ends independent of the distal wood and its leaves.
+    // Store index boundaries from the foot to the top of the crown.
+    const limbs=[], stubs=[];
     for(let i=0;i<12;i++){
       const a=i*2.4, f=(i+.5)/12;
       const trunk=p.clone().lerp(top,.29+.63*f);
       const fork=trunk.clone().add(rad(a,h*rand(.12,.25)*(1-f*.52),h*rand(.12,.2)));
-      near.wood(trunk,fork,h*.007,h*.001,bark,4);
+      const stub=trunk.clone().lerp(fork,.16+.05*sin(i*7.1));
+      stubs.push([trunk,stub,h*.007,h*.0059,bark,4,true]);
+      limbs.push(near.indices.length);
+      near.wood(stub,fork,h*.0059,h*.001,bark,4);
       for(let j=0;j<5;j++){
         const r=a+rand(-1.3,1.3),size=h*rand(.12,.27);
-        const origin=fork.clone().add(rad(r,rand(0,size*.38),rand(-.33,.18)*size));
-        const rise=rad(r,size*.37,size*.88);
+        // Anchor the painted twig inside the fork. The gap between separate
+        // leaves becomes especially visible as the neighbouring limbs vanish.
+        const rise=rad(r,size*.37+rand(0,size*.38),(.88+rand(-.33,.18))*size);
+        const origin=fork.clone().addScaledVector(rise,-.11);
         const side=rad(r+PI/2,size*.58,size*rand(-.24,.24));
         const c=tint.clone().multiplyScalar(rand(.68,1.1)*(.64+.58*f));
         near.card(2+j%2,origin,side,rise,rad(r,.95,.55+f*.42),c,.06);
       }
     }
-    return foot();
+    limbs.push(near.indices.length);
+    for(const stub of stubs)near.wood(...stub);
+    return {...foot(),limbs};
   }
   function tree(x,z,h,pine,tint,close,species=pine?'pine':'alder'){
     const a=V(x,hydro.ground(x,z),z), b=a.clone().add(V(0,h,0));
@@ -352,16 +374,35 @@ function makeTrees(hydro) {
       cut=pine?spruce(origin,h,tint):alder(origin,h,tint);
       roots(batch,a,radius,rootRand);
     }else{
-      const foot=stem(far,origin,a.clone().add(V(0,.66,0)),radius,radius*.92,col(0xebe0cb));
+      const foot=stem(far,origin,origin.clone().add(V(0,h*(pine?1:.78),0)),radius,h*.004,col(0xebe0cb));
       const canopy=a.clone().add(V(0,.54,0));
       const angle=rand(0,TAU);
+      const limbs=[];
+      // Interleave foliage bands on the two distant canopy planes. A stripped
+      // tree still has a solid trunk visible from every viewing direction.
+      const cards=[];
       for(let i=0;i<2;i++){
         const id=(pine?4:6)+(rand()<.5?1:0);
-        far.card(id,canopy,rad(angle+PI*i/2,(pine?.21:.35)*h),V(0,h-.54,0),V(-.4,.75,.19),tint,.09);
+        cards.push({id,side:rad(angle+PI*i/2,(pine?.21:.35)*h)});
       }
-      cut=foot();
+      for(let j=0;j<=6;j++){
+        const v=j/6, center=canopy.clone().add(V(0,(h-.54)*v,0));
+        const shade=tint.clone().multiplyScalar(.48+.52*v);
+        for(const card of cards){
+          const n=V(-.4,.75,.19);
+          const k=far.vertex(center.clone().sub(card.side),n,shade,card.id,0,v,.09*v);
+          far.vertex(center.clone().add(card.side),n,shade,card.id,1,v,.09*v);
+          if(j){
+            limbs.push(far.indices.length);
+            far.quad(k-4,k-3,k+1,k);
+          }
+        }
+      }
+      limbs.push(far.indices.length);
+      cut={...foot(),limbs};
     }
-    trunks.push({a,b,radius,species,close,start,end:batch.wind.length,cut});
+    const stemLength=(pine?1:.78)*h+(origin.y-a.y);
+    trunks.push({a,b,radius,species,stemLength,close,start,end:batch.wind.length,cut});
   }
   // Stagger the edge of the harvest, with younger stands near the bank.
   for(let ix=-19;ix<=19;ix++)for(let iz=-19;iz<=19;iz++){
@@ -539,18 +580,40 @@ function gnaw(item,depth) {
   item.bite=depth;
 }
 
+// Fold consumed triangles onto one index so they cannot draw or cast shadows,
+// even in wind. No vertices move and no timber or neighbouring tree changes.
+function stripLimbs(item) {
+  const {body,cut,geometry}=item;
+  const fraction=body.state==='rooted'?0:min(1,max(0,body.harvest||0));
+  const limbs=cut.limbs, count=limbs.length-1;
+  // Large trees can supply more bundles than their twelve main limbs. Leave
+  // the final branch in place until the last bundle is collected.
+  const removed=fraction===1?count:min(count-1,Math.round(count*fraction));
+  const previous=item.removed||0;
+  if(removed===previous)return;
+  const index=geometry.index,first=limbs[0];
+  // Only a tree that's actually been harvested needs a copy for restoration.
+  item.crown??=index.array.slice(first,limbs[count]);
+  const start=limbs[count-max(previous,removed)],end=limbs[count-min(previous,removed)];
+  if(removed>previous)index.array.fill(index.array[first],start,end);
+  else index.array.set(item.crown.subarray(start-first,end-first),start);
+  index.addUpdateRange(start,end-start);
+  index.needsUpdate=true;
+  item.removed=removed;
+}
+
 // A batch keeps a contiguous vertex range per piece of timber. Only moving
 // pieces need a rest pose, so an intact forest needs no duplicate buffers.
 function bindTimber(timberSim,hydro,material,add) {
   const bindings=[];
   const rotation=new THREE.Quaternion(),direction=V(),tmp=V();
-  function bind(kind,index,geometry,{a,b,radius,species,start,end,cut}) {
-    const body=timberSim.add({id:kind+index,kind,a:a.toArray(),b:b.toArray(),radius,species});
+  function bind(kind,index,geometry,{a,b,radius,species,stemLength,start,end,cut}) {
+    const body=timberSim.add({id:kind+index,kind,a:a.toArray(),b:b.toArray(),radius,species,stemLength});
     const {position,normal}=geometry.attributes;
     position.setUsage(THREE.DynamicDrawUsage);
     normal.setUsage(THREE.DynamicDrawUsage);
     const axis=b.clone().sub(a).normalize();
-    const version=body.a.equals(a)&&body.b.equals(b)?body.version:null;
+    const version=!body.harvest&&body.a.equals(a)&&body.b.equals(b)?body.version:null;
     bindings.push({body,geometry,position,normal,a,axis,start:start*3,end:end*3,version,cut,bite:0});
   }
   function update(){
@@ -560,6 +623,7 @@ function bindTimber(timberSim,hydro,material,add) {
       if(body.version===item.version&&bite===item.bite)continue;
       const {position,normal,a,axis,start,end}=item;
       item.version=body.version;
+      if(item.cut)stripLimbs(item);
       item.points??=position.array.slice(start,end);
       item.normals??=normal.array.slice(start,end);
       if(bite!==item.bite){

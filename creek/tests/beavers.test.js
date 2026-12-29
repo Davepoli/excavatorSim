@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { N, S, channel } from '../hydro.js'
+import { N, S } from '../hydro.js'
 import { Timber } from '../timber.js'
 import { makeColony } from '../beavers.js'
 
@@ -21,7 +21,7 @@ function valley({trees=true,upstream=true}={}){
   }
   const timber=new Timber(h),sticks=[],colony=makeColony(h,timber,sticks)
   if(trees)for(const z of [-24,-12])for(const side of [-1,1])for(let j=0;j<4;j++){
-    const x=channel(z)+side*(3.25+j)
+    const x=side*(3.25+j)
     timber.add({kind:'tree',id:z+':'+x,species:'forage',a:[x,.41,z],b:[x,4.91,z],radius:.1})
   }
   const tick=()=>{timber.step(.125);return colony.advance(.125)}
@@ -101,10 +101,81 @@ test('a water-stressed tree that falls between bites still supplies its worker',
   timber.inspect(tree,.125)
   assert.equal(tree.state,'falling')
   tick()
-  const stock=w.branches
-  assert.ok(stock>0)
+  assert.equal(tree.harvest,0)
   assert.equal(w.phase,'wait')
   until(()=>w.phase==='carry')
   assert.equal(w.tree,tree.id)
-  assert.equal(w.branches,stock-1)
+  assert.ok(tree.harvest>0)
+})
+
+test('both workers finish the same crown before another cut, trimming from top to base',()=>{
+  const {colony,timber,until}=valley({upstream:false})
+  until(()=>colony.workers.some(w=>w.phase==='gnaw'))
+  const source=timber.byId.get(colony.workers.find(w=>w.phase==='gnaw').tree)
+  const carriers=new Set(),cuts=[]
+  let prev=0
+  until(()=>{
+    assert.ok([...timber.byId.values()].every(t=>t===source||!t.notch))
+    for(const w of colony.workers){
+      if(w.phase==='trim')cuts.push(w.cutAt)
+      if(w.phase==='carry')carriers.add(w.side)
+    }
+    const used=Math.round(source.harvest*source.yield)
+    assert.ok(used===prev||used===prev+1)
+    prev=used
+    return source.harvest===1
+  })
+  assert.equal(carriers.size,2)
+  assert.ok(cuts.length>source.yield)
+  assert.ok(cuts[0]>.68 && cuts.at(-1)<.27)
+  assert.ok(cuts.every((t,i)=>!i||t<=cuts[i-1]))
+  assert.equal(timber.takeBranch(source),false)
+  until(()=>colony.dams[0].loads>=source.yield)
+})
+
+test('salvage partially harvested fallen trees first and never harvest bare logs',()=>{
+  const {colony,timber,until}=valley({upstream:false})
+  const [fresh,partial]=[...timber.byId.values()].filter(t=>t.a.z===-12)
+  for(const tree of [fresh,partial]){
+    timber.fell(tree,tree.a.clone().set(1,0,0),'Bucket push')
+  }
+  for(let i=0;i<32;i++)timber.step(.125)
+  assert.ok(timber.takeBranch(partial))
+  const prior=partial.harvest
+  until(()=>colony.workers.some(w=>w.phase==='trim'))
+  assert.equal(partial.harvest,prior)
+  until(()=>partial.harvest===1)
+  assert.equal(fresh.harvest,0)
+  until(()=>fresh.harvest>0)
+  assert.ok([...timber.byId.values()].every(t=>!t.notch))
+  assert.equal(partial.harvest,1)
+  assert.equal(timber.takeBranch(partial),false)
+})
+
+test('a tree carried out of range is no longer a collection target',()=>{
+  const {colony,timber,until,tick}=valley({upstream:false})
+  until(()=>colony.workers.some(w=>w.phase==='trim'))
+  const source=timber.byId.get(colony.workers.find(w=>w.phase==='trim').tree)
+  const used=source.harvest
+  source.a.z=source.b.z=39
+  tick()
+  until(()=>colony.workers.some(w=>w.phase==='gnaw'))
+  assert.equal(source.harvest,used)
+  assert.ok(colony.workers.every(w=>w.tree!==source.id || w.phase==='idle'))
+})
+
+test('a beaver keeps trimming while following a drifting crown within reach',()=>{
+  const {colony,timber,until}=valley({upstream:false})
+  until(()=>colony.workers.some(w=>w.phase==='trim' && w.timer<1))
+  const worker=colony.workers.find(w=>w.phase==='trim')
+  const source=timber.byId.get(worker.tree)
+  // Move slightly faster than the worker walks, keeping its nose close
+  // enough to the branch while it finishes this bite.
+  for(let i=0;i<9 && worker.phase==='trim';i++){
+    source.a.z+=.14
+    source.b.z+=.14
+    colony.advance(.125)
+  }
+  assert.equal(worker.phase,'carry')
+  assert.equal(source.harvest,1/source.yield)
 })

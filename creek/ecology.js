@@ -92,6 +92,7 @@ function sprouts(kind,rand) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
     return lo+(hi-lo)*seed/4294967296
   })
+  const limbs=[b.indices.length]
   for(let i=0;i<12;i++) {
     const a=2.40*i, f=i/12, r=(1-.57*f)*rand(.8,1.34)
     const p=apex.clone().multiplyScalar(.23+.66*f)
@@ -105,8 +106,11 @@ function sprouts(kind,rand) {
       b.card(2+(j%2),origin,polar(angle+PI/2,.52,0),direction,polar(angle,.61,.8),tint,.125)
       if(!j)b.card(3,origin,polar(angle+PI/2,.63,0),polar(angle,.28,.91),polar(angle,.35,.92),tint,.1)
     }
+    limbs.push(b.indices.length)
   }
-  return b.build()
+  const geo=b.build()
+  geo.userData.limbs=limbs
+  return geo
 }
 
 function brushwood(rand) {
@@ -208,6 +212,24 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       pose.position.copy(body.a)
       pose.quaternion.setFromUnitVectors(vertical,direction).multiply(yaw)
       pose.scale.setScalar(scale)
+      if(body.harvest>0){
+        // A partly stripped sapling needs its own draw range. The other
+        // saplings of this species can continue to share the original mesh.
+        if(!binding.stripped){
+          const log=new T.Mesh(mesh.geometry.clone(),mesh.material)
+          log.name='Trimmed '+body.species
+          log.castShadow=log.receiveShadow=true
+          root.add(log)
+          binding.stripped=log
+        }
+        const log=binding.stripped
+        log.position.copy(pose.position)
+        log.quaternion.copy(pose.quaternion)
+        log.scale.setScalar(scale)
+        const limbs=mesh.geometry.userData.limbs
+        log.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(1-body.harvest))])
+        pose.scale.setScalar(0)
+      }
       pose.updateMatrix()
       mesh.setMatrixAt(slot,pose.matrix)
       mesh.instanceMatrix.needsUpdate=true
@@ -321,10 +343,13 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(stage<2)return null
     // Keep a single continuous camera target through every delivery.
     const w=colony.workers[0],{x,y,z}=pair[0].position
+    const source=timberSim?.byId.get(w.tree)
     const labels={idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
-      forage:'Seeking a tree',gnaw:'Gnawing bark',wait:'Tree falling',
-      gather:'Gathering wood',carry:colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches'}
-    return {x,y,z,activity:labels[w.leisure||w.phase],dams:colony.dams.filter(d=>d.loads>0).length}
+      forage:'Seeking a tree',gnaw:'Gnawing bark',wait:source?.state==='rooted'?'Waiting for the cut':'Tree falling',
+      gather:'Gathering wood',trim:'Trimming a limb',carry:colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches'}
+    const progress=source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
+      ' · '+Math.round(source.harvest*source.yield)+'/'+source.yield+' loads':''
+    return {x,y,z,activity:labels[w.leisure||w.phase]+progress,dams:colony.dams.filter(d=>d.loads>0).length}
   }
 
   function update(dt,area) {
@@ -350,12 +375,15 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       if(!m.visible)return
       const w=colony.workers[i],{x,z,angle:a}=w
       const tree=timberSim?.byId.get(w.tree)
-      const chewing=w.phase==='gnaw' && tree
+      const trimming=w.phase==='trim'&&tree
+      const chewing=(w.phase==='gnaw'||trimming)&&tree
+      const f=trimming?(w.cutAt??.5):0
+      const biteY=chewing?tree.a.y+(tree.b.y-tree.a.y)*f+(trimming?.07:.30):0
       const browse=w.leisure==='browse'?ease(.6+.65*sin(2*t+i)):0
       const bite=chewing?.5+.5*sin(t*24):browse*(.5+.5*sin(t*13))
       const depth=hydro.depth(x,z)
       const y=hydro.ground(x,z)+max(.196,depth+.025)
-      const tilt=chewing?Math.asin(T.MathUtils.clamp((tree.a.y+.3-y)/.505,-.61,.64)):.03*cos(t*5)-.28*browse
+      const tilt=chewing?Math.asin(T.MathUtils.clamp((biteY-y)/.505,-.61,.64)):.03*cos(t*5)-.28*browse
       const step=w.walking?.5+.5*sin(t*15+i):0
       m.position.set(x,y+.012*sin(t*5+i)+.023*step,z)
       m.rotation.set(.028*sin(t*4+i),-a,tilt)
@@ -363,12 +391,13 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       m.morphTargetInfluences[1]=step
       if(chewing){
         // Chips leave the cut at the height of the paired incisors.
-        for(let j=0;j<8;j++){
-          const f=(t*2.7+j*.125)%1,dir=a+PI+sin(j*3.94)*1.17
-          pose.position.set(tree.a.x-tree.radius*cos(a)+cos(dir)*f*.44,
-            tree.a.y+.31+f*(.36-f*.66),tree.a.z-tree.radius*sin(a)+sin(dir)*f*.44)
-          pose.rotation.set(j+7*f,2*j,4*f)
-          pose.scale.setScalar(1-f*.5)
+        const cx=tree.a.x+(tree.b.x-tree.a.x)*f,cz=tree.a.z+(tree.b.z-tree.a.z)*f
+        for(let j=0;j<(trimming?4:8);j++){
+          const u=(t*2.7+j*.125)%1,dir=a+PI+sin(j*3.94)*1.17
+          pose.position.set(cx-tree.radius*cos(a)+cos(dir)*u*.44,
+            biteY+.01+u*(.36-u*.66),cz-tree.radius*sin(a)+sin(dir)*u*.44)
+          pose.rotation.set(j+7*u,2*j,4*u)
+          pose.scale.setScalar(1-u*.5)
           pose.updateMatrix();chips.setMatrixAt(chips.count++,pose.matrix)
         }
       }

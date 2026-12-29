@@ -294,6 +294,18 @@ function panel(page='pause'){
   $('heading').textContent=help?'Operator controls':reset?'Restart level?':success?'Wetland restored':'Simulation paused'
   $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and shoreline growth can begin. Keep shaping the valley or open a channel to see how it drains.':'Create 120 m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
   const stats=[['Wetland',Math.floor(area)+' m²'],['Soil placed',op.moved.toFixed(1)+' m³'],['Habitat',['Clearing','Waterfowl','Beavers','Regrowth'][stage]]]
+  if(!help&&!reset){
+    let beaver=0,flood=0,loads=0
+    for(const tree of timber.dynamic){
+      if(tree.kind!=='tree')continue
+      if(tree.cause==='Beaver cut')beaver++
+      if(tree.cause==='Flooded roots')flood++
+      loads+=Math.round(tree.harvest*tree.yield)
+    }
+    if(beaver||flood||stage>=2){
+      stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
+    }
+  }
   $('details').innerHTML=(help?controls:stats).map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
   $('resume').textContent=reset?'Restart':success?'Keep playing':'Resume'
   $('resume').onclick=reset?()=>location.reload():resume
