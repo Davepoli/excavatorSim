@@ -5,7 +5,7 @@ import {makeMallards} from './mallards.js'
 import {makeEagle} from './eagle.js'
 import {Hydro} from './hydro.js'
 import {makeForest} from './forest.js'
-import {makeEcology} from './ecology.js'
+import {makeEcology,wetlandGoal} from './ecology.js'
 import {buildWorld} from './world.js'
 import {operator} from './operator.js'
 import {makeRadar,$} from './hud.js'
@@ -30,6 +30,7 @@ const timber=new Timber(sim,(t,why)=>{
   sound.play('logWater','splash',{x,z},.39,.8,.55)
 },t=>sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49))
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
+$('goal').textContent=wetlandGoal
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
 world.blocked=(x,z)=>timber.blocked(x,z)
 let toastTimer
@@ -292,9 +293,10 @@ function panel(page='pause'){
   paused=true;keys.clear();sound.pause(true)
   const help=page==='help',reset=page==='reset',success=page==='won'
   $('heading').textContent=help?'Operator controls':reset?'Restart level?':success?'Wetland restored':'Simulation paused'
-  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and shoreline growth can begin. Keep shaping the valley or open a channel to see how it drains.':'Create 120 m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
+  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and shoreline growth can begin. Keep shaping the valley or open a channel to see how it drains.':'Create '+wetlandGoal+' m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
   const stats=[['Wetland',Math.floor(area)+' m²'],['Soil placed',op.moved.toFixed(1)+' m³'],['Habitat',['Clearing','Waterfowl','Beavers','Regrowth'][stage]]]
   if(!help&&!reset){
+    stats.push(['New trees',eco.treeStatus(area)])
     let beaver=0,flood=0,loads=0
     for(const tree of timber.dynamic){
       if(tree.kind!=='tree')continue
@@ -387,7 +389,7 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 function hud(){
-  $('area').textContent=Math.floor(area);$('progress').style.width=Math.min(100,area/1.2)+'%'
+  $('area').textContent=Math.floor(area);$('progress').style.width=Math.min(100,area*100/wetlandGoal)+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
   $('fill').textContent=op.load>0&&op.load<.05?'<0.1':op.load.toFixed(1);$('amount').style.width=op.load*50+'%'
   const water=op.task?.water||op.water>0
@@ -395,7 +397,7 @@ function hud(){
   $('instrument').classList.toggle('water',!!water)
   for(const button of modes)button.setAttribute('aria-pressed',String(!world.woodMode&&button.dataset.material===(guide?'soil':material)))
   $('action').textContent=op.task?(op.task.drop?(water?'Pouring':'Placing'):(water?'Scooping':'Digging')):op.load?(water?'Pour':'Place'):guide||material==='soil'?'Dig':'Scoop'
-  $('objective').textContent=won?'Wetland restored':area>=120?'Allow regrowth':'Restore wetland'
+  $('objective').textContent=won?'Wetland restored':area>=wetlandGoal?'Allow regrowth':'Restore wetland'
   const minutes=540+Math.floor(tick/30)
   $('clock').textContent=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
   if(guide){
@@ -451,7 +453,7 @@ function step(now){
     ducks.update(elapsed,eco.stage,threats)
     if(eco.stage!==stage){
       stage=eco.stage
-      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Willows are taking root'][stage],4200)
+      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Shoreline regrowth unlocked'][stage],4200)
     }
   }
   if(elapsed||dirty)world.sync(dirty)
@@ -463,7 +465,7 @@ function step(now){
   refresh=false
   renderer.render(scene,camera)
   if(!ready){$('loading').remove();ready=true}
-  if(!won&&stage===3&&area>=120&&!op.task){won=true;panel('won')}
+  if(!won&&stage===3&&area>=wetlandGoal&&!op.task){won=true;panel('won')}
 }
 $('activity').onclick=()=>observe('')
 setCamera();hud()

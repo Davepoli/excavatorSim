@@ -43,7 +43,9 @@ Press **M** to enable audio. Engine pitch and load follow the controls. Hydrauli
 
 The score counts initially dry cells with more than 5.5 cm of standing water. Mallards arrive at 15 m². Five accumulated simulated seconds above 45 m² bring a pair of beavers. After 32 accumulated seconds above 90 m², wetland growth starts. Reach 120 m² with regrowth to complete the level. Play can continue afterwards.
 
-Alder and willow seeds require 12 continuous seconds on exposed damp shore. A new tree takes a further 98 simulated seconds to mature, and a rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine sites. Earlier saves keep established trees. Reeds also grow in shallow water.
+Once regrowth unlocks at 75% of the goal, alder and willow seeds require 12 continuous simulated seconds on exposed damp shore with at least 60 m² of wetland (50% of the goal). Dropping below 50% cancels pending seeds. Once the wetland recovers, germination starts over. Check **New trees** in the pause menu for progress.
+
+Existing saplings respond to local conditions. A new tree takes a further 98 simulated seconds to mature, and a rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine sites. Earlier saves keep established trees. Reeds also grow in shallow water.
 
 Select **Eagle**, **Ducks** or **Beavers** below the objective as each species arrives. Drag to orbit and scroll to zoom. Click the activity label or press **Esc** to return.
 

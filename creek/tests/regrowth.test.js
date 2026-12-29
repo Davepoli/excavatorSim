@@ -39,6 +39,53 @@ test('the regrowth stage requires 32 seconds of retained water but no minimum tr
   assert.equal(eco.state().seeds.length,0)
 })
 
+test('damp banks cannot seed before 32 seconds at 90 m², even above the 60 m² sprouting threshold',()=>{
+  const {eco,advance,trees}=shoreline()
+  advance(80,89.99)
+  advance(31.5,90)
+  assert.equal(eco.stage,2)
+  assert.deepEqual(eco.state().seeds,[])
+  assert.deepEqual(trees(),[])
+  advance(.5,90)
+  assert.equal(eco.stage,3)
+  assert.deepEqual(trees(),[])
+})
+
+test('a restored valley below 60 m² drops pending seeds and needs 12 fresh seconds at exactly 60 m²',()=>{
+  const original=shoreline()
+  original.advance(43.5,90)
+  const save=JSON.parse(JSON.stringify(original.eco.state()))
+  assert.equal(save.stage,3)
+  assert.ok(save.seeds.some(s=>s.dry===11.5))
+  const {eco,advance,trees}=shoreline()
+  eco.restore(save)
+  advance(.5,59.99)
+  assert.deepEqual(eco.state().seeds,[])
+  assert.deepEqual(trees(),[])
+  advance(24,59.99)
+  assert.equal(eco.stage,3)
+  assert.deepEqual(eco.state().seeds,[])
+  assert.deepEqual(trees(),[])
+  advance(.5,60)
+  assert.ok(eco.state().seeds.length>0)
+  advance(11.5,60)
+  assert.deepEqual(trees(),[])
+  advance(.5,60)
+  assert.ok(trees().length>0)
+})
+
+test('a brief dip below half of the 120 m² goal cancels germination but preserves existing trees',()=>{
+  const {eco,advance,trees}=shoreline()
+  advance(49)
+  const existing=trees()
+  assert.ok(existing.length>0 && eco.state().seeds.length>0)
+  // A single simulation step can be shorter than the vegetation update.
+  eco.update(.05,59.99)
+  assert.deepEqual(eco.state().seeds,[])
+  advance(11.5,60)
+  assert.deepEqual(trees(),existing)
+})
+
 test('only damp exposed shore sprouts, after a continuous dry interval',()=>{
   const {h,eco,advance,trees}=shoreline()
   h.moist=0

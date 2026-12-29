@@ -6,6 +6,8 @@ import { makeColony } from './beavers.js'
 const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
 const saplingHeight=2.95, saplingRadius=.102
+export const wetlandGoal=120
+const regrowthArea=wetlandGoal*.75, regrowthTime=32, sproutingArea=wetlandGoal*.5
 const treeLimit=9, treeSpacing=4.5, germinationTime=12, treeTime=98, grassTime=14
 const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
@@ -250,7 +252,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     }
     return false
   }
-  function seedShore(dt,area){
+  function seedShore(dt){
     // Germination is invisible. Waves and rising water restart the entire
     // waiting period rather than leaving a sapling in the middle of a pool.
     seeds=seeds.filter(s=>{
@@ -262,7 +264,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         size:rand(.68,1.22),age:time,health:1})
       return false
     })
-    if(time<nextSeed || area<45 ||
+    if(time<nextSeed ||
        seeds.length+plants[2].sites.length+plants[3].sites.length>=treeLimit)return
     nextSeed=time+rand(2,4.5)
     for(let i=0;i<76;i++){
@@ -291,7 +293,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   }
   function regrow(paintOnly=false,area=0) {
     const dt=max(0,time-max(growth,lastGrowth))
-    if(!paintOnly)seedShore(dt,area)
+    if(!paintOnly && area>=sproutingArea)seedShore(dt)
     // Ground cover grows faster than trees. Bulrushes can tolerate shallow
     // water, but wildflowers need exposed ground.
     for(let trial=0;!paintOnly && trial<86;trial++) {
@@ -357,9 +359,12 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     const t=clock.value
     if(!stage && area>=15)stage=1
     if(area>=45)beaverTime+=dt
-    if(area>=90)wetTime+=dt
+    if(area>=regrowthArea)wetTime+=dt
     if(stage===1 && beaverTime>=5)stage=2
-    if(stage===2 && wetTime>=32){stage=3;growth=time}
+    if(stage===2 && wetTime>=regrowthTime){stage=3;growth=time}
+    // Check between planting passes as well. A breach cancels germination,
+    // while existing saplings still respond to conditions at their roots.
+    if(dt>0 && area<sproutingArea)seeds.length=0
     ripples.count=0
     butterflies.forEach((m,i)=>{
       const z=4*sin(i*2.96)+2.2*sin(t*.79+i)+1.2
@@ -459,5 +464,12 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     update(0,0)
   }
   update(0,0)
-  return {update,state,restore,watch,get workers(){return stage>=2?colony.workers:[]},syncTimber,get stage(){return stage}}
+  function treeStatus(area){
+    if(stage<3)return Math.floor(wetTime)+' / '+regrowthTime+' s at ≥ '+regrowthArea+' m²'
+    if(area<sproutingArea)return 'Paused below '+sproutingArea+' m²'
+    if(seeds.length)return 'Germinating on the bank'
+    if(plants[2].sites.length+plants[3].sites.length>=treeLimit)return 'All sites occupied'
+    return 'Waiting for damp banks'
+  }
+  return {update,state,restore,watch,treeStatus,get workers(){return stage>=2?colony.workers:[]},syncTimber,get stage(){return stage}}
 }
