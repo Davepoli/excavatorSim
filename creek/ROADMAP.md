@@ -1,0 +1,161 @@
+# Blackpine Creek — Realism Roadmap
+
+I think the biggest opportunity now is making **the landscape evolve independently of you**. You build something, leave to restore another creek, and return later to discover how nature has changed your work.
+
+I'd prioritize these improvements.
+
+## 1. Erosion and sedimentation ⭐
+
+This would be my next major update.
+
+- Fast water gradually excavates soil beneath waterfalls.
+- Water leaking around a dam slowly widens the opening.
+- Mud settles at the bottom of calm ponds.
+- Sediment accumulates behind dams, creating shallow wetlands.
+- Exposed roots destabilize trees.
+- Grass and established vegetation protect soil against erosion.
+
+A poorly constructed dam could gradually undermine itself and collapse. These are documented failure mechanisms in real restoration structures. [Beaver Restoration Guidebook](https://www.fws.gov/sites/default/files/documents/The-Beaver-Restoration-Guidebook-v2.02_0.pdf#page=106)
+
+## 2. More intelligent beavers
+
+Currently, our beavers have construction limits and fairly predictable work cycles. I would give them more independent motivations.
+
+- **Build a lodge** in a sufficiently deep, protected pond.
+- Create smaller secondary dams to maintain swimming depth.
+- Dig transportation canals to reach distant trees.
+- Prefer nearby suitable trees and available fallen branches.
+- Store food underwater for winter.
+- Become more active around dusk and dawn.
+- Temporarily retreat when the excavator approaches.
+- Abandon unsuitable territory.
+- Establish a growing family if conditions remain favorable.
+
+Real beavers also reinforce dams using differently oriented branches and concentrate mud on the upstream side. [Beaver construction research](https://your.kingcounty.gov/dnrp/library/2020/kcr3130/kcr3130.pdf#page=79)
+
+I'd also remove our fixed 14-bundle limit eventually and let hydraulic conditions determine when construction stops.
+
+## 3. Real groundwater simulation
+
+Something I particularly like for your original restoration concept.
+
+| Ground condition | Proposed behavior |
+|---|---|
+| Dry logged hillside | Rain runs off quickly |
+| Bare muddy soil | Some infiltration |
+| Grass-covered ground | Slower runoff |
+| Established forest | Improved infiltration and soil structure |
+| Saturated hillside | Small springs appear naturally |
+| Prolonged drought | Springs weaken and ponds shrink |
+
+You could eventually create a new spring somewhere completely unexpected through successful restoration.
+
+## 4. More realistic excavator physics
+
+- Individual continuous tracks with suspension and terrain contact.
+- Sliding sideways on steep muddy slopes.
+- Tracks sinking into soft ground.
+- Machine rocking while lifting heavy loads.
+- Reduced hydraulic speed under heavy loads.
+- Bucket resistance depending on soil composition.
+- Ability to use the bucket to pull yourself out of mud.
+- Functional hydraulic thumb attachment for gripping logs, rocks and branches.
+- Different buckets for grading, trenching and excavation.
+
+**The hydraulic thumb would be especially useful now that timber construction is possible.**
+
+## 5. Different underground materials
+
+Currently, excavation could benefit from geological layers.
+
+| Material | Excavation | Water retention |
+|---|---|---|
+| Topsoil | Easy | Moderate |
+| Sand | Easy, collapses | Poor |
+| Gravel | Medium | Poor |
+| Clay | Sticky, heavy | Excellent |
+| Peat | Soft, unstable | High |
+| Bedrock | Extremely difficult | Depends on fractures |
+
+You might discover that your newly excavated pond keeps draining because you reached gravel. You would need to find clay elsewhere, transport it and line the pond.
+
+## 6. Dynamic weather and seasons
+
+- Light rain lasting several minutes.
+- Occasional intense thunderstorms.
+- Extended dry periods.
+- Morning fog above restored wetlands.
+- Seasonal changes in foliage.
+- Autumn leaf accumulation that helps seal dams.
+- Snowmelt and spring flooding.
+- Storm damage and fallen trees.
+- Rare extreme floods testing everything you built.
+
+Weather should create meaningful challenges without constantly destroying progress.
+
+## 7. A living food chain
+
+Wildlife should depend on actual habitat quality.
+
+- Mosquitoes and dragonflies around shallow wetlands.
+- Frogs breeding in seasonal pools.
+- Fish migrating upstream where possible.
+- Ducks feeding on aquatic vegetation and insects.
+- Herons hunting in shallow water.
+- Eagles hunting fish.
+- Deer visiting quiet watering areas.
+- Dead trees providing nesting opportunities.
+- Fungi and decomposing timber enriching soil.
+
+Some species could disappear again if you disturb their habitat.
+
+## 8. Long-term ecological succession
+
+I'd introduce a separate ecological timescale.
+
+| Time after restoration | Visible changes |
+|---|---|
+| First days | Wet soil, muddy pools |
+| Weeks | Grass, moss, insects |
+| Months | Flowers, reeds, frogs |
+| 1 year | Shrubs and young willows |
+| 3 years | Young woodland |
+| 5–10 years | Established wetland forest |
+
+You could park the excavator, accelerate ecological time and watch the valley transform.
+
+## 9. Better restoration scoring
+
+I would gradually replace the current scoring system with these measurements.
+
+| Measurement | Weight |
+|---|---:|
+| Water retained during drought | 25% |
+| Groundwater recovery | 20% |
+| Native vegetation recovery | 20% |
+| Wildlife diversity | 15% |
+| Stream connectivity | 10% |
+| Erosion resistance | 10% |
+
+A restored valley should remain healthy even after rainfall stops.
+
+---
+
+## My recommended development order
+
+| Priority | Feature | Difficulty |
+|---|---|---|
+| 1 | Erosion and sedimentation | High |
+| 2 | Dam stability and progressive failures | High |
+| 3 | Hydraulic thumb and improved timber handling | Medium |
+| 4 | Clay, gravel and geological layers | Medium |
+| 5 | Dynamic groundwater | Very high |
+| 6 | Beaver lodges, canals and territory | High |
+| 7 | Weather, droughts and seasons | High |
+| 8 | Ecological succession and food chain | Very high |
+
+I would keep our existing engine and improve these systems incrementally, with separate Git branches for major physics changes.
+
+**My vision for the game** is that eventually you can turn off the excavator, sit beside the creek you restored, hear frogs and birds, watch beavers maintain your original dam, and realize the ecosystem can now sustain itself without your intervention.
+
+That would be the real victory condition.
