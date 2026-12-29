@@ -21,8 +21,8 @@ function shoreline() {
   let eco
   try {eco=makeEcology(scene,h,timber)}
   finally {if(old)globalThis.document=old;else delete globalThis.document}
-  function advance(seconds,area=125){
-    for(let i=0;i<seconds*2;i++)eco.update(.5,area)
+  function advance(seconds,area=125,progress=100){
+    for(let i=0;i<seconds*2;i++)eco.update(.5,area,progress)
   }
   return {eco,h,timber,advance,trees:()=>eco.state().plants.slice(2).flat()}
 }
@@ -74,16 +74,32 @@ test('a restored valley below 60 m² drops pending seeds and needs 12 fresh seco
   assert.ok(trees().length>0)
 })
 
-test('a brief dip below half of the 120 m² goal cancels germination but preserves existing trees',()=>{
+test('a brief dip below minimum wetland area cancels germination but preserves existing trees',()=>{
   const {eco,advance,trees}=shoreline()
   advance(49)
   const existing=trees()
   assert.ok(existing.length>0 && eco.state().seeds.length>0)
   // A single simulation step can be shorter than the vegetation update.
-  eco.update(.05,59.99)
+  eco.update(.05,59.99,100)
   assert.deepEqual(eco.state().seeds,[])
   advance(11.5,60)
   assert.deepEqual(trees(),existing)
+})
+
+test('half of overall restoration is required to sprout, even with ample water',()=>{
+  const {eco,advance,trees}=shoreline()
+  advance(90,800,49)
+  assert.equal(eco.stage,3)
+  assert.deepEqual(trees(),[])
+  assert.equal(eco.state().seeds.length,0)
+  assert.ok(eco.habitat().flowers>0)
+  advance(10,800,50)
+  assert.ok(eco.state().seeds.length>0)
+  eco.update(.03,800,49)
+  assert.equal(eco.state().seeds.length,0)
+  advance(25,800,50)
+  assert.ok(trees().length>0)
+  assert.equal(eco.habitat().trees,0)
 })
 
 test('only damp exposed shore sprouts, after a continuous dry interval',()=>{
@@ -132,6 +148,24 @@ test('flooding kills unestablished trees but leaves mature ones with timber phys
   advance(6)
   assert.deepEqual(trees(),mature)
   assert.equal(timber.byId.size,mature.length)
+})
+
+test('a fallen tree loses its habitat credit and a different site can regrow after loading',()=>{
+  const a=shoreline(),b=shoreline()
+  a.advance(300)
+  const mature=a.eco.habitat().trees
+  assert.equal(mature,9)
+  const log=a.timber.byId.values().next().value
+  a.timber.fell(log,log.a.clone().set(1,0,0),'Beaver cut')
+  assert.equal(a.eco.habitat().trees,mature-1)
+  b.eco.restore(a.eco.state())
+  b.timber.restore(a.timber.state())
+  b.eco.syncTimber()
+  assert.equal(b.eco.habitat().trees,mature-1)
+  b.advance(180)
+  assert.equal(b.eco.habitat().trees,mature)
+  assert.equal(b.timber.byId.size,mature+1)
+  assert.notEqual(b.timber.byId.get(log.id).state,'rooted')
 })
 
 test('a saved shoreline resumes germination and growth without a second spawn',()=>{

@@ -136,3 +136,60 @@ nav{scale:.66}
 @media(pointer:coarse) and (max-width:480px) and (orientation:portrait){
   #drive{bottom:176px}
 }
+
+/* Restoration and field notes */
+.aqua{--tone:#8cdde9}.green{--tone:#a9de87}.gold{--tone:var(--amber)}
+#mission{padding:15px 17px 14px}
+#mission .stat{margin:12px 0 7px}
+#percent{font-size:15px}
+#report{position:absolute;top:21px;right:13px;width:31px;height:31px;border-radius:8px;color:#ebf4ef;border:var(--rim)}
+#report svg{width:17px}
+.meters{display:grid;grid-template-columns:35fr 35fr 30fr;gap:6px}
+.meters .bar i,.goal .bar i{background:var(--tone)}
+.meters span,#mission #area{display:block;color:var(--tone);font-weight:600;margin-top:6px;font-size:11.5px}
+#observe{top:calc(var(--edge) + 146px)}
+#details .goal{margin:13px 0 15px;color:#e3e5e3;font-size:12px;line-height:1.4}
+#details .goal .line{padding:0 0 5px}
+#details .goal strong{color:var(--tone);font-size:14px}
+#details .goal .bar{margin-bottom:5px;height:4px}
+.records{border-top:var(--rim);padding-top:10px}
+#details .records .line{padding:4px 0;font-size:12px}
+#details .records strong{color:#f3f5ef;font-weight:550}
+#details .records span{text-align:right;color:#d0dcd7}
+#menu{margin-top:18px}
+#menu button{flex:auto}
+@media(max-width:980px),(max-height:590px){#observe{top:calc(var(--edge) + 124px)}}
+@media(max-width:640px),(max-height:480px){#observe{top:calc(var(--edge) + 102px)}}
+@media(max-width:480px){#observe{top:calc(var(--edge) + 82px)}}
+@media(max-height:680px),(max-width:480px){
+  dialog.glass{padding:18px}
+  dialog h2{margin-bottom:9px;font-size:29px}
+  dialog p{font-size:13px;margin:9px 0;line-height:1.4}
+  #menu button{padding:9px}
+  #details .goal{margin:9px 0}
+}
+
+/* Local save catalogue */
+#savePanel button,#saveName{border:var(--rim);border-radius:8px;padding:11px;font-size:13px;font-weight:650}
+#savePanel button:hover{border-color:#ffffff59}
+#saveForm{display:grid;grid-template-columns:1fr auto;gap:9px;margin:20px 0}
+#saveForm label{grid-column:span 2;font-size:13px;font-weight:600;color:var(--amber)}
+#saveName{min-width:0;background:#0a1111a8;color:white;font:14px Inter,sans-serif;user-select:text}
+#saveName:focus{outline:2px solid var(--amber)}
+#saveNow{background:var(--amber);color:#141b16}
+#saveNotice:empty{display:none}
+#saveNotice{color:#ffdc8a}
+#valleys{display:grid;gap:9px;overflow:auto;max-height:47dvh;margin:17px -3px 14px;padding:3px}
+.valley{display:flex;gap:8px;align-items:center;min-width:0}
+.valley>strong{flex:1;overflow-wrap:anywhere}
+#valleys .chooseValley{min-width:0;flex:1;gap:13px;padding:8px;justify-content:start;text-align:left;background-color:#ffffff07}
+#valleys .chooseValley:hover{background:#ffffff14}
+.saveInfo{display:grid;gap:4px;min-width:0;padding:2px;font-size:11px;color:#b4c6be;font-weight:450}
+.saveInfo strong{font-size:14px;overflow-wrap:anywhere;color:white}
+.saveInfo b{font-weight:550}
+.chooseValley img{width:86px;height:56px;object-fit:cover;border-radius:4px}
+#valleys .removeSave{padding:9px;border:none;color:#b9c9c4}
+#valleys .removeSave:hover,#valleys .danger{color:#ffb5a1}
+#valleys svg{width:17px}
+#toast{overflow-wrap:anywhere}
+@media(max-width:430px){.chooseValley img{width:59px;height:50px}#valleys .chooseValley{gap:7px}}

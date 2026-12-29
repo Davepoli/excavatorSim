@@ -378,5 +378,5 @@ export function makeMallards(scene,hydro) {
     for(const m of models)m.body.visible=false
     draw()
   }
-  return {update,watch,state,restore}
+  return {update,watch,state,restore,get settled(){return flock.reduce((n,b)=>n+Number(afloatHere(b)),0)}}
 }

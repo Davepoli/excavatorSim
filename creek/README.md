@@ -29,23 +29,35 @@ From the starting position, press **B** for the dam guide. Click the mint ring t
 
 ### Moving soil, water and timber
 
+Click near the middle of the intended scoop. The assisted stroke opens the bucket beyond that point, enters teeth first, draws back toward the tracks and curls before lifting. The normal stroke covers up to 2.86 m in soil or 3.68 m in water. Strokes shorten close to the tracks. Only material intercepted by the moving 1.38 m cutting edge enters the bucket. A stationary bucket stays at its current load. A thin layer, a low water level or an interrupted cut can leave a partial load.
+
 **Auto** collects water where it is deeper than 12 cm. The starter dam guide uses soil. Choose **Soil** to cut the bed underwater, or **Water** to scoop even from a shallow pool. Click a bank to pour. Water leaves the source, carries suspended silt and spreads across the receiving terrain. Shallow scoops may only partly fill the bucket. Empty the bucket before switching materials.
 
 For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep. The arm and bucket can also push timber. Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods. Logs drift in deep water and restrict flow where they lodge against the bed.
 
 ### Saving and sound
 
-Finish a stroke and press **Esc → Save**. Saved valleys include the bucket contents, tree positions, wildlife and water. **Load** reads the new slot first and can import the previous game's save if the new slot is empty. When both slots exist, choose **Load original save** to revisit the earlier version. The old slot is left intact. Keep using the same browser and address. The local server and standalone file have separate storage.
+Finish the current stroke and press **Esc → Save**, type a name, then choose **Save game**. Each save is a new snapshot, even if the name is reused. Choose **Esc → Load** and select a thumbnail to open that valley. The list shows names, dates, restoration progress, wetland area and in-game times. Save first to keep changes to the current valley. The trash icon asks for confirmation before removing a named save.
+
+Snapshots include terrain, water, bucket contents, wildlife, tree positions, tracks, camera settings, the dam guide and simulation speed. Older saves appear as **Previous quicksave** or **Original valley** and keep their original data. Their restoration scores are recalculated under the current rules. Saves use browser storage on this device. Stay in the same browser and at the same address. The local server and standalone file have separate storage. Clearing site data removes local saves.
 
 Press **M** to enable audio. Engine pitch and load follow the controls. Hydraulics, travel, soil, splashes and wildlife have separate sounds. Nearby current and height changes drive the stream and rapids mix. The cab filters exterior sounds. Pause and hidden tabs mute the game.
 
 ## Level progression
 
-The score counts initially dry cells with more than 5.5 cm of standing water. Mallards arrive at 15 m². Five accumulated simulated seconds above 45 m² bring a pair of beavers. After 32 accumulated seconds above 90 m², wetland growth starts. Reach 120 m² with regrowth to complete the level. Play can continue afterwards.
+Select the chart beside the level name or press **Esc** for the three meters and live goals. Each category has a maximum contribution. The level is complete when all six conditions are met together. You can continue playing after completion.
 
-Once regrowth unlocks at 75% of the goal, alder and willow seeds require 12 continuous simulated seconds on exposed damp shore with at least 60 m² of wetland (50% of the goal). Dropping below 50% cancels pending seeds. Once the wetland recovers, germination starts over. Check **New trees** in the pause menu for progress.
+| Category | Maximum | Targets for full credit |
+| --- | --- | --- |
+| Wetland | 35 points | 700 m² of land that was initially dry and now holds over 5.5 cm of water |
+| Plants | 35 points | 120 established bank flowers and 120 reeds (10 points each), plus 3 mature new trees still standing (15 points) |
+| Wildlife | 30 points | 4 mallards settled on the water and 40 branch deliveries to beaver dams with brush still in place (15 points each) |
 
-Existing saplings respond to local conditions. A new tree takes a further 98 simulated seconds to mature, and a rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine sites. Earlier saves keep established trees. Reeds also grow in shallow water.
+Partial progress counts proportionally. For example, flooding 500 m² earns 25 points. When water recedes, plants die, trees fall or ducks fly off, progress can drop. Eagle activity is visible throughout the level and is independent of the score.
+
+Mallards arrive at 15 m². Five accumulated simulated seconds at or above 45 m² bring a pair of beavers. After 32 accumulated seconds at or above 90 m², flowers and reeds begin growing. They count once established and healthy.
+
+Alder and willow seeds require **50% overall restoration**, at least 60 m² of wetland and 12 continuous simulated seconds on exposed damp shore. Losing those conditions interrupts germination. A new tree takes a further 98 simulated seconds to mature, and a rising pool can drown seedlings. New trees are at least 4.5 m apart with a limit of nine living sites. Losing a tree frees space for a replacement. Earlier saves keep established trees.
 
 Select **Eagle**, **Ducks** or **Beavers** below the objective as each species arrives. Drag to orbit and scroll to zoom. Click the activity label or press **Esc** to return.
 
@@ -70,7 +82,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil, silt and ruts. machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. timber.js handles trunk motion. forest.js and ecology.js populate and restore the valley. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

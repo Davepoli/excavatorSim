@@ -280,6 +280,107 @@ export class Hydro {
   dig(x,z,radius,amount) { return this._soil(x,z,radius,amount,-1) }
   drop(x,z,radius,amount) { return this._soil(x,z,radius,amount,1) }
 
+  // Two world-space tooth edges {left, right}, before and after the linkage
+  // moves. Integrate the strip between them, never a disc around the target.
+  cutSoil(from,to,capacity) { return this._sweep(from,to,capacity,false) }
+  cutWater(from,to,capacity) {
+    this.lastScoopTurbidity=0
+    return this._sweep(from,to,capacity,true)
+  }
+
+  _sweep(from,to,capacity,liquid) {
+    if(!(capacity>0) || !Number.isFinite(capacity))return 0
+    const a=from.left,b=from.right,c=to.left,d=to.right
+    const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)
+    const travel=Math.max(distance(a,c),distance(b,d)),span=Math.max(distance(a,b),distance(c,d))
+    if(!(travel>1e-7 && span>1e-7) || !Number.isFinite(travel+span))return 0
+    const steps=Math.ceil(travel/(S/8)), strips=Math.ceil(span/(S/10))
+    const {bed,water}=this
+    const field=liquid?water:bed
+    // A grid column can take many frames to cross. Remember the top of
+    // its uncut face while it touches the edge, so averaging a partial cut
+    // over the cell doesn't artificially reduce the next slice's thickness.
+    const prev=this._cutFace
+    const continuous=prev && prev.liquid===liquid && distance(prev.left,a)<.01 && distance(prev.right,b)<.01
+    let active=continuous?prev.cells:null
+    let moved=0,sediment=0,xmin=N,zmin=N,xmax=0,zmax=0
+    for(let n=0;n<steps && moved<capacity;n++){
+      const t=(n+.5)/steps, cells=new Map()
+      const ex=(b.x-a.x)*(1-t)+(d.x-c.x)*t, ez=(b.z-a.z)*(1-t)+(d.z-c.z)*t
+      const width=Math.hypot(ex,ez)/strips
+      for(let m=0;m<strips;m++){
+        const u=(m+.5)/strips
+        const dx=(c.x-a.x)*(1-u)+(d.x-b.x)*u
+        const dy=(c.y-a.y)*(1-u)+(d.y-b.y)*u
+        const dz=(c.z-a.z)*(1-u)+(d.z-b.z)*u
+        const x=a.x+(b.x-a.x)*u+t*dx, y=a.y+(b.y-a.y)*u+t*dy, z=a.z+(b.z-a.z)*u+t*dz
+        if(Math.max(Math.abs(x),Math.abs(z))>half*S)continue
+        const k=Math.round(x/S+half),j=Math.round(z/S+half),i=j*N+k
+        const bottom=liquid?bed[i]:this.original[i]-4.4
+        const top=bed[i]+(liquid?water[i]:0)
+        if(y>=top || top<=bottom || y>=this.ground(x,z)+(liquid?this.depth(x,z):0))continue
+        // Project motion normal to the teeth. Going sideways sweeps no
+        // ground. A downward penetration also displaces the 12 cm lip.
+        const swept=Math.abs(dx*ez-dz*ex)/(steps*strips)
+        const plunge=Math.max(0,Math.min(top,y-dy/(2*steps))-Math.max(bottom,y+dy/(2*steps)))
+        if(swept<1e-12 && !plunge)continue
+        let cell=cells.get(i)
+        if(!cell){
+          cell={i,k,j,top:Math.max(top,active?.get(i)?.top??top),floor:field[i],volume:0}
+          cells.set(i,cell)
+        }
+        const lip=Math.max(y,bottom)
+        cell.floor=Math.min(cell.floor,liquid?lip-bed[i]:lip)
+        cell.volume+=swept*(cell.top-lip)+width*.12*plunge
+      }
+      active=cells
+      let total=0
+      for(const cell of cells.values()){
+        const available=(field[cell.i]-cell.floor)*area
+        cell.volume=Math.min(cell.volume,available)
+        total+=cell.volume
+      }
+      if(!(total>0))continue
+      const fraction=Math.min(1,(capacity-moved)/total)
+      for(const {i,k,j,volume} of cells.values()){
+        const before=field[i]
+        field[i]=before-volume*fraction/area
+        const delta=before-field[i]
+        if(!(delta>0))continue
+        moved+=delta*area
+        if(liquid)sediment+=this._withdraw(i,k,j,before)*area
+        else{
+          this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
+          this.rutDepth[i]=Math.max(0,this.rutDepth[i]-delta)
+          xmin=Math.min(xmin,k);xmax=Math.max(xmax,k)
+          zmin=Math.min(zmin,j);zmax=Math.max(zmax,j)
+        }
+      }
+    }
+    this._cutFace={liquid,left:{x:c.x,y:c.y,z:c.z},right:{x:d.x,y:d.y,z:d.z},cells:active}
+    if(moved>0){
+      if(liquid){
+        this.lastScoopTurbidity=sediment/moved
+        this._measureDepth()
+      }else this._slump(xmin,xmax,zmin,zmax)
+    }
+    return Math.min(capacity,moved)
+  }
+
+  // Removing a fraction of a well-mixed cell removes the same fraction
+  // of suspended fines and outgoing momentum.
+  _withdraw(i,k,j,before) {
+    const {water,turbidity,flowX,flowZ}=this
+    const after=water[i], ratio=after/before
+    const sediment=(before-after)*turbidity[i]
+    if(!after)turbidity[i]=0
+    if(flowX[i]>0)flowX[i]*=ratio
+    if(flowZ[i]>0)flowZ[i]*=ratio
+    if(k && flowX[i-1]<0)flowX[i-1]*=ratio
+    if(j && flowZ[i-N]<0)flowZ[i-N]*=ratio
+    return sediment
+  }
+
   // Volumes are in m³. The operator can blend lastScoopTurbidity across
   // partial loads, then pass the saved concentration when emptying the bucket.
   scoopWater(x,z,volume) {
@@ -293,6 +394,7 @@ export class Hydro {
 
   _transfer(x,z,volume,scoop,silt) {
     if(!(volume>0) || !Number.isFinite(volume) || Math.max(Math.abs(x),Math.abs(z))>half*S)return 0
+    this._cutFace=null
     const radius=1.13, cells=[]
     const {water,turbidity,flowX,flowZ}=this
     const x0=Math.max(0,Math.ceil(half+(x-radius)/S)), x1=Math.min(N-1,Math.floor(half+(x+radius)/S))
@@ -324,15 +426,7 @@ export class Hydro {
       if(!change)continue
       moved+=change
       if(scoop){
-        // Removing a fraction of a well-mixed cell removes the same
-        // fraction of suspended fines and outgoing momentum.
-        sediment+=change*turbidity[i]
-        if(!after)turbidity[i]=0
-        const ratio=after/before
-        if(flowX[i]>0)flowX[i]*=ratio
-        if(flowZ[i]>0)flowZ[i]*=ratio
-        if(k && flowX[i-1]<0)flowX[i-1]*=ratio
-        if(j && flowZ[i-N]<0)flowZ[i-N]*=ratio
+        sediment+=this._withdraw(i,k,j,before)
       }else{
         turbidity[i]=(before*turbidity[i]+change*silt)/after
         this.wet[i]=1
@@ -347,15 +441,21 @@ export class Hydro {
       }
     }
     if(scoop && moved)this.lastScoopTurbidity=sediment/moved
+    this._measureDepth()
+    return Math.min(volume,moved*area)
+  }
+
+  _measureDepth() {
     // The next accelerated step may immediately encounter a deeper pool.
+    const water=this.water
     let peak=0
     for(let i=0;i<count;i++)if(water[i]>peak)peak=water[i]
     this.maxDepth=peak
-    return Math.min(volume,moved*area)
   }
 
   _soil(x,z,radius,amount,sign) {
     if (!(amount>0)) return 0
+    this._cutFace=null
     const a=x/S+half, b=z/S+half, r=Math.max(.85,radius/S)
     const xmin=Math.max(0,Math.floor(a-r)), xmax=Math.min(N-1,Math.ceil(a+r))
     const zmin=Math.max(0,Math.floor(b-r)), zmax=Math.min(N-1,Math.ceil(b+r))

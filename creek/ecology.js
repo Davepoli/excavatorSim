@@ -2,12 +2,12 @@ import * as T from 'three'
 import { channel } from './hydro.js'
 import { Batch, foliageMaterial, roots } from './forest.js'
 import { makeColony } from './beavers.js'
+import { treeThreshold } from './restoration.js'
 
 const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
 const saplingHeight=2.95, saplingRadius=.102
-export const wetlandGoal=120
-const regrowthArea=wetlandGoal*.75, regrowthTime=32, sproutingArea=wetlandGoal*.5
+const regrowthArea=90, regrowthTime=32, sproutingArea=60
 const treeLimit=9, treeSpacing=4.5, germinationTime=12, treeTime=98, grassTime=14
 const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
@@ -182,9 +182,15 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   let stage=0, time=0, growth=0, beaverTime=0, wetTime=0, lastGrowth=-1
   let seeds=[], nextSeed=0
 
-  // Keep runtime objects outside the saveable site records. The original site
-  // stays occupied after release so we never spawn a new tree under a log.
+  // Keep runtime objects outside the saveable site records. Fallen timber
+  // keeps its original ID, but no longer occupies a live tree slot.
   const saplings=new Map()
+  const living=s=>!s.woodScale || saplings.get(s)?.body.state==='rooted'
+  function treeCount(){
+    let count=0
+    for(let k=2;k<4;k++)for(const site of plants[k].sites)if(living(site))count++
+    return count
+  }
   const vertical=V(0,1,0), direction=V()
   function bindTree(s,k,scale,slot) {
     let binding=saplings.get(s)
@@ -214,7 +220,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       pose.position.copy(body.a)
       pose.quaternion.setFromUnitVectors(vertical,direction).multiply(yaw)
       pose.scale.setScalar(scale)
-      if(body.harvest>0){
+      if(slot<0||body.harvest>0){
         // A partly stripped sapling needs its own draw range. The other
         // saplings of this species can continue to share the original mesh.
         if(!binding.stripped){
@@ -230,6 +236,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         log.scale.setScalar(scale)
         const limbs=mesh.geometry.userData.limbs
         log.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(1-body.harvest))])
+        if(slot<0)continue
         pose.scale.setScalar(0)
       }
       pose.updateMatrix()
@@ -264,8 +271,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         size:rand(.68,1.22),age:time,health:1})
       return false
     })
-    if(time<nextSeed ||
-       seeds.length+plants[2].sites.length+plants[3].sites.length>=treeLimit)return
+    if(time<nextSeed || seeds.length+treeCount()>=treeLimit)return
     nextSeed=time+rand(2,4.5)
     for(let i=0;i<76;i++){
       // Follow both banks as the pool widens. Also sample the floodplain
@@ -280,7 +286,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         x+=side*rand(0,.45)
       }
       if((x>-10 && x<-3 && abs(z)<4)||!dampShore(x,z))continue
-      const crowded=q=>(q.x-x)**2+(q.z-z)**2<treeSpacing**2
+      const crowded=q=>(q.x-x)**2+(q.z-z)**2<(living(q)?treeSpacing:1)**2
       if(seeds.some(crowded)||plants[2].sites.some(crowded)||plants[3].sites.some(crowded))continue
       let blocked=false
       for(const tree of timberSim?.byId.values()||[]){
@@ -291,9 +297,9 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       break
     }
   }
-  function regrow(paintOnly=false,area=0) {
+  function regrow(paintOnly=false,canSeed=false) {
     const dt=max(0,time-max(growth,lastGrowth))
-    if(!paintOnly && area>=sproutingArea)seedShore(dt)
+    if(!paintOnly && canSeed)seedShore(dt)
     // Ground cover grows faster than trees. Bulrushes can tolerate shallow
     // water, but wildflowers need exposed ground.
     for(let trial=0;!paintOnly && trial<86;trial++) {
@@ -310,7 +316,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       mesh.count=0
       for(const s of sites) {
         if(k>=2 && timberSim && s.woodScale){
-          bindTree(s,k,s.woodScale,mesh.count++)
+          bindTree(s,k,s.woodScale,(!saplings.has(s)||living(s))?mesh.count++:-1)
           continue
         }
         const y=hydro.ground(s.x,s.z)
@@ -354,7 +360,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     return {x,y,z,activity:labels[w.leisure||w.phase]+progress,dams:colony.dams.filter(d=>d.loads>0).length}
   }
 
-  function update(dt,area) {
+  function update(dt,area,progress=0) {
     time+=dt;clock.value+=min(dt,.065)
     const t=clock.value
     if(!stage && area>=15)stage=1
@@ -364,7 +370,8 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(stage===2 && wetTime>=regrowthTime){stage=3;growth=time}
     // Check between planting passes as well. A breach cancels germination,
     // while existing saplings still respond to conditions at their roots.
-    if(dt>0 && area<sproutingArea)seeds.length=0
+    const canSeed=area>=sproutingArea&&progress>=treeThreshold
+    if(dt>0 && !canSeed)seeds.length=0
     ripples.count=0
     butterflies.forEach((m,i)=>{
       const z=4*sin(i*2.96)+2.2*sin(t*.79+i)+1.2
@@ -426,7 +433,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       }
       dam.instanceMatrix.needsUpdate=true
     }
-    if(dt>0 && stage===3 && time-growth>=0 && time-lastGrowth>.25) {regrow(false,area);lastGrowth=time}
+    if(dt>0 && stage===3 && time-growth>=0 && time-lastGrowth>.25) {regrow(false,canSeed);lastGrowth=time}
     syncTimber()
     return dirty
   }
@@ -451,6 +458,12 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     nextSeed=saved.nextSeed??time
     plants.forEach((p,i)=>{
       p.sites=copy(saved.plants[i])
+      // On the first draw after loading, Timber has yet to detach fallen
+      // logs from the living batches. Leave room for both generations.
+      if(i>=2 && p.mesh.instanceMatrix.count<p.sites.length){
+        p.mesh.instanceMatrix=new T.InstancedBufferAttribute(new Float32Array(16*p.sites.length),16)
+          .setUsage(T.DynamicDrawUsage)
+      }
       // Legacy ages use 10 s for grass and 28 s for trees. Preserve their
       // fractional growth and every mature body, even above the new limit.
       if(!saved.seeds)for(const s of p.sites){
@@ -464,12 +477,23 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     update(0,0)
   }
   update(0,0)
-  function treeStatus(area){
-    if(stage<3)return Math.floor(wetTime)+' / '+regrowthTime+' s at ≥ '+regrowthArea+' m²'
+  function treeStatus(area,progress){
+    if(stage<3)return 'Wet banks · '+Math.floor(wetTime)+' / '+regrowthTime+' s at ≥ '+regrowthArea+' m²'
+    if(progress<treeThreshold)return 'Unlock at '+treeThreshold+'% restoration'
     if(area<sproutingArea)return 'Paused below '+sproutingArea+' m²'
     if(seeds.length)return 'Germinating on the bank'
-    if(plants[2].sites.length+plants[3].sites.length>=treeLimit)return 'All sites occupied'
+    if(treeCount()>=treeLimit)return 'All sites occupied'
     return 'Waiting for damp banks'
   }
-  return {update,state,restore,watch,treeStatus,get workers(){return stage>=2?colony.workers:[]},syncTimber,get stage(){return stage}}
+  function habitat(){
+    // Only established, living clusters and standing new trees earn points.
+    const cover=k=>plants[k].sites.reduce((n,s)=>n+Number(time-s.age>=grassTime&&s.health>=.7),0)
+    let trees=0,loads=0
+    for(const {body} of saplings.values())if(body.state==='rooted')trees++
+    for(const [i,d] of colony.dams.entries()){
+      if(sticks.some(s=>s.site===i&&!s.removed))loads+=d.loads
+    }
+    return {flowers:cover(0),reeds:cover(1),trees,loads}
+  }
+  return {update,state,restore,watch,treeStatus,habitat,get workers(){return stage>=2?colony.workers:[]},syncTimber,get stage(){return stage}}
 }

@@ -147,14 +147,29 @@ export function operator(scene,sim,world,message,keys){
     const contact=clamp((sim.ground(x,z)+depth+.12-y)/.12,0,1)
     motion.wet=Math.max(motion.wet,contact*wetness(x,z,depth))
   }
+  // Sample the ends of the cutting edge from the live linkage. This includes
+  // chassis pitch and roll, and all joint limits applied by the IK solver.
+  const edge=()=>({left:new V(),right:new V()})
+  const from=edge(),to=edge()
+  function teeth(out){
+    tip.updateWorldMatrix(true,false)
+    out.left.set(0,0,-.69).applyMatrix4(tip.matrixWorld)
+    out.right.set(0,0,.69).applyMatrix4(tip.matrixWorld)
+  }
+  function cut(liquid,dt){
+    teeth(to)
+    if(dt<=0 || (from.left.distanceToSquared(to.left)+from.right.distanceToSquared(to.right))<1e-10)return false
+    const {x,z}=toothPosition.lerpVectors(to.left,to.right,.5)
+    return transfer(x,z,0,capacity-load,false,liquid,dt)
+  }
   function transfer(x,z,radius,amount,drop,liquid,dt){
     // Capture the substrate before altering it. Contents are homogeneous:
     // toggling modes with a loaded bucket never converts soil into water.
     if(!(amount>0))return false
     const wet=liquid?1:wetness(x,z,sim.depth(x,z))
-    const q=liquid
-      ? drop?sim.pourWater(x,z,amount,turbidity):sim.scoopWater(x,z,amount)
-      : drop?sim.drop(x,z,radius,amount):sim.dig(x,z,radius,amount)
+    const q=drop
+      ? liquid?sim.pourWater(x,z,amount,turbidity):sim.drop(x,z,radius,amount)
+      : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount)
     if(!(q>0))return false
     if(drop){
       motion.dump+=q
@@ -195,6 +210,41 @@ export function operator(scene,sim,world,message,keys){
     }
     return ''
   }
+  function planCut(x,h,z,d,liquid){
+    // Click at the middle of the intended bite. Shift it inward near the
+    // limits of the arm, or outward to keep the teeth clear of the tracks.
+    const heading=solve(x,h,z,-1.6)[0]
+    const dir=new V(1,0,0).applyAxisAngle(up,heading).applyQuaternion(root.quaternion)
+    dir.y=0;dir.normalize()
+    const span=liquid?3.68:2.86
+    const reach=Math.min(d+span*.5,10.12)
+    const length=Math.min(span,reach-3.1)
+    const open=clamp(-1.23+.055*(reach-6),-1.4,-1)
+    // Sample the uncut face once. Reading back the freshly cut bottom as
+    // a new target each frame would make the stroke burrow down forever.
+    const n=20,profile=[]
+    for(let i=0;i<=n;i++){
+      const offset=reach-d-length*i/n
+      const px=x+dir.x*offset,pz=z+dir.z*offset,ground=sim.ground(px,pz)
+      const depth=liquid?sim.depth(px,pz):0
+      profile.push({x:px,z:pz,top:ground+depth,bottom:liquid?Math.max(ground+.006,ground+depth-.89):ground-.7})
+    }
+    const first=profile[0],last=profile[n]
+    function path(t){
+      const i=Math.min(n-1,Math.floor(t*n)),a=profile[i],b=profile[i+1],f=t*n-i
+      const top=T.MathUtils.lerp(a.top,b.top,f),bottom=T.MathUtils.lerp(a.bottom,b.bottom,f)
+      // Enter teeth-first, pull the stick through the working face, then
+      // roll back as the heel passes into the trench cut by the teeth.
+      const bite=ease(Math.min(1,t/(liquid?.115:.19)))
+      const exit=ease(clamp((t-.8)/.2,0,1))
+      const y=T.MathUtils.lerp(top+.065,bottom,bite)+(liquid?.12:.35)*exit
+      const pitch=T.MathUtils.lerp(open,liquid?-2.41:-2.3,t*(.68+.32*t))
+      return solve(T.MathUtils.lerp(a.x,b.x,f),y,T.MathUtils.lerp(a.z,b.z,f),pitch)
+    }
+    const reachPose=solve(first.x,Math.max(first.top+1.35,p.y+1.04),first.z,open+.08)
+    const clear=solve(last.x,Math.max(last.top+1.12,p.y+.83),last.z,liquid?-2.78:-2.42)
+    return {path,reachPose,clear}
+  }
   function command(x,z,drop=load>0){
     if(task){message('Finish the current stroke first');return}
     const warning=check(x,z,drop)
@@ -204,20 +254,25 @@ export function operator(scene,sim,world,message,keys){
     const depth=liquid?sim.depth(x,z):0
     const h=sim.ground(x,z)+depth,d=Math.hypot(p.x-x,p.z-z)
     const a=read()
-    const digAngle=Math.max(-2.08,-1.57+(d-8.35)*.38)
-    const open=solve(x,h+(drop?1.52:1.04),z,drop?-1.98:digAngle+.26)
-    const contact=solve(x,h+(drop?1.22:liquid?-Math.min(.18,depth):-.04),z,drop?-.8:digAngle)
-    const curled=solve(x,h+(drop?1.4:liquid?-Math.min(.51,depth):-.6),z,drop?-.58:digAngle-.44)
+    const plan=drop?null:planCut(x,h,z,d,liquid)
+    const open=drop?solve(x,h+1.52,z,-1.98):plan.reachPose
     const hoist=solve(x,Math.max(h+1.79,p.y+1.55),z,drop?-1.22:-2.42)
     const lift=[a[0],Math.max(.61,a[1]),Math.min(a[2],-1.08),a[3]]
     // Retract while curling to keep the mouth upright during water transport.
     const carry=angle=>[angle,.49,-1.87,-1.62]
     const loaded=liquid && drop
     const duration=.46+Math.abs(wrap(a[0]-open[0]))*.86+Math.abs(a[1]-open[1])*.32
-    task={x,z,h,drop,water:liquid,mt:0,j:0,volume:drop?load:capacity-load,
-      poses:[a,loaded?carry(a[0]):lift,loaded?carry(open[0]):open,contact,curled,
-        liquid&&!drop?carry(hoist[0]):hoist],
-      dur:[.29,duration,loaded?.85:.42,liquid?.96:.71,liquid&&!drop?.91:.55]}
+    task={x,z,h,drop,water:liquid,mt:0,j:0}
+    if(drop){
+      task.volume=load
+      task.poses=[a,loaded?carry(a[0]):lift,loaded?carry(open[0]):open,
+        solve(x,h+1.22,z,-.8),solve(x,h+1.4,z,-.58),hoist]
+      task.dur=[.29,duration,loaded?.85:.42,liquid?.96:.71,.55]
+    }else{
+      task.path=plan.path
+      task.poses=[a,lift,open,plan.path(0),plan.path(1),plan.clear,liquid?carry(hoist[0]):hoist]
+      task.dur=[.29,Math.max(duration,Math.abs(open[3]-a[3])*.77),.6,liquid?2.16:1.92,.59,liquid?.91:.65]
+    }
     speed=0
   }
   // Reach the selected point with the same linkage used for soil strokes.
@@ -248,22 +303,26 @@ export function operator(scene,sim,world,message,keys){
     a.mt+=dt
     const j=a.j,old=a.poses[j],next=a.poses[j+1]
     const fraction=Math.min(1,a.mt/a.dur[j]),r=ease(fraction)
-    pose(old.map((v,k)=>v+(k===0?wrap(next[k]-v):next[k]-v)*r))
+    const drawing=a.path&&j===3
+    if(drawing){
+      teeth(from)
+      pose(a.path(.35*fraction+.65*r))
+      changed=cut(a.water,dt)
+    }else pose(old.map((v,k)=>v+(k===0?wrap(next[k]-v):next[k]-v)*r))
     if(a.wood&&j===3&&!a.done){
       a.done=true
       a.onContact(tip.getWorldPosition(new V()))
     }
-    if(!a.wood&&j===3){
+    if(a.drop&&j===3){
       const amount=(r-(a.done||0))*a.volume
       a.done=r
-      const available=a.drop?load:capacity-load
-      const requested=a.drop && fraction===1?load:Math.min(available,amount)
-      changed=transfer(a.x,a.z,a.drop?1.32:1.59,requested,a.drop,a.water,dt)
+      const requested=fraction===1?load:Math.min(load,amount)
+      changed=transfer(a.x,a.z,1.32,requested,true,a.water,dt)
     }
-    if(fraction===1){
+    if(fraction===1 || (drawing && load>=capacity-1e-7)){
+      if(drawing)a.poses[j+1]=read()
       a.mt=0;a.j++
       if(a.j===a.dur.length){
-        if(!water && load>1.998)load=capacity
         if(!a.wood&&!a.drop&&!load)message(a.water?'No water left at that spot':'Bedrock reached')
         task=null
       }
@@ -307,6 +366,8 @@ export function operator(scene,sim,world,message,keys){
       }
     }
     const a=read()
+    const cutting=keys.has('KeyF')||keys.has('KeyG')||keys.has('KeyH')
+    if(cutting)teeth(from)
     house.rotation.y+=axis('KeyQ','KeyE')*dt*.94
     boom.rotation.z=clamp(a[1]+axis('KeyR','KeyF')*dt*.38,-.37,1.29)
     stick.rotation.z=clamp(a[2]+axis('KeyT','KeyG')*dt*.61,-2.81,-.12)
@@ -314,22 +375,18 @@ export function operator(scene,sim,world,message,keys){
     const point=tip.getWorldPosition(new V())
     const ground=sim.ground(point.x,point.z)
     const attack=boom.rotation.z+stick.rotation.z+bucket.rotation.z
-    const cutting=keys.has('KeyF')||keys.has('KeyG')||keys.has('KeyH')
     const reach=Math.hypot(point.x-p.x,point.z-p.z)
     // The teeth push through the heightfield only while hydraulics are engaged.
-    // Resistance rises as the bucket fills. A closed bucket stops cutting.
+    // A closed or fully loaded bucket stops cutting.
     const liquid=load?water>0:!!world.waterMode
-    const depth=liquid?sim.depth(point.x,point.z):0
-    const contact=liquid?depth>.004&&point.y<ground+depth:point.y<ground+.045
-    if(!world.woodMode&&cutting&&reach>2.65&&contact&&attack<-.5&&attack>-3.24&&load<1.999){
-      const bite=clamp((ground+depth-point.y+(liquid?0:.055))*6,.05,1)
-      const rate=liquid?2.54:(keys.has('KeyH')?1.94:1.28)*(1.12-.25*load)
-      changed=transfer(point.x,point.z,1.15,Math.min(dt*bite*rate,capacity-load),false,liquid,dt)||changed
+    const engage=!world.woodMode&&cutting&&reach>2.65&&attack<-.5&&attack>-3.24&&load<capacity
+    const limit=ground-(engage&&!liquid?.26:.025)
+    if(point.y<limit)boom.rotation.z+=Math.min(1.42*dt,(limit-point.y)/Math.max(1.5,reach-.9))
+    if(engage){
+      changed=cut(liquid,dt)||changed
     }else if(keys.has('KeyY')&&attack>-.97&&load>0&&reach>2.7){
       changed=transfer(point.x,point.z,1.26,Math.min(load,dt*2.35),true,liquid,dt)||changed
     }
-    const limit=ground-(changed&&!liquid?.16:.025)
-    if(point.y<limit)boom.rotation.z+=Math.min(1.42*dt,(limit-point.y)/Math.max(1.5,reach-.9))
     active=Boolean(speed||spin||motion.dig||motion.dump||read().some((v,i)=>Math.abs(a[i]-v)>.00001))
     return changed
   }

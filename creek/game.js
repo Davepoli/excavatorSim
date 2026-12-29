@@ -5,7 +5,9 @@ import {makeMallards} from './mallards.js'
 import {makeEagle} from './eagle.js'
 import {Hydro} from './hydro.js'
 import {makeForest} from './forest.js'
-import {makeEcology,wetlandGoal} from './ecology.js'
+import {makeEcology} from './ecology.js'
+import {goals,restoration,objective} from './restoration.js'
+import {saveMenu,preview,pendingLoad,readGame} from './saves.js'
 import {buildWorld} from './world.js'
 import {operator} from './operator.js'
 import {makeRadar,$} from './hud.js'
@@ -30,7 +32,6 @@ const timber=new Timber(sim,(t,why)=>{
   sound.play('logWater','splash',{x,z},.39,.8,.55)
 },t=>sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49))
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
-$('goal').textContent=wetlandGoal
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
 world.blocked=(x,z)=>timber.blocked(x,z)
 let toastTimer
@@ -44,6 +45,7 @@ const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 let angle=-.51,elev=.345,radius=15.6,mode=0,zoom=21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
+let score=restoration(0)
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
 const watchFocus=new V(),watchers={Eagle:eagle,Ducks:ducks,Beavers:eco}
 function observe(name){
@@ -289,75 +291,109 @@ const modal=$('panel')
 const controls=[
   ['Click or tap','Scoop / unload'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V','Cycle view · survey'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
+function report(){
+  const ratio=k=>Math.floor(score[k])+' / '+goals[k]
+  const totals=[['Wetland',score.water,35,'aqua'],['Plants',score.greenery,35,'green'],['Wildlife',score.wildlife,30,'gold']]
+  const captions=[
+    ratio('area')+' m² of new wetland',
+    ratio('flowers')+' flowers · '+ratio('reeds')+' reeds · '+ratio('trees')+' new trees',
+    ratio('ducks')+' settled ducks · '+ratio('loads')+' beaver loads'
+  ]
+  const sections=totals.map(([label,points,max,tone],i)=>
+    '<div class="goal '+tone+'"><div class="line"><strong>'+label+'</strong><span>'+Math.floor(points)+' / '+max+' pts</span></div>'+
+    '<div class="bar"><i style="width:'+100*points/max+'%"></i></div><div>'+captions[i]+'</div></div>')
+  const stats=[['New trees',eco.treeStatus(area,score.percent)],['Soil placed',op.moved.toFixed(1)+' m³']]
+  let beaver=0,flood=0,loads=0
+  for(const tree of timber.dynamic){
+    if(tree.kind!=='tree')continue
+    if(tree.cause==='Beaver cut')beaver++
+    if(tree.cause==='Flooded roots')flood++
+    loads+=Math.round(tree.harvest*tree.yield)
+  }
+  if(beaver||flood||stage>=2){
+    stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
+  }
+  return sections.join('')+'<div class="records">'+lines(stats)+'</div>'
+}
+function lines(items){
+  return items.map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
+}
 function panel(page='pause'){
   paused=true;keys.clear();sound.pause(true)
   const help=page==='help',reset=page==='reset',success=page==='won'
-  $('heading').textContent=help?'Operator controls':reset?'Restart level?':success?'Wetland restored':'Simulation paused'
-  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':reset?'This clears your current valley. A saved game stays available.':success?'The creek has spread into the forest. Waterfowl and beavers have returned and shoreline growth can begin. Keep shaping the valley or open a channel to see how it drains.':'Create '+wetlandGoal+' m² of new wetland and bring back the forest. Widen the creek, dam it with excavated soil and watch the floodplain change.'
-  const stats=[['Wetland',Math.floor(area)+' m²'],['Soil placed',op.moved.toFixed(1)+' m³'],['Habitat',['Clearing','Waterfowl','Beavers','Regrowth'][stage]]]
-  if(!help&&!reset){
-    stats.push(['New trees',eco.treeStatus(area)])
-    let beaver=0,flood=0,loads=0
-    for(const tree of timber.dynamic){
-      if(tree.kind!=='tree')continue
-      if(tree.cause==='Beaver cut')beaver++
-      if(tree.cause==='Flooded roots')flood++
-      loads+=Math.round(tree.harvest*tree.yield)
-    }
-    if(beaver||flood||stage>=2){
-      stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
-    }
-  }
-  $('details').innerHTML=(help?controls:stats).map(([a,b])=>'<div class="line"><strong>'+a+'</strong><span>'+b+'</span></div>').join('')
+  $('heading').textContent=help?'Operator controls':reset?'Restart level?':success?'Valley restored':'Restoration · '+score.percent+'%'
+  $('summary').textContent=help?'Auto scoops water or soil. Choose Soil to dig underwater. Click again to unload. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':
+    reset?'This clears your current valley. Saved games stay available.':
+    success?'Your floodplain supports new trees, bank flowers and reeds. Ducks have settled and beavers are building dams. You can keep shaping the creek.':objective(score)
+  $('savePanel').hidden=true
+  $('menu').hidden=$('details').hidden=false
+  $('details').innerHTML=help?lines(controls):reset?'':report()
   $('resume').textContent=reset?'Restart':success?'Keep playing':'Resume'
   $('resume').onclick=reset?()=>location.reload():resume
   $('controls').textContent=help||reset?'Back':'Controls'
   $('controls').onclick=()=>panel(help||reset?'pause':'help')
-  for(const name of ['save','restore','reset'])$(name).style.display=help||reset?'none':''
+  for(const name of ['save','restore','reset'])$(name).hidden=help||reset
   $('save').disabled=!!op.task
-  const original=hasSave(legacy),recent=hasSave(slot)
-  $('restore').disabled=!(original||recent)
-  $('importOld').hidden=help||reset||!recent||!original
+  $('save').title=op.task?'Finish the current stroke before saving':'Save a named valley'
+  if(op.task&&!help&&!reset)$('summary').textContent='Finish the current stroke before saving. '+$('summary').textContent
   if(!modal.open)modal.showModal()
+  modal.scrollTop=0
 }
 function resume(){modal.close();last=performance.now();paused=false;sound.pause(false);refresh=true}
-$('dismiss').onclick=resume
-modal.oncancel=e=>{e.preventDefault();resume()}
+$('report').onclick=()=>panel()
+$('dismiss').onclick=()=>{if(!saves.busy)resume()}
+modal.oncancel=e=>{e.preventDefault();if(!$('savePanel').hidden)saves.leave();else resume()}
 $('reset').onclick=()=>panel('reset')
-const legacy='blackpine-save-v1',slot='blackpine-wood-v2'
-function hasSave(name){try{return !!localStorage.getItem(name)}catch{return false}}
-function encode(a){
-  const bytes=new Uint8Array(a.buffer);let result=''
-  for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192))
-  return btoa(result)
-}
 const arrays=['bed','water','flowX','flowZ','wet','rutDepth','turbidity']
-$('save').onclick=()=>{
+const saves=saveMenu({
+  back:()=>panel(),
+  finish:name=>{resume();toast('Saved “'+name+'”')},
+  snapshot(){
+    return {
+      meta:{progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
+      data:{version:3,wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+        machine:op.state(),eco:eco.state(),tick,won,index,guide,
+        view:{mode,angle,elev,radius,zoom,cabYaw,cabPitch,watching,watchAngle,watchHeight,watchDistance},
+        arrays:arrays.map(k=>sim[k].slice())}
+    }
+  }
+})
+function openSaves(saving){
+  $('menu').hidden=$('details').hidden=true
+  $('savePanel').hidden=false
+  saves.show(saving)
+  modal.scrollTop=0
+}
+$('save').onclick=()=>openSaves(true)
+$('restore').onclick=()=>openSaves(false)
+async function restoreOnStart(){
   try{
-    const data={wood:timber.state(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),machine:op.state(),eco:eco.state(),tick,won,index,arrays:arrays.map(k=>encode(sim[k]))}
-    localStorage.setItem(slot,JSON.stringify(data));resume();toast('Valley saved on this device')
-  }catch{ $('summary').textContent='Save failed. Allow local storage and check available space.' }
-}
-function loadValley(name){
-  try{sessionStorage.setItem(slot,name);location.reload()}catch{$('summary').textContent='Load unavailable. Allow local storage in this browser.'}
-}
-$('restore').onclick=()=>loadValley(hasSave(slot)?slot:legacy)
-$('importOld').onclick=()=>loadValley(legacy)
-try{
-  const source=sessionStorage.getItem(slot)
-  if(source===slot||source===legacy){
-    sessionStorage.removeItem(slot)
-    const data=JSON.parse(localStorage.getItem(source))
-    arrays.forEach((k,i)=>sim[k].set(new Float32Array(Uint8Array.from(atob(data.arrays[i]),c=>c.charCodeAt(0)).buffer)))
+    const id=pendingLoad()
+    if(id===null)return
+    const data=await readGame(id)
+    if(!data||arrays.some((k,i)=>data.arrays[i]?.length!==sim[k].length))throw Error('Missing grid')
+    arrays.forEach((k,i)=>sim[k].set(data.arrays[i]))
     if(data.tracks)world.restoreTracks(data.tracks)
-    sim.maxDepth=Math.max(...sim.water);op.restore(data.machine);eco.restore(data.eco);stage=eco.stage;tick=data.tick;won=data.won;index=data.index
+    sim.maxDepth=Math.max(...sim.water)
+    op.restore(data.machine);eco.restore(data.eco);stage=eco.stage;tick=data.tick;index=data.index
+    // The old flood-only win condition is superseded by the living habitat score.
+    won=data.version===3&&data.won
     timber.restore(data.wood);eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
     changeRate(data.rate)
     material=data.material||'auto'
+    if(data.view)({mode,angle,elev,radius,zoom,cabYaw,cabPitch}=data.view)
+    if(data.view?.watching&&watchers[data.view.watching]?.watch()){
+      observe(data.view.watching)
+      ;({watchAngle,watchHeight,watchDistance}=data.view)
+    }
     if(timber.held){world.woodMode=true;$('timber').classList.add('on')}
+    if(data.guide&&!timber.held){guide=true;$('guide').classList.add('on')}
+    area=sim.flooded()
+    score=restoration(area,eco.habitat(),ducks.settled)
     world.sync(true);toast('Valley loaded')
-  }
-}catch{toast('Saved valley unavailable')}
+  }catch{toast('Saved valley unavailable')}
+}
+const loadingSave=restoreOnStart()
 addEventListener('keydown',e=>{
   if(paused)return
   if(e.ctrlKey||e.altKey||e.metaKey)return
@@ -388,8 +424,16 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
+function clockText(){
+  const minutes=540+Math.floor(tick/30)
+  return String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+}
 function hud(){
-  $('area').textContent=Math.floor(area);$('progress').style.width=Math.min(100,area*100/wetlandGoal)+'%'
+  $('area').textContent=Math.floor(area)+' m²'
+  $('percent').textContent=score.percent+'%'
+  $('waterBar').style.width=100*score.water/35+'%'
+  $('plantBar').style.width=100*score.greenery/35+'%'
+  $('animalBar').style.width=100*score.wildlife/30+'%'
   $('speed').textContent=(Math.abs(op.speed)*3.6).toFixed(1)
   $('fill').textContent=op.load>0&&op.load<.05?'<0.1':op.load.toFixed(1);$('amount').style.width=op.load*50+'%'
   const water=op.task?.water||op.water>0
@@ -397,9 +441,8 @@ function hud(){
   $('instrument').classList.toggle('water',!!water)
   for(const button of modes)button.setAttribute('aria-pressed',String(!world.woodMode&&button.dataset.material===(guide?'soil':material)))
   $('action').textContent=op.task?(op.task.drop?(water?'Pouring':'Placing'):(water?'Scooping':'Digging')):op.load?(water?'Pour':'Place'):guide||material==='soil'?'Dig':'Scoop'
-  $('objective').textContent=won?'Wetland restored':area>=wetlandGoal?'Allow regrowth':'Restore wetland'
-  const minutes=540+Math.floor(tick/30)
-  $('clock').textContent=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+  $('objective').textContent=score.percent===100?'Valley restored':'Restoration'
+  $('clock').textContent=clockText()
   if(guide){
     const label=(op.task?op.task.drop:op.load)?'Place at the bright gold ring':'Dig at the green ring'
     $('prompt').textContent=op.task?'Moving soil · '+(index+1)+' / 5':label+' · '+(index+1)+' / 5 · or press Space'
@@ -441,7 +484,7 @@ function step(now){
   timber.step(realDt*rate)
   if(elapsed||dirty){
     area=sim.flooded()
-    dirty=eco.update(elapsed,area)||dirty
+    dirty=eco.update(elapsed,area,restoration(area,eco.habitat(),ducks.settled).percent)||dirty
     const threats=[]
     if(op.active){
       const base=op.root.position,tip=op.tip.getWorldPosition(new V())
@@ -451,9 +494,10 @@ function step(now){
     const raptor=eagle.watch()
     if(raptor&&raptor.y-sim.ground(raptor.x,raptor.z)<4)threats.push({x:raptor.x,z:raptor.z,radius:5.4})
     ducks.update(elapsed,eco.stage,threats)
+    score=restoration(area,eco.habitat(),ducks.settled)
     if(eco.stage!==stage){
       stage=eco.stage
-      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Shoreline regrowth unlocked'][stage],4200)
+      toast(['','Waterfowl are arriving','Beavers are surveying the creek','Reeds and bank flowers are returning'][stage],4200)
     }
   }
   if(elapsed||dirty)world.sync(dirty)
@@ -465,9 +509,16 @@ function step(now){
   refresh=false
   renderer.render(scene,camera)
   if(!ready){$('loading').remove();ready=true}
-  if(!won&&stage===3&&area>=wetlandGoal&&!op.task){won=true;panel('won')}
+  if(!won&&score.percent===100&&!op.task){won=true;hud();panel('won')}
 }
 $('activity').onclick=()=>observe('')
 setCamera();hud()
-T.DefaultLoadingManager.onLoad=()=>{if(!last){last=performance.now();requestAnimationFrame(step)}}
-setTimeout(()=>{if(!last){last=performance.now();requestAnimationFrame(step)}},4000)
+let started=false
+async function start(){
+  await loadingSave
+  if(started)return
+  started=true
+  setCamera();hud();last=performance.now();requestAnimationFrame(step)
+}
+T.DefaultLoadingManager.onLoad=start
+setTimeout(start,4000)

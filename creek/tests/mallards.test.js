@@ -41,8 +41,10 @@ test('an active threat flushes the flock over the bank to a safe pool',()=>{
   const {birds,pond}=pools()
   for(let j=0;j<10;j++)birds.update(.9,1)
   assert.ok(birds.state().flock.every(b=>swimming(b) && b.z<0))
+  assert.equal(birds.settled,6)
   const alert=[{x:1,z:-7,radius:8}]
   birds.update(.1,1,alert)
+  assert.equal(birds.settled,0)
   assert.equal(birds.watch().activity,'Taking flight')
   for(let j=0;j<18;j++){
     birds.update(.9,1,alert)

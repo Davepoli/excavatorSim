@@ -24,13 +24,20 @@
 <symbol id="tree" viewBox="0 0 24 24"><path d="M12 2 5 11h3l-5 7h18l-5-7h3ZM12 18v4"/></symbol>
 <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5 11-11"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
+<symbol id="stats" viewBox="0 0 24 24"><path d="M4 20h16M6 16v-5m6 5V4m6 12V8"/></symbol>
 </defs></svg>
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
 <div id="hud">
 <section id="mission" class="glass">
 <div class="line"><svg class="logo"><use href="#pine"/></svg><div><div class="eyebrow">LEVEL 01</div><h1>Blackpine Creek</h1></div></div>
-<div class="line stat"><span id="objective">Restore wetland</span><strong><b id="area">0</b> / <span id="goal"></span> m²</strong></div>
-<div class="bar"><i id="progress"></i></div>
+<button id="report" title="View restoration goals" aria-label="View restoration goals"><svg><use href="#stats"/></svg></button>
+<div class="line stat"><span id="objective">Restoration</span><b id="percent">0%</b></div>
+<div class="meters">
+  <div class="aqua"><div class="bar"><i id="waterBar"></i></div><span id="area">0 m²</span></div>
+  <div class="green"><div class="bar"><i id="plantBar"></i></div><span>Plants</span></div>
+  <div class="gold"><div class="bar"><i id="animalBar"></i></div><span>Wildlife</span></div>
+</div>
 </section>
 <nav>
 <div class="glass cluster"><div class="line daylight"><svg><use href="#sun"/></svg><span id="clock">09:00</span></div><button id="slower" title="Slower (−)" aria-label="Slower">−</button><button id="rate" title="Normal speed (1)"><span>0.5×</span></button><button id="faster" title="Faster (+ or X)" aria-label="Faster">+</button></div>
@@ -70,7 +77,17 @@
 <h2 id="heading">Simulation paused</h2>
 <p id="summary"></p>
 <div id="details"></div>
-<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button><button id="importOld" hidden>Load original save</button></div>
+<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">Restart</button></div>
+<div id="savePanel" hidden>
+  <form id="saveForm">
+    <label for="saveName">Save name</label>
+    <input id="saveName" maxlength="60" placeholder="Upper creek dam" autocomplete="off" required>
+    <button class="primary" id="saveNow" type="submit">Save game</button>
+  </form>
+  <div id="valleys"></div>
+  <p id="saveNotice" role="status"></p>
+  <button id="saveBack">Back</button>
+</div>
 </dialog>
 <div id="loading"><svg class="logo"><use href="#pine"/></svg><h2>Blackpine Creek</h2><span>Preparing the valley…</span></div>
 <script type="module" src="game.js"></script>
