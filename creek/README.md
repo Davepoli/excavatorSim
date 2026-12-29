@@ -71,7 +71,11 @@ Click near the middle of the intended scoop. The assisted stroke opens the bucke
 
 **Auto** collects water where it is deeper than 12 cm. The starter dam guide uses soil. Choose **Soil** to cut the bed underwater, or **Water** to scoop even from a shallow pool. Click a bank to pour. Water leaves the source, carries suspended silt and spreads across the receiving terrain. Shallow scoops may only partly fill the bucket. Empty the bucket before switching materials.
 
-For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep. The arm and bucket can also push timber. Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods. Logs drift in deep water and restrict flow where they lodge against the bed.
+For manual scooping, lower the teeth into the bank with F and use G or H while cutting. Lift with R, swing using Q or E and hold Y to release. Use T to extend if the tipped bucket remains too steep.
+
+To push a loose log, lower the bucket beside it and tap **Q** or **E**. Push near the middle to slide the log sideways or near an end to pivot it. Both machines check the teeth, side plates and curved back during manual swings and automatic digging. Protruding branches can still pass through the steel. Each trunk moves independently, so logs can overlap in a pile.
+
+Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. Timber mode handles lifting and placement separately from pushing. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods. Logs drift in deep water and restrict flow where they lodge against the bed.
 
 ### Saving and sound
 

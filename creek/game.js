@@ -273,6 +273,7 @@ function toggleTimber(){
   wood.toggle()
 }
 $('timber').onclick=toggleTimber
+$('release').onclick=()=>{if(!op.task)timber.release()}
 function startGuide(){
   if(op.compact){toast('The five-load guide uses the CAT 330F · press N to switch');return}
   if(!guide&&(op.water||op.task?.water)){toast('Pour the water before starting the dam guide');return}
@@ -635,7 +636,7 @@ function step(now){
   const prev=op.task
   if(!prev)world.waterMode=wantWater(op.motion.x,op.motion.z)
   let dirty=op.update(dt)
-  wood.move(dt)
+  const bucketContact=wood.move(dt,prev)
   if(prev&&!op.task&&guide&&prev.drop){
     const [x,z]=channelSites[index]
     if(Math.hypot(x-prev.x,z-prev.z)<.7)index++
@@ -650,7 +651,7 @@ function step(now){
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
   tick+=elapsed
   recovery?.update(elapsed)
-  timber.step(realDt*rate)
+  timber.step(realDt*rate,bucketContact)
   if(elapsed||dirty){
     area=sim.flooded()
     const growing=eco.growing

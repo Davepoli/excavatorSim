@@ -555,6 +555,8 @@ export function makeMachine(compact=false){
   bearing(-.105,.443,.125,.639);
   axle(0,0,0,.084,.646,iron);
   const toothCount=compact?4:5;
+  // Loose timber follows the same curved shell and tooth layout as the mesh.
+  bucket.userData.shell={bowl,inner,toothCount};
   for(let j=0;j<toothCount;j++){
     const z=(j/(toothCount-1)-.5)*1.18;
     poly([[1.101,.283],[1.231,-.045],[1.52,-.035],[1.55,.026],[1.326,.115],[1.207,.26]],z,.143,0x948979,.012);

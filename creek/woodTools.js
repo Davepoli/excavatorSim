@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {nearest} from './timber.js'
+import {BucketContact} from './bucketContact.js'
 import {$} from './hud.js'
 
 const V=T.Vector3
@@ -9,6 +10,7 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
   flags.count=0;flags.frustumCulled=false;flags.renderOrder=10;scene.add(flags)
   const gold=new T.Color(0xffc248),green=new T.Color(0x82ffdb),white=new T.Color(0xffffff)
   const transform=new T.Object3D(),prev=op.tip.getWorldPosition(new V()),tip=new V()
+  const contact=new BucketContact(op.tip.parent)
   let selected=null
   function toggle(){
     if(op.task){toast('Finish the current stroke first');return}
@@ -95,11 +97,14 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
     flags.instanceMatrix.needsUpdate=true
     if(flags.instanceColor)flags.instanceColor.needsUpdate=true
   }
-  function move(dt){
+  function move(dt,previousTask){
     op.tip.getWorldPosition(tip)
+    contact.move(op.tip.parent)
     if(timber.held)timber.carry(tip,Number(keys.has('KeyJ'))-Number(keys.has('KeyK')),dt)
-    else if(!op.task && op.active)timber.push(prev,tip)
+    else if(!previousTask&&!op.task&&op.active)timber.push(prev,tip)
     prev.copy(tip)
+    // Let the timber tool hook and release a log without pushing it away.
+    if(!timber.held&&!previousTask?.wood&&!op.task?.wood)return contact
   }
   function updateHUD(){
     $('grip').hidden=!timber.held
@@ -111,6 +116,8 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys){
       (op.check(target(selected).x,target(selected).z,true)||actionName+' '+(selected.state==='loose'?'log':selected.kind)):
       'Amber · fell or uproot    /    Mint · lift timber'
   }
-  $('release').onclick=()=>{if(!op.task)timber.release()}
-  return {toggle,move,highlight,activate,updateHUD,syncPosition(){op.tip.getWorldPosition(prev)}}
+  return {toggle,move,highlight,activate,updateHUD,syncPosition(){
+    op.tip.getWorldPosition(prev)
+    contact.reset(op.tip.parent)
+  }}
 }

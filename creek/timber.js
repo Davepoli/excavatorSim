@@ -132,27 +132,21 @@ export class Timber {
     }
     return false
   }
-  // Manual bucket sweeps transfer momentum at the contact point. Leverage
-  // and root damage govern whether a standing trunk yields.
+  // Manual pressure on rooted timber. The moving steel constrains loose
+  // logs separately in drift(), including during automatic digging.
   push(oldTip,tip){
     direction.subVectors(tip,oldTip)
     const dist=direction.length()
     if(dist<.0005||dist>2)return
     for(const t of this.byId.values()){
-      if(t.state==='held'||t.state==='falling')continue
-      if(t.state==='rooted' && (t.a.x-tip.x)**2+(t.a.z-tip.z)**2>2)continue
+      if(t.state!=='rooted'||(t.a.x-tip.x)**2+(t.a.z-tip.z)**2>2)continue
       const f=fraction(t,tip)
       contact.lerpVectors(t.a,t.b,f)
       const r=t.radius+.57
       if(contact.distanceToSquared(tip)>r*r)continue
       if(off.subVectors(contact,oldTip).dot(direction)<=0)continue
-      if(t.state==='rooted'){
-        t.strain+=dist*(.78+min(2.6,t.length*f)*.54)/(t.radius*3.1+.44)
-        if(t.strain+t.loss+t.waterStress+t.notch>=1)this.fell(t,direction)
-      }else{
-        t.va.addScaledVector(direction,(1-f)*7).clampLength(0,4)
-        t.vb.addScaledVector(direction,f*7).clampLength(0,4)
-      }
+      t.strain+=dist*(.78+min(2.6,t.length*f)*.54)/(t.radius*3.1+.44)
+      if(t.strain+t.loss+t.waterStress+t.notch>=1)this.fell(t,direction)
     }
   }
   grip(t,point){
@@ -207,7 +201,7 @@ export class Timber {
     const k=(len-t.length)*.5/len
     t.a.addScaledVector(d,k);t.b.addScaledVector(d,-k)
   }
-  drift(t,dt){
+  drift(t,dt,bucket,alpha,seconds){
     const {a,b,va,vb,radius:r}=t
     const count=Math.ceil(t.length/.63)+1
     let wet=0,ground=0
@@ -229,6 +223,7 @@ export class Timber {
     if(wet&&!t.wet)this.disturb((a.x+b.x)*.5,(a.z+b.z)*.5)
     t.wet=wet>0
     a.addScaledVector(va,dt);b.addScaledVector(vb,dt)
+    bucket?.resolve(t,this.h,alpha,seconds)
     // Resolve the segment against terrain along its whole span. The two
     // endpoints receive impulses in proportion to their contact leverage.
     for(let iter=0;iter<3;iter++){
@@ -267,21 +262,23 @@ export class Timber {
       a.x+=dx;b.x+=dx;a.z+=dz;b.z+=dz;va.setScalar(0);vb.setScalar(0)
     }
   }
-  step(dt){
+  step(dt,bucket){
     this.age+=dt
     if(this.age>=this.nextRoots){
       const elapsed=this.nextRoots?this.age-this.nextRoots+.28:0
       this.nextRoots=this.age+.28
       for(const t of this.byId.values())if(t.state==='rooted')this.inspect(t,elapsed)
     }
-    const n=Math.max(1,Math.ceil(dt*60))
+    const steps=Math.max(1,Math.ceil(dt*60))
     for(const t of this.dynamic){
       if(t.state==='held')continue
+      const nearby=dt>0&&bucket?.near(t,dt)?bucket:null
+      const n=nearby?max(steps,nearby.steps):steps
       const x=t.a.x,y=t.a.y,z=t.a.z,u=t.b.x,v=t.b.y,w=t.b.z
       for(let i=0;i<n;i++){
         t.age+=dt/n
         if(t.state==='falling')this.fallStep(t,dt/n)
-        else this.drift(t,dt/n)
+        else this.drift(t,dt/n,nearby,(i+1)/n,dt)
       }
       if(x!==t.a.x||y!==t.a.y||z!==t.a.z||u!==t.b.x||v!==t.b.y||w!==t.b.z)t.version++
     }
