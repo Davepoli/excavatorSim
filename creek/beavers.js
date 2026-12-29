@@ -6,11 +6,11 @@ const cell=(x,z)=>round(x/S)+(N-1)/2+N*(round(z/S)+(N-1)/2)
 const clamp=(x,lo,hi)=>max(lo,min(hi,x))
 const copy=items=>items.map(item=>({...item}))
 
-// A colony surveys the *current* valley. Each dam is a row of grid-aligned
-// construction sites. Delivered bundles also bring sediment, making a real
-// sill in the hydraulic bed. No water depths are assigned here.
+// The colony builds new crests across the stream or weaves branches into
+// live openings in a player's timber. Water responds to the new obstacles.
 export function makeColony(hydro,timber,sticks) {
   const dams=[]
+  if(timber)timber.beaverBrush=sticks
   const workers=[-1,1].map(side=>({
     side,x:channel(-20)+side*.84,z:-20,angle:Math.PI/2,
     task:-1,phase:'idle',tree:null,timer:0,walking:false
@@ -20,6 +20,89 @@ export function makeColony(hydro,timber,sticks) {
   const level=(x,z)=>ground(x,z)+depth(x,z)
   const flow=(x,z)=>abs(hydro.flowZ[cell(x,z)]||0)
   let scan=0,work=-1
+
+  // A barrier may contain several loose trunks. Keep their live surveys
+  // outside the save and group nearby parallel pieces into one job.
+  const sites=new Map()
+  let surveyed=false
+  function sameBarrier(d,s){
+    const dx=d.x-s.x,dz=d.z-s.z
+    return abs(dx*cos(d.angle)-dz*sin(d.angle))<2.35 &&
+      abs(dx*sin(d.angle)+dz*cos(d.angle))<1.05 &&
+      (abs(sin(d.angle-s.angle))<.47 || hypot(dx,dz)<1)
+  }
+  function refreshSites(){
+    surveyed=true
+    if(!timber.damSites)return
+    sites.clear()
+    for(const s of timber.damSites()){
+      const log=timber.byId.get(s.id)
+      if(log && (log.state!=='loose' || max(log.va?.length()||0,log.vb?.length()||0)>.28))continue
+      sites.set(s.id,s)
+    }
+    // Keep an old bundle if it is still wedged against another trunk.
+    // A displaced support must never tow a patch across the valley.
+    for(const s of sticks){
+      if(!s.packed||s.removed)continue
+      const log=sites.get(s.log)
+      if(log && hypot(log.x-s.anchorX,log.z-s.anchorZ)<.64 &&
+        abs(sin(log.angle-s.axis))<.39 && ground(s.x,s.z)>=s.peak-.29)continue
+      const next=sites.get(timber.brushSupport?.(s.x,s.y,s.z))
+      if(next && ground(s.x,s.z)>=s.peak-.29){
+        s.log=next.id;s.anchorX=next.x;s.anchorZ=next.z;s.axis=next.angle
+      }else s.removed=true
+    }
+    for(const [i,d] of dams.entries())if(d.log){
+      d.loads=sticks.filter(s=>s.packed&&!s.removed&&s.site===i).length
+    }
+  }
+  function opening(d,other,near){
+    if(d.loads>=14)return
+    let best,priority=-1
+    for(const s of sites.values()){
+      if(!sameBarrier(d,s))continue
+      for(const gap of s.gaps){
+        const {x,z,need}=gap
+        if(!(need>0))continue
+        if(other?.log && hypot(other.slot-x,other.slotZ-z)<.46)continue
+        let layers=0
+        for(const b of sticks)if(b.packed&&!b.removed&&hypot(b.x-x,b.z-z)<.46)layers++
+        if(layers>=(need<.075?1:3))continue
+        // Keep a reservation through small shifts in a floating support.
+        // Otherwise compare the leaks across the entire pile.
+        if(near && hypot(near.slot-x,near.slotZ-z)<.46)return {gap,s}
+        const score=gap.priority??need
+        if(score>priority){priority=score;best={gap,s}}
+      }
+    }
+    return best
+  }
+  function reserve(w,other,d,refresh=false){
+    const found=opening(d,other,refresh?w:null)
+    if(!found)return false
+    const {gap,s}=found
+    w.slot=gap.x;w.slotZ=gap.z;w.slotY=gap.y;w.log=s.id
+    w.need=gap.need;w.upX=gap.upX;w.upZ=gap.upZ;w.axis=s.angle
+    return true
+  }
+  function adopt(){
+    refreshSites()
+    // A dry or already closed log barrier needs no construction. Reopen
+    // the same job when a later flood exposes a fresh jet through it.
+    for(const site of sites.values()){
+      if(!site.gaps.length||dams.some(d=>d.log&&sameBarrier(d,site)))continue
+      dams.push({log:site.id,x:site.x,z:site.z,angle:site.angle,loads:0,repairs:0,complete:false})
+    }
+    let best=-1
+    for(const [i,d] of dams.entries())if(d.log){
+      const open=opening(d)
+      if(open&&d.complete&&d.loads)d.repairs++
+      d.complete=!open
+      if(d.pause>0){d.pause--;continue}
+      if(open && (best<0 || work===i))best=i
+    }
+    return best
+  }
 
   function survey(z){
     // Find the active thalweg, including any diversion the player has dug.
@@ -62,8 +145,9 @@ export function makeColony(hydro,timber,sticks) {
   function newDam(){
     let best
     for(let z=-30;z<=30;z+=1.5){
-      if(abs(z)<4.5 || dams.some(d=>abs(z-d.z)<10))continue
+      if(abs(z)<4.5 || dams.some(d=>!d.log&&abs(z-d.z)<10))continue
       const candidate=survey(z)
+      if(candidate&&dams.some(d=>d.log&&d.loads&&hypot(d.x-candidate.mid,d.z-z)<4.5))continue
       if(candidate && (!best || candidate.score>best.score))best=candidate
     }
     if(best){dams.push(best);return dams.length-1}
@@ -102,20 +186,28 @@ export function makeColony(hydro,timber,sticks) {
     return 0
   }
   function chooseWork(){
+    const player=adopt()
+    if(player>=0){work=player;return}
     // Return to damaged crests before opening a fresh site. Complete the
     // current structure before moving upstream or downstream.
     let priority=0
     for(let i=0;i<dams.length;i++){
       const d=dams[i],wasComplete=d.complete
+      if(d.log)continue
       const need=inspect(d)
       if(wasComplete && need>priority){work=i;priority=need}
     }
-    if(work<0 || dams[work].complete)work=dams.findIndex(d=>!d.complete)
-    if(work<0 && dams.length<4)work=newDam()
+    if(work<0 || dams[work].log || dams[work].complete)work=dams.findIndex(d=>!d.log&&!d.complete)
+    if(work<0 && dams.filter(d=>!d.log).length<4)work=newDam()
   }
   function task(w,other){
     if(work<0 || dams[work].complete)return false
     const d=dams[work]
+    if(d.log){
+      if(!reserve(w,other,d))return false
+      w.task=work
+      return true
+    }
     let needed=false
     // Step both abutments toward the channel, one course at a time.
     // Prefer the low points if the central span has already closed.
@@ -185,7 +277,7 @@ export function makeColony(hydro,timber,sticks) {
     const t=tree.state==='loose'?trimPoint(tree):0
     const x=tree.a.x+(tree.b.x-tree.a.x)*t,z=tree.a.z+(tree.b.z-tree.a.z)*t
     if(max(abs(x),abs(z))>(N-1)*S/2-2 || w.avoid===tree.id)return Infinity
-    const dist=hypot(w.slot-x,dams[w.task].z-z)
+    const dist=hypot(w.slot-x,(w.slotZ??dams[w.task].z)-z)
     return dist<=(tree.harvest>0?24:18)?dist:Infinity
   }
   function fallen(w){
@@ -204,7 +296,18 @@ export function makeColony(hydro,timber,sticks) {
     // Wait for that cut rather than each starting on its own bank.
     const partner=timber.byId.get(other.tree)
     if(other.task>=0 && partner?.state==='rooted' && nearby(w,partner)<Infinity)return partner
-    const {z}=dams[w.task]
+    // A side stream can be well outside the main channel's forage strip.
+    // Look for a small riparian tree along that tributary first.
+    if(w.log){
+      let nearbyTree,score=Infinity
+      for(const t of timber.byId.values()){
+        if(t.kind!=='tree'||t.state!=='rooted'||t.radius>.29||t.species==='pine')continue
+        const cost=nearby(w,t)+t.radius*18+(t.species==='forage'?0:4)
+        if(cost<score){nearbyTree=t;score=cost}
+      }
+      if(nearbyTree)return nearbyTree
+    }
+    const z=w.slotZ??dams[w.task].z
     let tree=timber.beaverTree(w.side,z)
     if(!tree || abs(tree.a.z-z)>7){
       const across=timber.beaverTree(-w.side,z)
@@ -214,6 +317,10 @@ export function makeColony(hydro,timber,sticks) {
   }
   function idle(w,timer){
     w.phase='idle';w.task=-1;w.timer=timer;w.chase=0
+    if(w.log){
+      w.log=null;w.slotZ=w.slotY=null
+      w.patch=null
+    }
   }
   function place(w){
     const d=dams[w.task],x=w.slot,z=d.z
@@ -233,6 +340,73 @@ export function makeColony(hydro,timber,sticks) {
     d.loads++
     idle(w,.52)
     return missing>.04
+  }
+  // Use the wet bed immediately upstream of the brush, never the material
+  // at the foot of the sill. The flow may be oblique in a side channel.
+  function mudSource(w,site){
+    if(!hydro.dig)return false
+    const u=w.upX??sin(site.angle),v=w.upZ??cos(site.angle)
+    for(const reach of [1.32,1.8,2.3])for(const offset of [0,.62*w.side,-.62*w.side]){
+      const x=w.slot+u*reach+v*offset,z=w.slotZ+v*reach-u*offset
+      if(max(abs(x),abs(z))>(N-1)*S/2-1 || depth(x,z)<.034)continue
+      w.mudX=x;w.mudZ=z
+      return true
+    }
+    return false
+  }
+  function patch(w,other,d,dt){
+    if(w.phase==='carry'||w.phase==='weave'){
+      if(w.phase==='carry' && !approach(w,w.slot,w.slotZ,.44,dt))return
+      if(w.phase==='weave' && (w.timer-=dt)>0)return
+      // Check again at the actual delivery. A player may have filled the
+      // original gap, or removed the entire trunk, during the round trip.
+      refreshSites()
+      if(!reserve(w,other,d,true)){
+        w.spare=true
+        idle(w,.3);scan=min(scan,.5)
+        return
+      }
+      if(hypot(w.x-w.slot,w.z-w.slotZ)>.53){w.phase='carry';return}
+      if(w.phase!=='weave'){w.phase='weave';w.timer=1.65;return}
+      const site=sites.get(w.log),jitter=sin(13.47*d.loads+w.slotZ)
+      const x=w.slot,z=w.slotZ
+      const bundle={packed:true,log:w.log,site:w.task,anchorX:site.x,anchorZ:site.z,axis:site.angle,
+        x,y:w.slotY,z,a:site.angle+.22*jitter+.09*w.side,size:.96+.13*jitter,
+        peak:ground(x,z),removed:false}
+      // Reuse a washed-out bundle's record, retaining stable indices for
+      // mud runs in progress and keeping the render buffer bounded.
+      let index=sticks.findIndex(s=>s.packed&&s.removed)
+      if(index<0)index=sticks.length
+      sticks[index]=bundle
+      d.loads++
+      if(mudSource(w,site)){
+        w.phase='fetchMud';w.patch=index
+      }else idle(w,.5)
+      return true
+    }
+    const bundle=sticks[w.patch]
+    if(!bundle||bundle.removed||bundle.x!==w.slot||bundle.z!==w.slotZ){idle(w,.3);return}
+    if(w.phase==='fetchMud'){
+      if(approach(w,w.mudX,w.mudZ,.22,dt)){w.phase='scoopMud';w.timer=1.25}
+    }else if(w.phase==='scoopMud'){
+      if((w.timer-=dt)<=0)w.phase='carryMud'
+    }else if(w.phase==='carryMud'){
+      if(approach(w,w.slot,w.slotZ,.42,dt)){w.phase='pack';w.timer=1.64}
+    }else if(w.phase==='pack' && (w.timer-=dt)<=0){
+      refreshSites()
+      // Commit both sides of this small transfer together, so pausing or
+      // losing the supporting logs cannot duplicate or delete sediment.
+      if(!bundle.removed && depth(w.mudX,w.mudZ)>.018){
+        const q=hydro.dig(w.mudX,w.mudZ,.61,clamp(w.need*.24,.022,.064))
+        if(q>0){
+          hydro.drop(w.slot,w.slotZ,.55,q)
+          bundle.mud=q
+          bundle.peak=ground(w.slot,w.slotZ)
+        }
+      }
+      idle(w,.55);scan=min(scan,.75)
+      return !!bundle.mud
+    }
   }
   function gather(w,other,tree,dt){
     w.cutAt=trimPoint(tree)
@@ -275,19 +449,34 @@ export function makeColony(hydro,timber,sticks) {
         w.timer=1.5
         return downtime(w,other,dt)
       }
+      if(w.spare){
+        w.phase='carry';w.spare=false;w.leisure=null
+        return
+      }
       const tree=source(w,other)
-      if(!tree){idle(w,3);return downtime(w,other,dt)}
+      if(!tree){
+        if(w.log){dams[w.task].pause=3;scan=min(scan,1)}
+        idle(w,3);return downtime(w,other,dt)
+      }
       w.tree=tree.id;w.chase=0
       w.leisure=null;w.phase='forage'
     }
     const d=dams[w.task]
+    if(d.log){
+      if(d.complete&&w.patch==null){
+        if(w.phase==='carry'||w.phase==='weave')w.spare=true
+        idle(w,.3);return
+      }
+      if(w.phase==='carry'||w.phase==='weave'||w.patch!=null)return patch(w,other,d,dt)
+      if(!sites.has(w.log)&&!reserve(w,other,d,true)){idle(w,.3);return}
+    }
     if(w.phase==='carry'){
       if(approach(w,w.slot,d.z,.44,dt))return place(w)
       return
     }
     const tree=timber.byId.get(w.tree)
     if(!tree || tree.state==='held' || tree.harvest>=1 || nearby(w,tree)===Infinity ||
-       d.crest-ground(w.slot,d.z)<.04){
+       (!d.log && d.crest-ground(w.slot,d.z)<.04)){
       idle(w,.3)
       return
     }
@@ -313,6 +502,7 @@ export function makeColony(hydro,timber,sticks) {
   }
   function advance(dt){
     if(!timber || dt<=0)return false
+    if(!surveyed && scan>0)refreshSites()
     let dirty=false
     const n=Math.ceil(dt/.125),step=dt/n
     for(let j=0;j<n;j++){
@@ -324,6 +514,7 @@ export function makeColony(hydro,timber,sticks) {
   }
   function state(){return {scan,work,workers:copy(workers),dams:copy(dams)}}
   function restore(saved){
+    surveyed=false
     if(saved){
       scan=saved.scan;work=saved.work
       workers.splice(0,workers.length,...copy(saved.workers))

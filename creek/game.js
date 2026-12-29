@@ -57,6 +57,7 @@ const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 let angle=-.51,elev=.345,radius=op.compact?11:15.6,mode=0,zoom=op.compact?15:21,cabYaw=0,cabPitch=-.31
 let tick=0,time=0,rate=.5,frame=0,dtAccum=0,last=0,refresh=true,won=false
 let guide=false,index=0,paused=false,area=0,stage=0,ready=false
+let sawCatch=false,sawRepair=false
 const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects,level==='logged',sim.habitatRecovery??0)
 let score=measureScore()
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
@@ -399,6 +400,8 @@ function report(){
   if(beaver||flood||stage>=2){
     stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
   }
+  if(timber.lodged)stats.push(['Loose branches caught in logs',timber.lodged])
+  if(timber.packed)stats.push(['Bundles woven into your dams',timber.packed])
   let works=''
   if(sim.terraced){
     const pending=sim.projects.structures.find(s=>!s.confirmed)
@@ -423,7 +426,7 @@ function setBlade(mode){
   op.setBlade(mode)
   bladeHUD()
   toast(['Blade raised · ready for travel','Grade · drive forward to skim high spots and fill dips',
-    'Push · drive forward to move soil and timber or pry out stumps'][mode],3000)
+    'Push · drive forward to move soil, logs and branches or pry out stumps'][mode],3000)
 }
 for(const button of bladeButtons)button.onclick=()=>setBlade(+button.dataset.blade)
 function machineHUD(){
@@ -536,7 +539,8 @@ async function restoreOnStart(){
     // The old flood-only win condition is superseded by the living habitat score.
     won=data.version>=3&&data.won
     forest.syncSprings()
-    timber.restore(data.wood);forest.restoreBrush(data.brush);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    forest.restoreBrush(data.brush);timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    sawCatch=timber.lodged>0;sawRepair=timber.packed>0
     changeRate(data.rate)
     material=data.material||'auto'
     if(data.view)({mode,angle,elev,radius,zoom,cabYaw,cabPitch}=data.view)
@@ -659,7 +663,16 @@ function step(now){
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
   tick+=elapsed
   recovery?.update(elapsed)
+  const lodged=timber.lodged
   timber.step(realDt*rate,toolContacts)
+  if(!sawCatch&&op.bladeMode&&timber.lodged>lodged&&!watching){
+    sawCatch=true
+    toast('Branches caught in the logs · check the pool upstream',3500)
+  }
+  if(!sawRepair&&timber.packed){
+    sawRepair=true
+    if(!watching)toast('Beavers are filling gaps in your log dam',4200)
+  }
   if(elapsed||dirty){
     area=sim.flooded()
     const growing=eco.growing

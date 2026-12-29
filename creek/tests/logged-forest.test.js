@@ -102,6 +102,22 @@ test('logged ground cover emerges locally in stages and leaves the classic fores
   assert.deepEqual(logged.meadow(1),[west,full])
   assert.deepEqual(classic.meadow(0),classic.meadow(1))
   assert.equal(classic.scene.getObjectByName('Logging slash'),undefined)
+  // The unlogged forest has only bank-side driftwood. An immersed fork
+  // uses its own height and tilt through scatter updates, even underwater.
+  const branches=classic.scene.getObjectByName('Fallen branches')
+  assert.ok(branches.count>0)
+  const {hydro,forest,timber}=classic
+  const z=.25,ground=hydro.ground(0,z),y=ground+hydro.depth(0,z)-.08
+  timber.add({kind:'log',id:'support',radius:.155,a:[-2,y,z],b:[2,y,z]})
+  timber.refreshWater()
+  forest.restoreBrush([[0,0,ground,z,.3]])
+  for(let i=0;i<20;i++)timber.brush.step(.1)
+  forest.update(3)
+  const [fork]=timber.brush.bundles(),matrix=branches.instanceMatrix.array
+  assert.ok(fork)
+  assert.ok(Math.abs(matrix[13]-fork.y)<.06)
+  assert.ok(Math.abs(matrix[1])<.001&&Math.abs(matrix[9])<.001)
+  assert.ok(Math.abs(matrix[12]-fork.x)<.001&&Math.abs(matrix[14]-fork.z)<.001)
 })
 
 test('logged hillside cuts leave accessible shoulders and dormant headwater banks',()=>{

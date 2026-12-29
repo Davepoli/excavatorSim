@@ -240,6 +240,12 @@ function woodStrips(faces,a,b,r,along,across,stride) {
   }
 }
 
+function addWood(faces,a,b,radius) {
+  if(!(radius>0))return
+  woodStrips(faces,a,b,radius,'x','z',1)
+  woodStrips(faces,a,b,radius,'z','x',N)
+}
+
 // Sum the union of horizontal intervals between consecutive log elevations.
 // A duplicate strip then adds no resistance, and a raised log leaves a gap.
 // A strip shared 30/70 between faces should contribute to a complete jam on
@@ -247,7 +253,7 @@ function woodStrips(faces,a,b,r,along,across,stride) {
 function woodSections(strips) {
   if(strips.length===1){
     const {left,right,bottom,top,weight}=strips[0]
-    return [{weight,bands:[{bottom,top,width:(right-left)/S}]}]
+    return [{weight,threshold:weight,bands:[{bottom,top,width:(right-left)/S}]}]
   }
   const weights=[...new Set(strips.map(s=>s.weight))].sort((a,b)=>a-b)
   const sections=[]
@@ -266,10 +272,18 @@ function woodSections(strips) {
       }
       if(width>0)bands.push({bottom,top,width:width/S})
     }
-    sections.push({weight:w-prev,bands})
+    sections.push({weight:w-prev,threshold:w,bands})
     prev=w
   }
   return sections
+}
+
+function coveredDepth(bands,sill,level) {
+  let covered=0
+  for(const {bottom,top,width} of bands){
+    covered+=width*Math.max(0,Math.min(top,level)-Math.max(bottom,sill))
+  }
+  return covered
 }
 
 export class Hydro {
@@ -330,14 +344,60 @@ export class Hydro {
   depth(x,z) { return sample(this.water,x,z) }
   moisture(x,z) { return sample(this.wet,x,z) }
 
-  setWood(bodies) {
+  setWood(bodies,brush=[]) {
+    // Branches resist flow but cannot earn structural credit as logs.
     this.projects?.setWood?.(bodies)
     this.woodFaces.clear()
-    for(const {a,b,radius} of bodies){
-      if(!(radius>0))continue
-      woodStrips(this.woodFaces,a,b,radius,'x','z',1)
-      woodStrips(this.woodFaces,a,b,radius,'z','x',N)
+    for(const {a,b,radius} of bodies)addWood(this.woodFaces,a,b,radius)
+    for(const {x,y,z,angle,length,radius} of brush){
+      if(!(length>0))continue
+      const dx=.5*length*Math.cos(angle), dz=-.5*length*Math.sin(angle)
+      addWood(this.woodFaces,{x:x-dx,y,z:z-dz},{x:x+dx,y,z:z+dz},radius)
     }
+  }
+
+  // Inspect the closest face normal to the flow. Drag is interpolated, but
+  // for placement use the actual geometry assigned to this face (ties count).
+  woodCoverage(x,z,axis) {
+    const alongX=axis==='x', stride=alongX?1:N
+    const k=clamp(Math.round(x/S+half-(alongX?.5:0)),0,alongX?N-2:N-1)
+    const j=clamp(Math.round(z/S+half-(alongX?0:.5)),0,alongX?N-1:N-2)
+    const i=j*N+k, next=i+stride
+    const bottom=Math.max(this.bed[i],this.bed[next])
+    const top=Math.max(bottom,this.bed[i]+this.water[i],this.bed[next]+this.water[next])
+    const result={blocked:0,bottom,top,y:(bottom+top)/2,gap:top-bottom}
+    const face=this.woodFaces.get(alongX?i:i+count)
+    if(!face||top===bottom)return result
+    face.sections??=woodSections(face.strips)
+    const core=face.sections.find(s=>s.threshold>=.5)
+    if(!core)return result
+    result.blocked=clamp(coveredDepth(core.bands,bottom,top)/(top-bottom),0,1)
+    if(!result.blocked)return result
+
+    // A short fork can leave a taller opening beside its tip than above it.
+    // Check each strip of constant vertical coverage, from the sill upward.
+    const wet=face.strips.filter(s=>s.weight>=.5&&s.bottom<top&&s.top>bottom)
+      .sort((a,b)=>a.bottom-b.bottom)
+    const left=((alongX?j:k)-half-.5)*S
+    const cuts=[left,left+S,...wet.flatMap(s=>[s.left,s.right])].sort((a,b)=>a-b)
+    result.gap=0
+    function consider(lo,hi){
+      if(hi-lo>result.gap+1e-7){
+        result.gap=hi-lo
+        result.y=(lo+hi)/2
+      }
+    }
+    for(let n=1;n<cuts.length;n++){
+      if(cuts[n]-cuts[n-1]<1e-7)continue
+      let base=bottom
+      for(const s of wet){
+        if(s.left>=cuts[n]||s.right<=cuts[n-1])continue
+        consider(base,s.bottom)
+        base=Math.max(base,s.top)
+      }
+      consider(base,top)
+    }
+    return result
   }
 
   step(dt) {
@@ -388,10 +448,7 @@ export class Hydro {
       face.sections??=woodSections(face.strips)
       let loss=0
       for(const {weight,bands} of face.sections){
-        let covered=0
-        for(const {bottom,top,width} of bands){
-          covered+=width*Math.max(0,Math.min(top,level)-Math.max(bottom,sill))
-        }
+        const covered=coveredDepth(bands,sill,level)
         const blocked=covered/h, open=Math.max(.07,1-blocked)
         loss+=1.1*weight*blocked/(open*open)
       }

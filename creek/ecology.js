@@ -175,9 +175,11 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   const butterflies=Array.from({length:8},()=>animal('butterfly',false))
   const pair=[animal('beaver'),animal('beaver')]
   const brush=brushwood(rand)
-  const dam=batch(brush,plantMat,220,'Woven branch dam',true)
+  const dam=batch(brush,plantMat,320,'Woven branch dam',true)
   const chips=batch(new T.BoxGeometry(.044,.014,.026),new T.MeshLambertMaterial({color:0xe7be82}),16,'Bark chips')
   const supplies=batch(brush,foliageMaterial(clock),2,'Branches in transit')
+  const mud=batch(new T.DodecahedronGeometry(1,0),
+    new T.MeshStandardMaterial({color:0x493424,roughness:.56}),2,'Mud for the log dam')
   const plants=[0,1,2,3].map((k)=>({
     mesh:batch(sprouts(k,rand),plantMat,k<2?220:12,['Bank flowers','Bulrushes','Willows','Alders'][k],k>=2),
     sites:[],
@@ -396,7 +398,10 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     const source=timberSim?.byId.get(w.tree)
     const labels={idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
       forage:'Seeking a tree',gnaw:'Gnawing bark',wait:source?.state==='rooted'?'Waiting for the cut':'Tree falling',
-      gather:'Gathering wood',trim:'Trimming a limb',carry:colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches'}
+      gather:'Gathering wood',trim:'Trimming a limb',
+      carry:w.log?'Carrying brush to a log dam':colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches',
+      weave:'Weaving branches into a gap',fetchMud:'Swimming upstream for mud',scoopMud:'Gathering wet sediment',
+      carryMud:'Carrying mud to the log dam',pack:'Packing mud into the leak'}
     const progress=source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
       ' · '+Math.round(source.harvest*source.yield)+'/'+source.yield+' loads':''
     return {x,y,z,activity:labels[w.leisure||w.phase]+progress,dams:colony.dams.filter(d=>d.loads>0).length}
@@ -437,7 +442,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       m.rotation.set(.41*sin(t*2+i),t+i*2,.1)
       flapping(m,t*51+i*11,1)
     })
-    supplies.count=chips.count=0
+    supplies.count=chips.count=mud.count=0
     const dirty=stage>=2 && colony.advance(dt)
     pair.forEach((m,i)=>{
       m.visible=stage>=2
@@ -449,10 +454,13 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       const f=trimming?(w.cutAt??.5):0
       const biteY=chewing?tree.a.y+(tree.b.y-tree.a.y)*f+(trimming?.07:.30):0
       const browse=w.leisure==='browse'?ease(.6+.65*sin(2*t+i)):0
-      const bite=chewing?.5+.5*sin(t*24):browse*(.5+.5*sin(t*13))
+      const working=w.phase==='weave'||w.phase==='scoopMud'||w.phase==='pack'
+      const press=working?.5+.5*cos(t*10+i):0
+      const bite=chewing?.5+.5*sin(t*24):working?press:browse*(.5+.5*sin(t*13))
       const depth=hydro.depth(x,z)
       const y=hydro.ground(x,z)+max(.196,depth+.025)
-      const tilt=chewing?Math.asin(T.MathUtils.clamp((biteY-y)/.505,-.61,.64)):.03*cos(t*5)-.28*browse
+      const tilt=chewing?Math.asin(T.MathUtils.clamp((biteY-y)/.505,-.61,.64)):
+        working?-.12-.31*press:.03*cos(t*5)-.28*browse
       const step=w.walking?.5+.5*sin(t*15+i):0
       m.position.set(x,y+.012*sin(t*5+i)+.023*step,z)
       m.rotation.set(.028*sin(t*4+i),-a,tilt)
@@ -470,22 +478,37 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
           pose.updateMatrix();chips.setMatrixAt(chips.count++,pose.matrix)
         }
       }
-      if(w.phase==='carry'){
-        pose.position.set(x+.51*cos(a),m.position.y+.02,z+.51*sin(a))
-        pose.rotation.set(.07,PI/2-a,.11);pose.scale.set(.79,.34,.37)
+      if(w.phase==='carry'||w.phase==='weave'){
+        const weave=w.phase==='weave'?ease(1-w.timer/1.65):0
+        pose.position.set(x+.51*cos(a),m.position.y+.02-.13*press,z+.51*sin(a))
+        if(weave)pose.position.lerp(V(w.slot,w.slotY,w.slotZ),weave)
+        const yaw=PI/2-a
+        const angle=weave?yaw+weave*Math.atan(Math.tan(w.axis-yaw)):yaw
+        pose.rotation.set(.07,angle,.11);pose.scale.set(.79,.34,.37)
         pose.updateMatrix();supplies.setMatrixAt(supplies.count++,pose.matrix)
+      }
+      if(w.phase==='carryMud'||w.phase==='pack'||w.phase==='scoopMud'){
+        const f=w.phase==='scoopMud'?ease(1-w.timer/1.25):w.phase==='pack'?ease(w.timer/1.64):1
+        pose.position.set(x+.39*cos(a),m.position.y-.06-.12*press,z+.39*sin(a))
+        pose.rotation.set(.24,-a,.14);pose.scale.set(.132*f,.096*f,.155*f)
+        pose.updateMatrix();mud.setMatrixAt(mud.count++,pose.matrix)
       }
       if(w.walking)wake(x,z,a,clock.value+i)
     })
-    chips.instanceMatrix.needsUpdate=supplies.instanceMatrix.needsUpdate=ripples.instanceMatrix.needsUpdate=true
+    chips.instanceMatrix.needsUpdate=supplies.instanceMatrix.needsUpdate=mud.instanceMatrix.needsUpdate=ripples.instanceMatrix.needsUpdate=true
     dam.count=0
     if(sticks.length) {
       for (const s of sticks) {
         const y=hydro.ground(s.x,s.z)
         if(s.removed || (s.peak??y)-y>.29){s.removed=true;continue}
         s.peak=max(s.peak??y,y)
-        pose.position.set(s.x,y+s.rise,s.z)
-        pose.rotation.set(s.a*.2,s.a,s.a*.29);pose.scale.setScalar(s.size)
+        if(s.packed){
+          pose.position.set(s.x,s.y,s.z)
+          pose.rotation.set(0,s.a,0);pose.scale.set(s.size,.61*s.size,.77*s.size)
+        }else{
+          pose.position.set(s.x,y+s.rise,s.z)
+          pose.rotation.set(s.a*.2,s.a,s.a*.29);pose.scale.setScalar(s.size)
+        }
         pose.updateMatrix();dam.setMatrixAt(dam.count++,pose.matrix)
       }
       dam.instanceMatrix.needsUpdate=true

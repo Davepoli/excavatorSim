@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { channel, N, S } from './hydro.js';
 import { tributaryZ } from './tributaries.js';
+import { makeBrush } from './brush.js';
 
 const PI = Math.PI, TAU = PI*2;
 const extent=(N-1)*S*.5;
@@ -770,80 +771,37 @@ function loggingDebris(stumps,clearcut,logs,scatter,material,hydro) {
         color:col(0xffe4c5,rand(.67,1.35)*light)});
     }
   }
-  const chip=new Batch(),twigs=new Batch(),up=V(0,1,0),white=col(0xffffff);
+  const chip=new Batch(),up=V(0,1,0),white=col(0xffffff);
   chip.vertex(V(-.51,0,-.26),up,white,14,.32,.49);
   chip.vertex(V(-.38,.05,.47),up,white,14,.49,.59);
   chip.vertex(V(.56,.14,.12),up,white,14,.66,.48);
   chip.vertex(V(.33,.015,-.37),up,white,14,.55,.37);
   chip.quad(0,1,2,3);
+  scatter(chip.build(),material,chips,'Saw chips',false,true);
+  return {stumps,brush};
+}
+
+// Append bank-side driftwood with its own seed. Existing slash indices
+// and timber IDs must stay unchanged when a saved valley is reopened.
+function bankBrush(sites,scatter,material,hydro){
+  const rand=rng(31768);
+  for(const z of [-32,-19,-9,-3.6,.6,12,23,36]){
+    const side=z===-9||z===12||z===-32?1:-1;
+    const x=channel(z)+side*rand(3.35,4.14),angle=rand(-1.5,1.5);
+    for(let i=0;i<7;i++){
+      const size=rand(.58,1.28);
+      sites.push({x:x+rand(-.59,.59),z:z+rand(-.72,.72),angle:angle+rand(-1,1),
+        sx:size,sy:.84*size,sz:size,offset:.01,color:col(0xdbc29a,rand(.71,1.3))});
+    }
+  }
+  const twigs=new Batch(),white=col(0xffffff);
   const fork=V(.07,.08,0);
   twigs.wood(V(-.54,.01,.16),fork,.037,.026,white,5,true);
   twigs.wood(fork,V(.65,.02,.08),.026,.007,white,4);
   twigs.wood(fork,V(.44,.16,-.28),.018,.004,white,3);
   twigs.wood(V(.18,.1,-.09),V(.23,.18,-.34),.009,.003,white,3);
   twigs.wood(V(-.24,.043,.083),V(-.12,.18,.39),.015,.004,white,3);
-  scatter(chip.build(),material,chips,'Saw chips',false,true);
-  const place=scatter(twigs.build(),material,brush,'Logging slash',true,true);
-  return {stumps,brush,place};
-}
-
-// Loose slash is too small to catch a hook or dam a stream. Slide the
-// existing instances across the ground, saving only the forks we touched.
-function makeBrush(hydro,debris){
-  const left=V(),right=V(),moved=new Set();
-  function pushBrush(blade,advance){
-    if(!debris||!(advance>0))return;
-    blade.left.getWorldPosition(left);
-    blade.right.getWorldPosition(right);
-    const span=hypot(right.x-left.x,right.z-left.z);
-    if(span<.01)return;
-    const dx=(right.z-left.z)/span,dz=(left.x-right.x)/span;
-    const x=(left.x+right.x)*.5,z=(left.z+right.z)*.5;
-    const roll=(right.y-left.y)/span;
-    for(let i=0;i<debris.brush.length;i++){
-      const s=debris.brush[i],u=s.x-x,v=s.z-z;
-      if(abs(u)>3||abs(v)>3)continue;
-      const along=u*dx+v*dz,side=v*dx-u*dz;
-      if(along<-.1||along>1.3)continue;
-      // Project the twig's long axis onto the direction of travel and
-      // the face. Off-centre contacts turn it broadside as it slides.
-      const forward=cos(s.angle)*dx-sin(s.angle)*dz;
-      const across=-sin(s.angle)*dx-cos(s.angle)*dz;
-      const half=.56*s.sx;
-      if(abs(side)>span*.5+half*abs(across)+.08*s.sz)continue;
-      const ground=hydro.ground(s.x,s.z),rise=ground-s.y;
-      const edge=(left.y+right.y)*.5+roll*max(-span*.5,min(side,span*.5));
-      if(edge>ground+.09*s.sy||edge<ground-.64||rise<-.2||rise>.47)continue;
-      // A fresh windrow reaches loose brush before the steel does. Catch
-      // shallowly covered pieces even if the scatter pass has hidden them.
-      const reach=max(.07+.09*s.sz+half*abs(forward),min(.91,6*rise));
-      if(along>=reach)continue;
-      const step=min(.16,advance*1.35,reach-along),drift=step*side*.17;
-      s.x+=dx*step-dz*drift;s.z+=dz*step+dx*drift;
-      s.angle-=step*forward*(across*2.7+.17*side);
-      s.y=hydro.ground(s.x,s.z);
-      debris.place(i,hydro);
-      moved.add(i);
-    }
-  }
-  function brushState(){
-    return Array.from(moved,i=>{
-      const {x,y,z,angle}=debris.brush[i];
-      return [i,x,y,z,angle];
-    });
-  }
-  function restoreBrush(data){
-    if(!debris||!Array.isArray(data))return;
-    for(const entry of data){
-      if(!Array.isArray(entry)||entry.length!==5||!entry.every(Number.isFinite))continue;
-      const [i,x,y,z,angle]=entry;
-      if(!debris.brush[i]||max(abs(x),abs(z))>extent)continue;
-      Object.assign(debris.brush[i],{x,y,z,angle});
-      debris.place(i,hydro);
-      moved.add(i);
-    }
-  }
-  return {pushBrush,brushState,restoreBrush};
+  return scatter(twigs.build(),material,sites,hydro.logged?'Logging slash':'Fallen branches',true,true);
 }
 
 // Keep the full seeded site list but pack only visible growth into the draw.
@@ -1229,14 +1187,15 @@ export function makeForest(scene,hydro,timberSim) {
     const transform=new THREE.Object3D(),up=V(0,1,0),normal=V();
     function place(i,terrain){
       const s=sites[i];
-      transform.position.set(s.x,s.y+s.offset,s.z);
-      if(slope){
+      const afloat=s.motion?.wet;
+      transform.position.set(s.x,afloat?s.y-.035*s.sy:s.y+s.offset,s.z);
+      if(slope&&!afloat){
         const {x,z}=s;
         normal.set(terrain.ground(x-.2,z)-terrain.ground(x+.2,z),.4,
           terrain.ground(x,z-.2)-terrain.ground(x,z+.2)).normalize();
         transform.quaternion.setFromUnitVectors(up,normal);
         transform.rotateY(s.angle);
-      }else transform.rotation.y=s.angle;
+      }else transform.rotation.set(0,s.angle,0);
       transform.scale.set(s.sx,s.sy,s.sz);
       transform.updateMatrix();
       mesh.setMatrixAt(i,transform.matrix);
@@ -1281,6 +1240,9 @@ export function makeForest(scene,hydro,timberSim) {
   // trees. Both remain visible if moved beyond their original patch.
   const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
   const debris=logged?loggingDebris(timber,clearcut,decks,scatter,material,original):null;
+  const sites=debris?.brush??[];
+  const place=bankBrush(sites,scatter,material,original);
+  const brush=timberSim.brush=makeBrush(hydro,timberSim,sites,place);
   const stumpSites=debris?.stumps??timber;
   const stumpBatch=new Batch(),rootRand=rng(8254);
   const stumps=stumpSites.map(({x,z,sx:radius,sy:height,color})=>{
@@ -1328,7 +1290,8 @@ export function makeForest(scene,hydro,timberSim) {
   add(wood,'Fallen logs');
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1;
-  return {wildlifeDepth,syncSprings,...makeBrush(hydro,debris),update(t,distance=0){
+  return {wildlifeDepth,syncSprings,pushBrush:brush.pushBrush,brushState:brush.brushState,
+    restoreBrush:brush.restoreBrush,update(t,distance=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
     time.value=t;
@@ -1341,7 +1304,9 @@ export function makeForest(scene,hydro,timberSim) {
       const attr=mesh.instanceMatrix,a=attr.array;
       let dirty=false;
       for(let i=0;i<sites.length;i++){
-        const s=sites[i], ground=hydro.ground(s.x,s.z);
+        const s=sites[i];
+        if(s.motion)continue;
+        const ground=hydro.ground(s.x,s.z);
         const y=abs(s.y-ground)>(slope?.045:.13)?ground-2.8:ground+s.offset;
         if(abs(a[i*16+13]-y)>.006){
           a[i*16+13]=y; dirty=true;

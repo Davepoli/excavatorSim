@@ -1,6 +1,7 @@
 import {Vector3 as V, MathUtils} from 'three'
 import {N,S,channel} from './hydro.js'
 import {findPairs,solvePairs} from './logContact.js'
+import {brushSupport,logDams} from './logDams.js'
 const clamp=MathUtils.clamp,half=(N-1)/2,bound=half*S-1
 const {min,max,sin,cos,hypot,abs,round}=Math
 const vec=(p)=>new V().fromArray(p)
@@ -29,6 +30,7 @@ export class Timber {
     this.byId=new Map()
     this.dynamic=new Set()
     this.held=null
+    this.lodged=0;this.packed=0
     this.age=0;this.nextRoots=0;this.nextWater=0;this.nextKnock=0
   }
   add({id,kind,a,b,radius,species,stemLength}){
@@ -126,6 +128,22 @@ export class Timber {
     }
     t.version++
     return true
+  }
+  damSites(){return logDams(this.h,this.dynamic)}
+  brushSupport(x,y,z){return brushSupport(this.dynamic,x,y,z)}
+  refreshWater(){
+    const logs=[...this.dynamic].filter(t=>t.state==='loose')
+    const brush=this.brush?.bundles()??[]
+    this.lodged=brush.length
+    // Keep the worker's actual branch load in the same water calculation
+    // as loose forks. A stick must still have wood to hold it in place.
+    for(const s of this.beaverBrush??[]){
+      if(!s.packed||s.removed||!this.brushSupport(s.x,s.y,s.z))continue
+      brush.push({x:s.x,y:s.y,z:s.z,angle:s.a,length:1.4*s.size,radius:.095*s.size})
+    }
+    this.packed=brush.length-this.lodged
+    this.h.setWood?.(logs,brush)
+    this.nextWater=this.age+.16
   }
   blocked(x,z,radius=1.33){
     for(const t of this.byId.values()){
@@ -387,10 +405,8 @@ export class Timber {
         if(!t.lastA.equals(t.a)||!t.lastB.equals(t.b))t.version++
       }
     }
-    if(this.age>=this.nextWater){
-      this.nextWater=this.age+.16
-      this.h.setWood?.([...this.dynamic].filter(t=>t.state==='loose'))
-    }
+    this.brush?.step(dt)
+    if(this.age>=this.nextWater)this.refreshWater()
   }
   state(){
     const items=[]
@@ -417,7 +433,6 @@ export class Timber {
       if(t.state==='held')this.held=t
       t.version++
     }
-    this.h.setWood?.([...this.dynamic].filter(t=>t.state==='loose'))
-    this.nextWater=0
+    this.refreshWater()
   }
 }
