@@ -85,6 +85,7 @@ export function makeGroundwater(h,N,S,totals){
       const added=water[i]-before
       // Charge only representable depth increments on the Float32 surface.
       if(added>available){water[i]=before;continue}
+      h.pond?.source(i,'springs',added)
       mobile[i]-=added
       discharge+=added
       returnRate[i]=added*3600000/dt

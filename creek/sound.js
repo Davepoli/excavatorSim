@@ -181,7 +181,7 @@ export function makeSound(sim,op){
     let chewing=0,pan=0
     for(const b of beavers){
       const spot=spatial(b,5)
-      if((b.phase==='gnaw'||b.phase==='trim')&&spot.gain>chewing){chewing=spot.gain;pan=spot.pan}
+      if(!b.alarm&&(b.phase==='gnaw'||b.phase==='trim')&&spot.gain>chewing){chewing=spot.gain;pan=spot.pan}
     }
     mix('gnaw',chewing*.4,1+.06*sin(t*4.3),pan)
     if(duck){

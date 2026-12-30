@@ -132,7 +132,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     const hour=(9+t/1800)%24
     c.morning=smooth((hour-4.5)/1.8)*smooth((10.7-hour)/2.3)*(1-wave)*(1-c.drought)
     c.condition=wet?frontName(front):c.thaw?'Snowmelt':c.surge>.56?'High water':
-      c.frost>.08?'Frost':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
+      c.frost>.08?'Frost':c.season==='Summer'&&c.drought>=.8?'Drought':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
   }
   describe()
   function advance(dt){

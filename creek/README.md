@@ -27,7 +27,7 @@ A sustained pond can raise its own willow at 35% local bank cover and an alder a
 Click the clock or press **U** to see air temperature, the next two events and their totals in millimetres, creek and spring flows, snow storage and ice cover. Snow totals show the water released on melting. The forecast gives time remaining at the selected speed. Opening the panel pauses the simulation. The calendar cycles through spring, summer, autumn and winter, with 20 minutes per season at 1× or 40 at the default 0.5×. The dashboard time of day runs separately.
 
 - **Spring** starts with snowmelt after the first winter. New valleys get their first light rain after about 4–7 minutes at 1×.
-- **Summer** has brief showers (0.9–1.6 mm), thunderstorms (3–5 mm) and rare heavy downpours (6–9 mm). Summer storms raise the creek according to their intensity, with a smaller upstream surge than in spring or autumn. A hot interval around mid-summer tests how well ponds hold water. Evaporation increases and stream inflow weakens. At 1× the gap between the main summer rain groups is usually about 9–12 minutes. The dry spell indicator appears once the valley has dried for several minutes.
+- **Summer** has brief showers (0.9–1.6 mm), thunderstorms (3–5 mm) and rare heavy downpours (6–9 mm). Summer storms raise the creek according to their intensity, with a smaller upstream surge than in spring or autumn. A hot interval around mid-summer tests how well ponds hold water. Evaporation increases and stream inflow weakens. At 1× the gap between the main summer rain groups is usually about 9–12 minutes. After several dry minutes the clock shows **Dry spell**, then **Drought** at 80% intensity. Press **U** for the intensity and time until rain. The alert ends when rain starts. Soil and creek supply take longer to recover.
 - **Autumn** alternates steady rain with brighter, longer breaks. Storms bring gusts and delayed surges that can flood low banks or knock down damaged trees.
 - **Winter** brings a blizzard once per full winter, about 7–10 minutes in at 1×. Wind drives snow across the valley, visibility drops and snow builds up on the banks, trees and fallen wood. The tracks compress snow and fresh snowfall softens their marks. Check **U** for the forecast and snow depth.
 - **Ice** grows fastest on shallow, sheltered ponds. Strong currents can keep the middle of the creek open. Snow insulates established ice. Press **V** and hover over the water to check thickness and cracking. The tracks can lose traction, crack the sheet and break through. The heavier 330F can break a sheet that holds the 308. A bucket or lowered blade can open a lane. Pieces bob and drift with the current. Still water can freeze over again.
@@ -42,6 +42,15 @@ Click the clock or press **U** to see air temperature, the next two events and t
 Use **V** over dry land to read ground frost and loose snow. Wind moves snow into hollows and the lee of obstacles. Drive forward with the 308 blade in **Grade** or **Push** to move loose snow into a windrow. That patch releases more meltwater in spring. A thick blanket insulates the ground, so a nearby bare patch can be harder to dig. Frozen soil reduces the bite of the 308 more than the 330F. During thaw, wet cuts slump more readily and tracks lose grip.
 
 Ducks move to open pools or leave if there is nowhere to land. Eagles need open water for a fishing pass. In autumn a beaver carries cuttings to a nearby pool. Follow the colony to see the stored load count. In winter the pair slows down, feeds from its cache and concentrates on repairs.
+
+### Monitoring one pond
+
+Press **9** or select **Ponds** in survey view. Tap water. The pale outline shows the connected pool being measured. A click here places a gauge and the bucket stays still. **Find gauge** returns to the measuring point. Press **9** to close the panel and keep recording, even when working elsewhere. Selecting a different pool starts a fresh record.
+
+- The gauge reports stored volume, area and water level relative to the valley datum. A negative level is possible. The chart keeps up to one game year of readings at 12-second intervals. The change in centimetres compares the latest level with the first point on the visible chart.
+- Inflow and outflow measure water crossing the outline, including spillways. Seepage includes water soaking into the bed and leaking out through dam cores. Groundwater includes springs, returning seepage and arrivals through dam cores. Rain and snowmelt are measured together.
+- Storage change also includes changes to the measured area and your bucket work. The gauge approximates a pond using connected water within 6.5 cm of the gauge elevation. A flowing reach may show just part of a stream. Joined pools may become one reading. A dry gauge resumes when that point refills.
+- Try watching a lined pond through a hot summer, then compare the drawdown in a similar unlined cut. A shrinking outline is easiest to see from **Overview**.
 
 ### Following groundwater
 
@@ -77,6 +86,7 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | 6 | Enter survey and toggle the clay overlay |
 | 7 | Inspect stressed sections of earth and timber dams, or close inspection |
 | 8 | Enter manual thumb mode or switch back to assisted timber |
+| 9 | Monitor a pond or hide the gauge panel |
 | Space in thumb mode | Close or open the jaws |
 | W / S, A / D | Drive and turn the tracks |
 | U | Open the weather forecast |
@@ -167,7 +177,7 @@ The grip checks the space between the bucket and tines. The attachment uses a si
 
 Once beavers arrive, they check your log dams for leaks, including on flowing side streams. They give a leaking structure priority over starting a new dam. Follow **Beavers** to watch them gather limbs, wedge brush into openings and carry mud from the upstream bed. They check the gap again before delivery, so you can keep working alongside them. The report counts the bundles still in place.
 
-The simulation uses flow through an opening as a cue for repairs. This approximates the response to running water described by [Baker and Hill in their chapter on beavers](https://www.aphis.usda.gov/sites/default/files/baker-and-hill-beaver-chapter.pdf). Each patch can hold up to three bundles and each adopted dam up to fourteen. Beavers still need a supply of wood, and a wide channel may need more logs from you.
+The simulation uses flow through an opening as a cue for repairs. This approximates the response to running water described by [Baker and Hill in their chapter on beavers](https://www.aphis.usda.gov/sites/default/files/baker-and-hill-beaver-chapter.pdf). Each gap can support up to three bundles. A scouting pair can place fourteen bundles per adopted dam. After settlement, the available openings, wood and workforce determine the scale of repairs. Beavers still need a supply of wood, and a wide channel may need more logs from you.
 
 ### Saving and sound
 
@@ -192,6 +202,8 @@ The launcher prints the database location on startup. To back up all disk saves,
 You can select a different file with `npm start -- --database "/absolute/path/to/saves.sqlite"`. Keep it outside the repository. A fresh clone uses the existing per-user database on that computer.
 
 #### Save compatibility
+
+Version 13 stores colony projects, family relationships, ages, lodge construction, abandoned structures and the pond gauge with its level history. Earlier saves keep their existing workers, projects, stores, terrain and weather. Habitat surveys begin on resuming play. No births or construction are applied for time before the upgrade or while the game is closed.
 
 Version 12 adds local snow distribution, soil frost and thaw, beaver food stores, thumb loads, placed rocks and mobile groundwater. Older saves distribute their existing snow evenly and start with no extra frost, food or groundwater reserves. Recharge begins as you play. No old excavation or flooding is replayed. Saved trees retain their current stress. Deep flooding now takes about 12% longer to topple intact trees, while gradual scour has a slightly smaller effect on their support.
 
@@ -241,7 +253,17 @@ Select **Eagle**, **Ducks** or **Beavers** below the objective as each species a
 
 - Mallard pairs seek shallow, sheltered feeding sites. They dabble, tip up, watch for danger and fly to safer water. The feeding and group behavior draw on the [Cornell Lab's mallard footage](https://academy.allaboutbirds.org/a-couple-of-mallards-dabble-and-feed-on-aquatic-vegetation/).
 - A white-tailed eagle watches from real shoreline trees, makes low fishing passes and may retreat if its perch falls or the machine comes close. See [RSPB](https://www.rspb.org.uk/birds-and-wildlife/white-tailed-eagle/) and the [Leibniz Institute for Zoo and Wildlife Research](https://www.izw-berlin.de/de/pressemitteilung/white-tailed-eagles-no-competitors-for-fishermen.html).
-- Beavers survey the current and look for branches on nearby fallen trees before starting a fresh cut. Both workers share a supply of 4 to 24 loads per tree, depending on its size. The crown thins as they work, and the stripped trunk stays in the valley. They may leave wood behind if it drifts out of reach or work moves to another site. The follow view counts loads taken from the current source, and the pause screen separates beaver cuts from flood losses. Beavers add brush and mud to low spots. They can widen, raise or repair their dams and work on up to four sites when suitable reaches remain. They also browse and rest. For real beaver behavior, see the [Missouri Department of Conservation](https://mdc.mo.gov/blogs/discover-nature-notes/leave-it-beaver) and [Beaver Trust](https://beavertrust.org/beaver-basics/beaver-impacts/).
+- Beavers survey the current and look for branches on nearby fallen trees before starting a fresh cut. Both workers share a supply of 4 to 24 loads per tree, depending on its size. The crown thins as they work, and the stripped trunk stays in the valley. They may leave wood behind if it drifts out of reach or work moves to another site. The follow view counts loads taken from the current source, and the pause screen separates beaver cuts from flood losses. Beavers add brush and mud to low spots. They can widen, raise or repair their dams and start up to four independent dams before settlement. They also browse and rest. For real beaver behavior, see the [Missouri Department of Conservation](https://mdc.mo.gov/blogs/discover-nature-notes/leave-it-beaver) and [Beaver Trust](https://beavertrust.org/beaver-basics/beaver-impacts/).
+
+### Watching a colony grow
+
+Follow **Beavers** to see a worker’s task, lodge construction and winter stores. Use **Next beaver** to switch between individuals, including kits and members of a second family. Pause for population and shelter status. These times are in active play at 1×.
+
+1. **Settlement**. The first pair looks for a quiet pond, at least 32 cm of water near a building shelf and nearby food and wood. A scout must repeatedly confirm the site for about two minutes. Twelve timber deliveries and four mud transfers form a lodge over several more minutes. A moving machine can interrupt work. Watch for visits to the entrance and the submerged winter cache.
+2. **Engineering**. Look for low secondary dams on shallow flowing outlets and short canals toward forage on gentle banks. These cuts and their spoil change real ground. Existing log dams can attract repairs. A family has roughly 12 minutes to recover from serious habitat loss before seeking a new home. Abandoned brush begins to loosen after another 15 minutes.
+3. **Families**. A completed lodge needs a season of good shelter and supplies before a spring birth. Kits follow adults and begin helping after two seasons. Once two offspring have each reached a full year they can move together to a suitable site at least 24 m away. A game year lasts 80 minutes. Keep a second pond healthy for several years to see this happen.
+
+A family needs enough food to grow. The simulation also limits the valley to ten beavers for performance. Lodges and kits give no automatic restoration points. The existing habitat and dam delivery goals still apply.
 
 ## Model limits
 
@@ -268,7 +290,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. damStability.js and timberStress.js track loaded sections, and damSurvey.js displays them. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, groundwater.js routes recharge, winterGround.js handles snow and frost, thumb.js handles manual gripping, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. damStability.js and timberStress.js track loaded sections, and damSurvey.js displays them. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, groundwater.js routes recharge, winterGround.js handles snow and frost, thumb.js handles manual gripping, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js and territories.js drive beaver behavior. eagle.js and mallards.js drive birds. pond.js samples pond budgets and pondSurvey.js displays the gauge. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

@@ -97,6 +97,8 @@ export function makeSoilWater(h,N,S,totals,aquifer){
           const removed=d-water[i],ground=min(removed*seep/loss,max(0,pores-s))
           losses[i]=removed*3600000/elapsed
           deep=removed*through/loss
+          h.pond?.source(i,'evaporation',removed-ground-deep)
+          h.pond?.source(i,'seepage',ground+deep)
           evaporated+=removed-ground-deep
           seeped+=ground+deep
           stored[i]+=ground

@@ -119,6 +119,7 @@ export function makeWatershed(h,N,S){
           drip+=percolation*(1-local)
           infiltrated+=amount-(water[i]-before)
         }
+        if(h.pond?.mask[i])h.pond.source(i,'rain',water[i]-before)
         runoff+=water[i]-before
       }
       h.rainRate=runoff*area/dt
@@ -206,6 +207,7 @@ export function makeWatershed(h,N,S){
     if(factor)for(const {i,share} of cells){
       const before=water[i]
       water[i]+=factor*share*(1-(h.geology?.seal[i]??0))
+      h.pond?.source(i,'springs',water[i]-before)
       added+=(water[i]-before)*area
     }
     s.firstSeep=Math.max(0,s.firstSeep-added*early/capacity)
@@ -234,6 +236,7 @@ export function makeWatershed(h,N,S){
         const conductance=Math.min(1,h.geology?.intake[i]??1)
         water[i]=Math.max(0,depth-dt*rate*conductance*(1-.66*climate.frost))
         const loss=depth-water[i]
+        h.pond?.source(i,'seepage',loss)
         soaked+=loss
         sat=Math.min(1,sat+loss/0.058)
         wet[i]=Math.max(wet[i],sat)

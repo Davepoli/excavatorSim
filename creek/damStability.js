@@ -71,6 +71,13 @@ export function makeDamStability(h,timber){
     water[up]=before-depth
     const sent=before-water[up]
     water[down]+=sent
+    // Through a dam core is a subsurface exchange, separate from the
+    // surface solver's over-crest flow and internal to a merged pool.
+    const gauge=h.pond
+    if(gauge&&gauge.mask[up]!==gauge.mask[down]){
+      gauge.source(up,'seepage',sent)
+      gauge.source(down,'springs',sent)
+    }
     h.maxDepth=max(h.maxDepth,water[down])
     transferred+=sent*area
     return sent*area/dt

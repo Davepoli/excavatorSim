@@ -7,19 +7,54 @@ The goal is a landscape that continues evolving while you work on the next creek
 | Priority | Feature | Status | Difficulty |
 |---|---|---|---|
 | 1 | Dam stability and progressive failures | In main | High |
-| 2 | Winter wildlife and frozen ground | Playable on feature branch | Medium |
-| 3 | Hydraulic thumb and improved timber handling | Playable on feature branch | Medium |
-| 4 | Connected groundwater | Connected shallow layer on feature branch | Very high |
-| 5 | Advanced beaver colonies and lodges | Basic colonies and repairs implemented | High |
+| 2 | Winter wildlife and frozen ground | In main | Medium |
+| 3 | Hydraulic thumb and improved timber handling | In main | Medium |
+| 4 | Connected groundwater | Shallow layer in main | Very high |
+| 5 | Advanced beaver colonies and lodges | Three phases and pond monitor on feature branch | High |
 | 6 | Living food chain | Birds and beavers implemented | High |
 | 7 | Multi-year forest succession | Early regrowth implemented | High |
-| 8 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
+| 8 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
+| 9 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
-## Three steps on the current branch
+## Current work on `codex/beaver-colonies-pond-monitor`
 
-These three steps are playable on `codex/winter-thumb-groundwater`. Version 12 saves preserve the new state. Older valleys keep their water, terrain, weather and dam wear. No time passes while a valley is closed. Advanced beaver colonies and lodges come next after playtesting.
+### Phase 1 — Lodges and territory
+
+- Scout the whole valley for protected pools with a deep approach, a shallow building shelf and accessible wood. Confirm that water persists before settling.
+- Build a visible lodge in stages with salvaged limbs, woody supports and mud. Swim through a submerged entrance, rest at home, store autumn cuttings underwater and feed from the cache through winter.
+- Concentrate activity around dawn and dusk. Retreat from a working excavator and resume interrupted deliveries when it leaves.
+
+### Phase 2 — Water engineering
+
+- Recheck leaks in player timber, use alternating brush angles and pack mud on the upstream side. Repair draining habitat before looking for expansion sites.
+- Survey artificial ponds and restored tributaries in any direction. Maintain swimming depth with small secondary dams where they will help. Let local wood, safe water, workforce and territory govern work after settlement.
+- Reuse fallen crowns before cutting live trees. Excavate short, shallow transport canals toward remote forage on gentle banks, leaving spoil beside the cut. Protect existing dams and avoid digging frozen ground.
+- After prolonged abandonment let unsupported brush deteriorate gradually. Keep player earthworks and timber subject to the existing erosion and stability models.
+
+### Phase 3 — Growing families
+
+- After sustained good habitat, shelter and sufficient food, raise kits in spring. Let them follow adults, grow into helpers and eventually seek another viable territory.
+- Give colonies separate homes, work areas and food stores. Let prolonged drought, loss of food or destruction of a lodge force relocation after time to repair.
+- Keep all three phases slow. Use **Next beaver** to switch between family members. Preserve ongoing work, food, families and timers in version 13. Older saves start observing conditions when played again. Keep existing restoration weights and give no automatic points for moving in or having kits.
+
+### Pond monitoring and summer drought
+
+- Press **9** in Survey or from the machine. Select a connected pool and track volume, level history, net change, inflow, outflow including spill, seepage and evaporation while working elsewhere. Save the observation with the valley.
+- Make the dry spell and drought visible beside the clock and in the forecast. Keep existing rain, heat and evaporation tuning.
+- Compare a lined and an unlined pond through repeated storms, a dry summer and thaw. Check a draining lodge, an abandoned dam and a restored side creek. Treat changing shorelines and merged ponds as changing measurement areas.
+
+### Subsequent work, one feature at a time
+
+1. Living food chain, starting with insects, fish, frogs and herons.
+2. Multi-year forest succession, including timber decay and recovery after logging.
+3. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
+4. Long-term scoring for surviving drought, storms, winter and thaw.
+
+## Recently merged into main
+
+Winter wildlife, hydraulic thumbs and connected shallow groundwater are in main. Version 12 saves preserve those systems.
 
 **Tree stability** — A tree with fully submerged, intact roots now takes about 12% longer to fall. Roots bridge 10% of gradual local scour, up to 3.5 cm. Fresh excavation keeps its full effect.
 
@@ -42,7 +77,7 @@ These three steps are playable on `codex/winter-thumb-groundwater`. Version 12 s
 - Let new seeps emerge away from marked springs and let deep excavation intercept the water table. Show the water table and local gains and losses in survey.
 - Compare unlined and lined ponds through storms and drought. Verify the combined water budget and protect old saves from sudden drainage.
 
-Later refinements include sorting sediment by grain size, undercut bank failures, persistent track compaction, growing beaver families, decaying timber, before-and-after valley views and seasonal performance reports.
+Later refinements include sorting sediment by grain size, undercut bank failures, persistent track compaction, decaying timber, before-and-after valley views and seasonal performance reports.
 
 ## Dam stability and progressive failures
 
@@ -74,19 +109,7 @@ Water can erode the foot of a dam and leave a local breach. The game accelerates
 
 ## 2. More intelligent beavers
 
-**Partly implemented** — The pair reuses nearby fallen wood, collects multiple loads per tree, builds up to four independent dams and repairs player log dams with branches and mud. Each adopted dam has a 14-bundle limit. Replace fixed limits gradually with decisions based on current, swimming depth, wood supply, territory and colony size.
-
-**Next steps**
-
-- **Build a lodge** in a sufficiently deep, protected pond.
-- Create smaller secondary dams to maintain swimming depth.
-- Dig transportation canals to reach distant trees.
-- Prefer nearby suitable trees and available fallen branches.
-- Autumn food caching and winter feeding are playable on the feature branch. Add visible submerged food piles near lodges.
-- Become more active around dusk and dawn.
-- Temporarily retreat when the excavator approaches.
-- Abandon unsuitable territory.
-- Establish a growing family if conditions remain favorable.
+The three phases above extend the existing pair, dam repairs and seasonal food stores. The initial pair can still work on the original channel before settlement. Once housed, each family can choose work in its own territory. Transport canals and lodges use the existing terrain and water grid.
 
 Real beavers also reinforce dams using differently oriented branches and concentrate mud on the upstream side. [Beaver construction research](https://your.kingcounty.gov/dnrp/library/2020/kcr3130/kcr3130.pdf#page=79)
 
@@ -96,10 +119,10 @@ Real beavers also reinforce dams using differently oriented branches and concent
 
 **Next steps**
 
-- The feature branch moves recharge between neighbouring cells. Survey shows local table depth, lateral exchange and return flow. Test the delay between filling a hillside pond and seeing a seep emerge below.
+- The shallow layer moves recharge between neighbouring cells. Survey shows local table depth, lateral exchange and return flow. Test the delay between filling a hillside pond and seeing a seep emerge below.
 - Add a second, deeper aquifer and compare the effect of long dry spells on both banks.
 - Separate a bare logging clearing from the compacted paths through it. Let roots restore pore space over time, and account for water consumed by trees.
-- Show a pond's net gain or loss over time, separating inflow, overflow, seepage and evaporation. Test the same pit through repeated storms and droughts.
+- Use the pond monitor to compare inflow, surface outflow, seepage, groundwater return and evaporation through repeated storms and droughts. A spillway contributes to surface outflow.
 - Keep changes slow enough to work on another creek without returning to a suddenly empty pond. Compare an isolated, dry pit with a shaded pond and a spring-fed pool over an entire season.
 
 | Ground condition | Proposed behavior |
@@ -115,7 +138,7 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 4. More realistic excavator physics
 
-**Partly implemented** — Tracks react to slopes, moisture and ice. Bucket resistance depends on materials. The 308 blade pushes timber and grades soil. Timber mode assists with lifting. The feature branch adds an articulated hydraulic thumb on both machines. Press **8** to switch between manual gripping and assisted Timber mode.
+**Partly implemented** — Tracks react to slopes, moisture and ice. Bucket resistance depends on materials. The 308 blade pushes timber and grades soil. Timber mode assists with lifting. Both machines have an articulated hydraulic thumb. Press **8** to switch between manual gripping and assisted Timber mode.
 
 - Individual continuous tracks with suspension and terrain contact.
 - Sliding sideways on steep muddy slopes.
@@ -166,7 +189,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
-### Winter refinements on the feature branch
+### Winter refinements in main
 
 - Keep ducks on open water and give eagles clear fishing lanes. Let beavers use winter food caches and reduce construction under thick ice.
 - Freeze exposed soil gradually, raising bucket resistance until thaw. Let snow insulate the ground.

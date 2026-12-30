@@ -20,8 +20,9 @@ export function forecast(sim,rate){
     c.frost>.08?'Use V to check ice thickness and cracks. Tracks can break through the sheet. Fast water stays open.':
     c.thaw?'Melting snow is feeding ponds and raising the creek. Keep a spillway open.':
     c.surge>.56?'High water is testing dam crests. Watch for fast spillways and scour.':
+    c.condition==='Drought'?'Summer drought reduces creek supply. Press 9 to compare pond levels as water recedes.':
     heavy?'Wind can bring down vulnerable trees. Give rising water a safe route around dams.':
-    c.drought>.2?'Dry soil absorbs weak streams. Deeper pools and rooted banks hold water longer.':
+    c.condition==='Dry spell'?'Dry soil absorbs weak streams. Deeper pools and rooted banks hold water longer.':
     c.season==='Winter'?'Snow collects on the valley. It will melt into the creek and excavations in spring.':
     c.season==='Autumn'?'Leaves collect against submerged timber and slow leaks. Fast currents can flush them out.':
     'Rain collects in open cuts and ponds. Water soaking into the hillside reaches springs more slowly.'
@@ -35,6 +36,7 @@ export function forecast(sim,rate){
     ['Leaf mats',c.seals.size?'Caught on timber':'None']
   ]
   if(c.season==='Summer'){
+    if(!c.active)rows.push(['Drought intensity',Math.round(c.drought*100)+'%'])
     const gap=c.active?fronts[1].start-next.start-next.duration:next.start-c.time
     if(gap>0)rows.push([c.active?'Dry break after rain':'Time until rain',time(gap)])
   }

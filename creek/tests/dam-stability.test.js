@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Hydro,N,S} from '../hydro.js'
 import {makeGeology} from '../geology.js'
 import {makeErosion} from '../erosion.js'
+import {makePondMonitor} from '../pond.js'
 import {makeDamStability} from '../damStability.js'
 import {Timber} from '../timber.js'
 import {encodeSave,decodeSave} from '../saveCodec.js'
@@ -39,6 +40,20 @@ function ridge(material,across=N){
   return h
 }
 const at=h=>h.stability.sections.find(p=>p.i===mid)
+
+test('the pond gauge accounts for dam-core leakage on each side without counting surface spill',()=>{
+  const h=ridge(gravel)
+  const g=makePondMonitor(h)
+  assert.ok(g.select(0,-S))
+  h.stability.advance(12);g.flux(12);g.sample()
+  const sent=h.stability.transferred
+  assert.ok(sent>0)
+  near(g.reading.rates.seepage,sent/12,1e-10)
+  assert.equal(g.reading.rates.outflow,0)
+  assert.ok(g.select(0,S))
+  h.stability.advance(12);g.flux(12);g.sample()
+  near(g.reading.rates.springs,(h.stability.transferred-sent)/12,1e-10)
+})
 
 test('an untouched bank and an isolated pile do not leak across the watershed',()=>{
   const h=basin(),s=makeDamStability(h)

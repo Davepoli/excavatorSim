@@ -488,6 +488,7 @@ export class Hydro {
     }
     // Transport actual sediment using the limited fluxes and donor depths.
     // Machine disturbance has its own short-lived visual turbidity tracer.
+    this.pond?.flux(dt)
     this.erosion?.transport(dt)
     const tracers=this.turbidity, next=this.tracer, settling=Math.exp(-dt/7)
     const dry = Math.exp(-dt*(1+(this.climate?.drought||0))/65)
@@ -514,6 +515,7 @@ export class Hydro {
     this.turbidity=next;this.tracer=tracers
     this.maxDepth=maximum
     this.erosion?.exchange(dt)
+    this.pond?.sample()
   }
 
   // A tread displaces yielding soil into low berms alongside the track.

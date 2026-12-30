@@ -1,3 +1,4 @@
+import {makeTerritories,lodgeLoads,helperAge} from './territories.js'
 import { N, S, channel } from './hydro.js'
 
 const {abs,min,max,hypot,cos,sin,atan2,round} = Math
@@ -19,25 +20,30 @@ export function makeColony(hydro,timber,sticks) {
   const ground=(x,z)=>hydro.ground(x,z)
   const level=(x,z)=>ground(x,z)+depth(x,z)
   const flow=(x,z)=>abs(hydro.flowZ[cell(x,z)]||0)
-  let scan=0,work=-1,cache=null,nextMeal=0,nextCut=0
+  const territory=makeTerritories(hydro,timber,workers,dams,sticks)
+  const {families}=territory
+  let scan=0,work=-1
   const winter=()=>hydro.climate?.season==='Winter'
   // One worker brings fresh crown cuttings to a nearby pool. These are
   // actual forage trips, using the same wood inventory as dam builders.
   function stock(w,other){
-    if(w.side>0||nextCut>0||hydro.climate?.season!=='Autumn'||cache?.loads>=10)return false
-    nextCut=24
-    if(!cache||depth(cache.x,cache.z)<.12){
+    const f=territory.get(w),p=f.home
+    if(w.side>0||f.nextCut>0||hydro.climate?.season!=='Autumn'||f.cache?.loads>=10)return false
+    if(workers.some(a=>a.storing&&territory.get(a)===f))return false
+    f.nextCut=24
+    if(p&&territory.safe(p)&&!f.cache?.loads)f.cache={x:p.ex,z:p.ez,loads:0}
+    if(!f.cache||depth(f.cache.x,f.cache.z)<.12){
       let best=.18
-      cache=null
+      f.cache=null
       for(let j=-10;j<=10;j++)for(let k=-10;k<=10;k++){
         const x=snap(w.x)+k*S,z=snap(w.z)+j*S
         if(max(abs(x),abs(z))>49)continue
         const score=depth(x,z)-flow(x,z)*.14-.008*hypot(j,k)
-        if(score>best){best=score;cache={x,z,loads:0}}
+        if(score>best){best=score;f.cache={x,z,loads:0}}
       }
     }
-    if(!cache)return false
-    w.slot=cache.x;w.slotZ=cache.z
+    if(!f.cache)return false
+    w.slot=f.cache.x;w.slotZ=f.cache.z
     const tree=source(w,other)
     if(!tree){w.slotZ=null;return false}
     w.storing=true;w.leisure=null;w.tree=tree.id;w.phase='forage';w.chase=0
@@ -80,14 +86,17 @@ export function makeColony(hydro,timber,sticks) {
     }
   }
   function opening(d,other,near){
-    if(d.loads>=14)return
+    const owner=families[d.owner]
+    // The founding pair has a small work radius. A settled family can
+    // revisit as many supported openings as it can supply.
+    if(!owner?.home&&d.loads>=14)return
     let best,priority=-1
     for(const s of sites.values()){
       if(!sameBarrier(d,s))continue
       for(const gap of s.gaps){
         const {x,z,need}=gap
         if(!(need>0))continue
-        if(other?.log && hypot(other.slot-x,other.slotZ-z)<.46)continue
+        if(other&&workers.some(w=>w!==near&&w.log&&w.patch==null&&hypot(w.slot-x,w.slotZ-z)<.46))continue
         let layers=0
         for(const b of sticks)if(b.packed&&!b.removed&&hypot(b.x-x,b.z-z)<.46)layers++
         if(layers>=(need<.075?1:3))continue
@@ -177,6 +186,15 @@ export function makeColony(hydro,timber,sticks) {
     return -1
   }
   function inspect(d){
+    if(d.span){
+      const leaking=d.span.some(p=>depth(p.x,p.z)>.02&&d.crest-ground(p.x,p.z)>.09)
+      if(leaking&&d.complete){d.repairs++;d.complete=false}
+      if(d.complete&&d.crest<d.limit&&families[d.owner]?.shortage>36&&
+         depth(d.x,d.z)>.045){
+        d.crest=d.limit;d.complete=false;d.repairs++
+      }
+      return leaking?1:0
+    }
     // Height and flow are resampled after a breach. New overtopping earns
     // one more course, bounded by the local banks and original site level.
     let pool=-Infinity,leak=0,gap=0
@@ -210,6 +228,27 @@ export function makeColony(hydro,timber,sticks) {
   }
   function chooseWork(){
     const player=adopt()
+    if(families.some(f=>f.home||f.relocating)){
+      for(const f of families)f.work=-1
+      for(const [i,d] of dams.entries()){
+        const x=d.mid??d.x
+        // The closest household tends a dam. Keep existing repairs
+        // local even if a different family is available across the valley.
+        let owner,dist=25
+        for(const f of families)if(f.home){
+          const r=hypot(f.home.x-x,f.home.z-d.z)
+          if(r<dist){owner=f;dist=r}
+        }
+        if(!owner)continue
+        d.owner=owner.id;d.abandoned=0
+        if(!d.log)inspect(d)
+        if(d.complete||d.pause>0)continue
+        const urgency=(d.log?4:0)+(d.repairs?2:0)+(d.span&&owner.shortage?3:0)-dist/30
+        if(owner.work<0||urgency>owner.priority){owner.work=i;owner.priority=urgency}
+      }
+      work=families[0].work
+      return
+    }
     if(player>=0){work=player;return}
     // Return to damaged crests before opening a fresh site. Complete the
     // current structure before moving upstream or downstream.
@@ -224,12 +263,29 @@ export function makeColony(hydro,timber,sticks) {
     if(!winter() && work<0 && dams.filter(d=>!d.log).length<4)work=newDam()
   }
   function task(w,other){
-    if(work<0 || dams[work].complete)return false
-    const d=dams[work]
+    const f=territory.get(w)
+    const site=f.home?f.work:work
+    if(site<0 || dams[site].complete)return false
+    const d=dams[site]
     if(winter()&&(!d.loads||!d.repairs||hydro.iced?.(d.mid??d.x,d.z)))return false
     if(d.log){
       if(!reserve(w,other,d))return false
-      w.task=work
+      w.task=site
+      return true
+    }
+    if(d.span){
+      let best,gap=.065,needed=false
+      for(const {x,z} of d.span){
+        const missing=d.crest-ground(x,z)
+        if(missing<.065)continue
+        needed=true
+        if(missing>=gap&&!workers.some(a=>a.task===site&&a.slot===x&&a.slotZ===z)){
+          best={x,z};gap=missing
+        }
+      }
+      if(!needed)d.complete=true
+      if(!best)return false
+      w.task=site;w.slot=best.x;w.slotZ=best.z
       return true
     }
     let needed=false
@@ -240,14 +296,14 @@ export function makeColony(hydro,timber,sticks) {
       const missing=d.crest-ground(x,d.z)
       if(missing<.065)continue
       needed=true
-      if(other.task===work && other.slot===x)continue
+      if(workers.some(a=>a.task===site&&a.slot===x))continue
       const progress=w.side<0?x-d.left:d.right-x
       const score=progress*(d.loads<10?.41:.10)-missing*(d.loads<10?.17:.88)
       if(score<best){best=score;at=x}
     }
     if(!needed){d.complete=true;scan=min(scan,1)}
     if(at===undefined)return false
-    w.slot=at;w.task=work
+    w.slot=at;w.task=site
     return true
   }
   function approach(w,x,z,stop,dt){
@@ -316,13 +372,20 @@ export function makeColony(hydro,timber,sticks) {
   function source(w,other){
     const stock=fallen(w)
     if(stock)return stock
+    const canal=territory.get(w).canal
+    if(canal?.done){
+      const tree=timber.byId.get(canal.tree)
+      if(tree?.state==='rooted'&&nearby(w,tree)<Infinity)return tree
+    }
     // A single felling usually supplies both workers for several trips.
     // Wait for that cut rather than each starting on its own bank.
-    const partner=timber.byId.get(other.tree)
-    if(other.task>=0 && partner?.state==='rooted' && nearby(w,partner)<Infinity)return partner
+    for(const a of workers)if(w!==a&&a.phase!=='idle'){
+      const partner=timber.byId.get(a.tree)
+      if(partner?.state==='rooted'&&nearby(w,partner)<Infinity)return partner
+    }
     // A side stream can be well outside the main channel's forage strip.
     // Look for a small riparian tree along that tributary first.
-    if(w.log){
+    if(w.log||w.lodge||territory.get(w).home){
       let nearbyTree,score=Infinity
       for(const t of timber.byId.values()){
         if(t.kind!=='tree'||t.state!=='rooted'||t.radius>.29||t.species==='pine')continue
@@ -341,26 +404,39 @@ export function makeColony(hydro,timber,sticks) {
   }
   function idle(w,timer){
     w.phase='idle';w.task=-1;w.timer=timer;w.chase=0
-    if(w.storing){w.storing=false;w.slotZ=null}
+    w.storing=false;w.lodge=false;w.slotZ=null;w.route=null
+    if(territory.get(w).home)w.timer+=4
     if(w.log){
       w.log=null;w.slotZ=w.slotY=null
       w.patch=null
     }
   }
   function place(w){
-    const d=dams[w.task],x=w.slot,z=d.z
+    const d=dams[w.task],x=w.slot,z=w.slotZ??d.z
     const missing=d.crest-ground(x,z)
     // Place a real bundle even if a neighbouring pile slumped into this gap
     // in transit. There's no need for additional silt on a sealed section.
-    if(missing>.04)hydro.drop(x,z,.94,clamp(missing*.83,.084,.269))
+    const before=ground(x,z)
+    let fill=0
+    if(missing>.04){
+      if(d.span){
+        // Move mud from the wet upstream bed. Only the delivered wood
+        // volume is new to the heightfield.
+        const u=x+d.ux*1.65,v=z+d.uz*1.65
+        const want=clamp(missing*.3,.015,.066)
+        const mud=depth(u,v)>.04&&!hydro.iced?.(u,v)?hydro.dig?.(u,v,.68,want*.65)||0:0
+        fill=hydro.drop(x,z,.66,want*.35+mud,mud?hydro.lastSoil:null)
+      }else hydro.drop(x,z,.94,clamp(missing*.83,.084,.269))
+    }
     const tier=d.loads%2
-    let stick=sticks.find(s=>s.x===x && s.site===w.task && s.tier===tier)
+    let stick=sticks.find(s=>s.x===x && s.site===w.task && s.tier===tier && (!d.span||s.slotZ===z))
     if(!stick){
-      stick={x,site:w.task,tier}
+      stick={x,site:w.task,tier,slotZ:z}
       sticks.push(stick)
     }
+    if(d.span&&fill>0)Object.assign(stick,{fill,before,top:ground(x,z)})
     const jitter=sin(d.loads*13.47+z)
-    Object.assign(stick,{z:z+(tier?.172:-.167),a:.52*jitter+.11*w.side,
+    Object.assign(stick,{z:z+(d.ux?0:tier?.172:-.167),a:(d.ux?Math.PI/2:0)+.36*jitter+(tier?.21:-.21),
       size:.96+.18*jitter,rise:.082+.042*tier,peak:ground(x,z),removed:false})
     d.loads++
     idle(w,.52)
@@ -396,7 +472,7 @@ export function makeColony(hydro,timber,sticks) {
       const site=sites.get(w.log),jitter=sin(13.47*d.loads+w.slotZ)
       const x=w.slot,z=w.slotZ
       const bundle={packed:true,log:w.log,site:w.task,anchorX:site.x,anchorZ:site.z,axis:site.angle,
-        x,y:w.slotY,z,a:site.angle+.22*jitter+.09*w.side,size:.96+.13*jitter,
+        x,y:w.slotY,z,a:site.angle+.15*jitter+(d.loads%2?.17:-.17),size:.96+.13*jitter,
         peak:ground(x,z),removed:false}
       // Reuse a washed-out bundle's record, retaining stable indices for
       // mud runs in progress and keeping the render buffer bounded.
@@ -454,15 +530,136 @@ export function makeColony(hydro,timber,sticks) {
       return
     }
     w.angle=atan2(z-w.z,x-w.x)
-    if(other.tree===tree.id && other.phase==='trim'){w.phase='gather';return}
+    if(workers.some(a=>a!==w&&a.tree===tree.id&&a.phase==='trim')){w.phase='gather';return}
     if(w.phase!=='trim'){w.phase='trim';w.timer=1.28}
     w.timer-=dt
     if(w.timer>0)return
-    if(timber.takeBranch(tree))w.phase='carry'
+    if(timber.takeBranch(tree)){
+      w.phase='carry'
+      const c=territory.get(w).canal
+      if(c?.tree===tree.id&&c.index>0)w.route=c.index-1
+    }
     else idle(w,.25)
   }
-  function next(w,other,dt){
+  // A disturbance interrupts travel and bites without paying for a second
+  // load. The work phase and the carried material are retained on retreat.
+  function retreat(w,f,threats,dt){
+    const threat=threats.find(t=>hypot(w.x-t.x,w.z-t.z)<t.radius)
+    if(threat){
+      w.alarm=9
+      let best=-Infinity
+      for(let j=0;j<20;j++){
+        const a=j*2.4,r=3+j%5,x=w.x+r*cos(a),z=w.z+r*sin(a)
+        if(max(abs(x),abs(z))>50)continue
+        const score=hypot(x-threat.x,z-threat.z)+min(.55,depth(x,z))*14-
+          (f.home?.12*hypot(x-f.home.ex,z-f.home.ez):0)
+        if(score>best){best=score;w.escapeX=x;w.escapeZ=z}
+      }
+    }
+    if(!w.alarm)return false
+    w.alarm=max(0,w.alarm-dt)
+    approach(w,w.escapeX,w.escapeZ,.2,dt*1.35)
+    return true
+  }
+  function homeJob(w,other,f,dt){
+    const p=f.home,c=f.candidate,now=territory.time
+    if(!p){
+      if(c&&(f.relocating||w.side<0)){
+        w.leisure=f.relocating?'migrate':'scout'
+        approach(w,c.ex+w.side*.28,c.ez,.14,dt*.7)
+        return true
+      }
+      if(w.leisure==='migrate'||w.leisure==='scout')w.leisure=null
+      if(f.relocating){downtime(w,other,dt);return true}
+      return false
+    }
+    if(w.leisure==='migrate'||w.leisure==='scout')w.leisure=null
+    if(w.phase==='den'){
+      if(!territory.safe(p)){idle(w,2);return true}
+      const u=p.x-p.ex,v=p.z-p.ez
+      if(approach(w,p.ex-v*w.side*.22,p.ez+u*w.side*.22,.08,dt)){
+        w.angle=atan2(v,u)
+        if((w.timer-=dt)<=0)idle(w,0)
+      }
+      return true
+    }
+    if(now>=(w.restAt??0)&&territory.habitable(p)&&!f.shortage){
+      w.phase='den';w.timer=24;w.restAt=now+134;w.leisure=null
+      return true
+    }
+    if(winter()||!territory.safe(p))return false
+    if(p.loads<lodgeLoads&&now>=f.nextLodge&&!workers.some(a=>a.lodge&&territory.get(a)===f)){
+      w.slot=p.x;w.slotZ=p.z;w.lodge=true;w.leisure=null
+      const t=w.spare?null:source(w,other)
+      f.nextLodge=now+18
+      if(t||w.spare){
+        if(t){w.phase='forage';w.tree=t.id;w.chase=0}
+        else{w.phase='carry';w.spare=false}
+        return true
+      }
+      w.lodge=false;w.slotZ=null
+    }
+    const cwork=f.canal
+    if(cwork&&!cwork.done&&now>=f.nextCutting&&
+       !workers.some(a=>a.phase==='canal'&&territory.get(a)===f)){
+      w.phase='canal';w.leisure=null;w.timer=4
+      return true
+    }
+    return false
+  }
+  function lodge(w,f,dt){
+    const p=f.home
+    if(!territory.safe(p)||winter()){
+      w.spare=true;idle(w,4);return
+    }
+    if(!approach(w,p.ex,p.ez,.08,dt))return
+    if(w.phase==='carry'){w.phase='build';w.timer=4}
+    w.angle=atan2(p.z-w.z,p.x-w.x)
+    if((w.timer-=dt)>0)return
+    p.loads++
+    f.nextLodge=territory.time+23
+    idle(w,3)
+    // Pack the bank facing the lodge. Take the mud and place it in
+    // one transaction, without filling the submerged approach.
+    if(p.loads%3===0&&hydro.dig&&!hydro.iced?.(p.ex,p.ez)){
+      const q=hydro.dig(p.ex,p.ez,.58,.021)
+      if(q>0){
+        const before=ground(p.x,p.z)
+        hydro.drop(p.x,p.z,.8,q,hydro.lastSoil)
+        p.base+=ground(p.x,p.z)-before
+        return true
+      }
+    }
+  }
+  function next(w,other,dt,threats){
     w.walking=false
+    const f=territory.get(w),cache=f.cache,p=f.home
+    if(retreat(w,f,threats,dt))return
+    if(w.age!=null&&w.age<helperAge){
+      const a=territory.time*.11
+      const at=p&&hypot(other.x-p.ex,other.z-p.ez)>4?{x:p.ex,z:p.ez}:other
+      approach(w,at.x+cos(a)*.67,at.z+sin(a)*.67,.24,dt*.6)
+      return
+    }
+    if(w.phase==='kit')idle(w,2)
+    if(w.phase==='canal'){
+      const c=f.canal
+      if(!c||winter()){idle(w,2);return}
+      const q=c.route[c.index]
+      if(approach(w,q.x,q.z,.23,dt)&&(w.timer-=dt)<=0){
+        idle(w,2);f.nextCutting=territory.time+19
+        return territory.cut(f)
+      }
+      return
+    }
+    if(w.phase==='den'){homeJob(w,other,f,dt);return}
+    if(w.lodge&&(w.phase==='carry'||w.phase==='build'))return lodge(w,f,dt)
+    if(w.route!=null&&w.route>=0&&f.canal){
+      const q=f.canal.route[w.route]
+      if(!q||depth(q.x,q.z)<.06)w.route=null
+      else if(approach(w,q.x,q.z,.2,dt))w.route--
+      return
+    }
     if(w.avoid && (w.cooldown-=dt)<=0)w.avoid=null
     if(w.phase==='feed'){
       if(!cache?.loads||!winter()||depth(cache.x,cache.z)<.09){idle(w,2);return}
@@ -475,10 +672,11 @@ export function makeColony(hydro,timber,sticks) {
         if(w.leisure)downtime(w,other,dt)
         return
       }
-      if(w.task<0&&winter()&&cache?.loads&&nextMeal<=0&&depth(cache.x,cache.z)>.09){
-        w.phase='feed';w.timer=5;w.leisure=null;nextMeal=116
+      if(w.task<0&&winter()&&cache?.loads&&f.nextMeal<=0&&depth(cache.x,cache.z)>.09){
+        w.phase='feed';w.timer=5;w.leisure=null;f.nextMeal=116
         return
       }
+      if(w.task<0&&homeJob(w,other,f,dt))return
       if(w.task<0&&stock(w,other))return
       if(w.task<0 && !task(w,other)){
         w.timer=1.5
@@ -497,12 +695,13 @@ export function makeColony(hydro,timber,sticks) {
       w.leisure=null;w.phase='forage'
     }
     if(w.storing&&w.phase==='carry'){
+      if(!cache){w.spare=true;idle(w,1);return}
       if(approach(w,cache.x,cache.z,.25,dt)){
-        cache.loads++;nextCut=65;idle(w,2)
+        cache.loads++;f.nextCut=65;idle(w,2)
       }
       return
     }
-    const d=w.storing?null:dams[w.task]
+    const d=w.storing||w.lodge?null:dams[w.task]
     if(d?.log){
       if(d.complete&&w.patch==null){
         if(w.phase==='carry'||w.phase==='weave')w.spare=true
@@ -512,18 +711,18 @@ export function makeColony(hydro,timber,sticks) {
       if(!sites.has(w.log)&&!reserve(w,other,d,true)){idle(w,.3);return}
     }
     if(w.phase==='carry'){
-      if(approach(w,w.slot,d.z,.44,dt))return place(w)
+      if(approach(w,w.slot,w.slotZ??d.z,.44,dt))return place(w)
       return
     }
     const tree=timber.byId.get(w.tree)
     if(!tree || tree.state==='held' || tree.harvest>=1 || nearby(w,tree)===Infinity ||
-       (d&&!d.log && d.crest-ground(w.slot,d.z)<.04)){
+       (d&&!d.log && d.crest-ground(w.slot,w.slotZ??d.z)<.04)){
       idle(w,.3)
       return
     }
     if(tree.state==='rooted'){
-      const partnerCut=other.tree===tree.id && (other.phase==='gnaw' ||
-        (other.phase==='forage' && (w.phase==='wait' || w.side>0)))
+      const partnerCut=workers.some(a=>a!==w&&a.tree===tree.id&&(a.phase==='gnaw'||
+        (a.phase==='forage'&&workers.indexOf(a)<workers.indexOf(w))))
       if(partnerCut && w.phase!=='gnaw'){
         w.phase='wait'
         approach(w,tree.a.x,tree.a.z,1.52+tree.radius,dt)
@@ -541,28 +740,38 @@ export function makeColony(hydro,timber,sticks) {
     if(tree.state==='falling'){w.phase='wait';return}
     if(tree.state==='loose')gather(w,other,tree,dt)
   }
-  function advance(dt){
+  function advance(dt,threats=[]){
     if(!timber || dt<=0)return false
     if(!surveyed && scan>0)refreshSites()
     let dirty=false
     const n=Math.ceil(dt/.125),step=dt/n
     for(let j=0;j<n;j++){
-      scan-=step
-      nextMeal=max(0,nextMeal-step);nextCut=max(0,nextCut-step)
+      scan-=step;if(territory.tick(step))dirty=true
       if(scan<=0){scan=5;chooseWork()}
-      for(let i=0;i<2;i++)if(next(workers[i],workers[1-i],winter()?step*(cache?.loads?.55:.32):step))dirty=true
+      const hour=(9+(hydro.climate?.time??0)/1800)%24
+      const twilight=abs(hour-6)<1.8||abs(hour-19)<1.8
+      for(const w of workers){
+        const f=territory.get(w)
+        const other=workers.find(a=>a!==w&&territory.get(a)===f)??w
+        const speed=winter()?(f.cache?.loads?.55:.32):f.home?(twilight?1:.76):1
+        if(next(w,other,step*speed,threats))dirty=true
+      }
     }
     return dirty
   }
-  function state(){return {scan,work,cache:cache&&{...cache},nextMeal,nextCut,workers:copy(workers),dams:copy(dams)}}
+  function state(){
+    const {cache,nextMeal,nextCut}=families[0]
+    return {scan,work,cache:cache&&{...cache},nextMeal,nextCut,territories:territory.state(),
+      workers:copy(workers),dams:structuredClone(dams)}
+  }
   function restore(saved){
     surveyed=false
     if(saved){
       scan=saved.scan;work=saved.work
-      cache=saved.cache?{...saved.cache}:null;nextMeal=saved.nextMeal||0;nextCut=saved.nextCut||0
+      territory.restore(saved)
       workers.splice(0,workers.length,...copy(saved.workers))
       for(const w of workers)delete w.branches // obsolete per-worker inventory
-      dams.splice(0,dams.length,...copy(saved.dams))
+      dams.splice(0,dams.length,...structuredClone(saved.dams))
     }else if(sticks.length){
       // Older saves have a single fixed dam and no job records. Keep its
       // deposited material and let the next survey find unfinished sections.
@@ -571,5 +780,6 @@ export function makeColony(hydro,timber,sticks) {
         complete:false,loads:sticks.length,repairs:0})
     }
   }
-  return {advance,workers,dams,state,restore,get food(){return cache?.loads||0}}
+  return {advance,workers,dams,state,restore,families,ruins:territory.ruins,
+    get food(){return families.reduce((n,f)=>n+(f.cache?.loads||0),0)}}
 }

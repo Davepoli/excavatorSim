@@ -396,3 +396,32 @@ nav{scale:.66}
   #damPanel{top:46px;scale:.68}
   #hud.inspecting #map{display:none}
 }
+
+#season.dry{color:#ffcb6b}
+#hud.monitoring :is(#mission,#observe,#probe,.workPin,.sourcePin,#drive,#flow){display:none}
+#pondPanel{z-index:3;top:var(--edge);left:var(--edge);width:280px;padding:15px 17px;
+  background:linear-gradient(135deg,#13231ff7,#101a1aed);font-size:13px;font-weight:550;line-height:1.35;
+  transform-origin:top left;pointer-events:auto;max-height:91vh;overflow:auto}
+#pondPanel .line{justify-content:space-between}
+#pondPanel .eyebrow{text-transform:uppercase;letter-spacing:.16em}
+#pondPanel h2{text-transform:none;color:#9fe9f8;font-size:29px;margin:6px 0}
+#pondPanel dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-block:var(--rim);padding:11px 0;margin:11px 0}
+#pondPanel dt,#pondWindow{font-size:12px;color:#c5d5cf}
+#pondPanel dd{margin:2px 0 0;font-size:14px;font-weight:650}
+#pondPanel p{color:#dce7e1;font-size:12px;line-height:1.45;margin:10px 0 0}
+#pondPanel #pondData svg{color:#8fe3f2;width:100%;height:42px;margin:5px 0 0}
+#pondClose{width:29px;height:29px;margin:-5px -5px -5px 0;border-radius:8px;border:var(--rim)}
+#pondClose svg{width:16px}
+#pondFocus{margin-top:11px;padding:7px;width:100%;border-radius:8px;font-weight:650;border:var(--rim)}
+@media(max-width:980px),(max-height:730px){#pondPanel{scale:.85;max-height:108vh}}
+@media(max-width:930px){#tools #pondMap{position:absolute;right:0;bottom:47px}}
+@media(max-width:780px){#tools #pondMap{right:435px}#pondPanel{scale:.75}}
+@media(max-width:640px),(max-height:580px){
+  #pondPanel{scale:.68;top:52px;max-height:calc(140vh - 76px)}
+  #hud.monitoring :is(#notifications,#springs,#map){display:none}
+}
+@media(max-width:640px){#tools #pondMap{right:95px;bottom:94px}}
+
+#activity{white-space:normal;width:max-content;max-width:92vw;line-height:1.35}
+#observe #nextBeaver{color:#98e6f4;border-left:var(--rim);border-radius:0;text-transform:none}
+@media(max-width:640px){#forecast #season.dry{max-width:62px;line-height:1.16}}
