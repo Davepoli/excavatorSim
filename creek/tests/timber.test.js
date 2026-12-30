@@ -42,6 +42,8 @@ test('brief floods recede, sustained flooding causes failure and species respond
     else{
       assert.equal(t.state,'rooted')
       for(let i=0;i<78;i++)sim.step(1)
+      assert.equal(t.state,'rooted')
+      for(let i=0;i<10;i++)sim.step(1)
       assert.equal(t.state,'loose')
     }
   }
@@ -117,4 +119,26 @@ test('stripping a crown shortens the floating body to the bare stem, also after 
   loaded.restore(sim.state())
   loaded.step(.3)
   assert.ok(Math.abs(log.a.distanceTo(log.b)-3.67)<1e-6)
+})
+
+test('gradual scour leaves a little more support than an equivalent fresh cut',()=>{
+  const h=terrain(),sim=new Timber(h),t=tree(sim)
+  h.ground=()=>-.28
+  h.erosion={change:new Float32Array(N*N).fill(-.28)}
+  sim.inspect(t,0)
+  assert.equal(t.state,'rooted')
+  assert.ok(t.loss>.85)
+  h.erosion.change.fill(0)
+  sim.inspect(t,0)
+  assert.equal(t.state,'falling')
+})
+test('fully submerged intact roots accumulate stress more slowly and recover on drainage',()=>{
+  const h=terrain(),sim=new Timber(h),t=tree(sim,'pine')
+  h.depth=()=>.5
+  sim.inspect(t,19)
+  assert.equal(t.state,'rooted')
+  assert.ok(Math.abs(t.waterStress-1/1.12)<1e-6)
+  h.depth=()=>0
+  sim.inspect(t,40)
+  assert.equal(t.waterStress,0)
 })

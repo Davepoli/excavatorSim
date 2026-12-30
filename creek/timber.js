@@ -1,5 +1,5 @@
 import {Vector3 as V, MathUtils} from 'three'
-import {N,S,channel} from './hydro.js'
+import {N,S,channel,sample} from './hydro.js'
 import {findPairs,solvePairs} from './logContact.js'
 import {brushSupport,logDams} from './logDams.js'
 const clamp=MathUtils.clamp,half=(N-1)/2,bound=half*S-1
@@ -51,11 +51,18 @@ export class Timber {
     this.byId.set(id,body)
     return body
   }
+  unsupported(x,z,cut){
+    if(cut<=0||!this.h.erosion?.change)return cut
+    // Root fibres bridge a small part of a gradually scoured surface.
+    // The sediment grid clears when a bucket recuts this location.
+    const scour=max(0,-sample(this.h.erosion.change,x,z))
+    return cut-min(.035,.1*min(cut,scour))
+  }
   inspect(t,elapsed){
     let lack=0,flood=0,dx=0,dz=0
     const base=t.a
     for(const s of t.support){
-      const cut=s.y-this.h.ground(s.x,s.z)
+      const cut=this.unsupported(s.x,s.z,s.y-this.h.ground(s.x,s.z))
       const broken=clamp((cut-.035)/(.41+t.radius*.46),0,1)
       const saturation=clamp((this.h.depth(s.x,s.z)-.18)/.27,0,1)
       lack+=s.w*broken;flood+=s.w*saturation
@@ -64,13 +71,13 @@ export class Timber {
     }
     t.bias.set(dx,0,dz)
     // Young trees can join the simulation after the soil was already cut.
-    const gap=base.y-this.h.ground(base.x,base.z)
+    const gap=this.unsupported(base.x,base.z,base.y-this.h.ground(base.x,base.z))
     t.loss=clamp(max(lack*1.94+hypot(dx,dz)*.55,(gap-.07)/.43),0,1)
     // Sustained inundation matters. Riparian species tolerate it for longer.
-    const endurance={pine:19,alder:39,willow:95,forage:155}[t.species]||33
+    const endurance=1.12*({pine:19,alder:39,willow:95,forage:155}[t.species]||33)
     // A wet shoreline isn't enough to topple a tree. Most of the root plate
     // needs to be deeply inundated. Old stumps can still be dug or pried out.
-    const drowning=t.kind==='stump'?0:clamp((flood-.54)/.42,0,1)
+    const drowning=t.kind==='stump'?0:clamp((flood-.57)/.40,0,1)
     t.waterStress=clamp(t.waterStress+elapsed*(drowning>0?drowning/endurance:-.028),0,1)
     t.strain=max(0,t.strain-elapsed*.06)
     const damage=t.loss+t.waterStress+.82*t.notch+t.strain
