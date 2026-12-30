@@ -37,6 +37,18 @@ Click the clock or press **U** to see air temperature, the next two events and t
 - Dry ground absorbs water into its pores. Once the ground is wet, a little water can still percolate through the top 60 cm beneath a pond. Deeper pools over sand or gravel lose more. A buried clay layer, a packed liner or a high water table slows the loss. This extra downward flow adds less than 1 mm of loss in a 20-minute season, even over gravel. Water draining near a hillside spring can recharge its reserve.
 - Press **V** and hover over the ground or a pond. Soil moisture is the fraction of the shallow store that is full. The loss rate is evaporation plus seepage in millimetres per simulated hour, measured over the last soil update. It excludes incoming rain, currents, spring flow and losses to the special gravel beds.
 
+### Following winter conditions
+
+Use **V** over dry land to read ground frost and loose snow. Wind moves snow into hollows and the lee of obstacles. Drive forward with the 308 blade in **Grade** or **Push** to move loose snow into a windrow. That patch releases more meltwater in spring. A thick blanket insulates the ground, so a nearby bare patch can be harder to dig. Frozen soil reduces the bite of the 308 more than the 330F. During thaw, wet cuts slump more readily and tracks lose grip.
+
+Ducks move to open pools or leave if there is nowhere to land. Eagles need open water for a fishing pass. In autumn a beaver carries cuttings to a nearby pool. Follow the colony to see the stored load count. In winter the pair slows down, feeds from its cache and concentrates on repairs.
+
+### Following groundwater
+
+Press **V** and hover over the bank. **Water table** measures depth below the local bed or height above it. **Below ground** shows the net lateral movement into or out of this cell. **Groundwater inflow** is the part that actually reaches the surface. Rates are in millimetres per simulated hour, sampled about every four simulated seconds.
+
+Try two hillside ponds after rain. Compact clay over one pond and leave the other permeable. Inspect a downslope cut again after the weather clears. A new seep needs both stored water and enough pressure to reach the cut. A lining can protect the surface pond while reducing recharge below. The two tracked springs retain their dedicated catchments. Smaller seeps can form elsewhere without adding map markers.
+
 ### Trying the winter preview
 
 Open [High Valley in winter](http://127.0.0.1:8173/?expert&compact&winter) in a new tab. Hold **W** to drive the 308 into the shallow frozen pool just ahead. The blizzard starts after 20 simulated seconds, about 40 seconds at the default 0.5×. Use **M** for sound. Remove `compact` from the address to test the 330F. The preview pool is only added to a fresh High Valley winter start. Loading a save restores its terrain and calendar.
@@ -64,6 +76,8 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | 5 | Toggle Pile and Spread with soil loaded |
 | 6 | Enter survey and toggle the clay overlay |
 | 7 | Inspect stressed sections of earth and timber dams, or close inspection |
+| 8 | Enter manual thumb mode or switch back to assisted timber |
+| Space in thumb mode | Close or open the jaws |
 | W / S, A / D | Drive and turn the tracks |
 | U | Open the weather forecast |
 | Q / E | Swing the upper carriage |
@@ -134,6 +148,15 @@ To push a loose log, lower the bucket beside it and tap **Q** or **E**. Push nea
 
 Use **V** then **L** for an overhead view of reachable trees. Click an amber trunk or stump to uproot it. Once it settles, click a mint marker to hook it. Rotate with **J / K**, then click a destination to place it or press **Space** to release. The translucent preview shows how the trunk will sit over the terrain or a pile before it settles. Red means the target is out of reach. Trees lose support after excavation or sustained flooding. Wetland species tolerate longer floods.
 
+### Using the hydraulic thumb
+
+1. Empty the bucket and press **8**, or select **Timber → Thumb**. Both machines have the attachment. Use **R/F** for the boom, **T/G** for the stick, **Y/H** to angle the bucket and **Q/E** to swing.
+2. Position the open jaws around a loose log, fork or rock. A green ring marks a piece between the jaws. Press **Space**, click or choose **Close**. If the thumb closes empty, open it and approach again.
+3. Lift slowly and use **J/K** to turn the load. A heavy trunk held near one end can slip. Try a central grip or use the 330F. Lower the load and press **Space** to release. A dropped fork can drift into a gap. Rocks placed near the ends of a log help brace it.
+4. Press **8** to return to assisted placement or **L** to leave Timber mode. Release the load before changing machines.
+
+The grip checks the space between the bucket and tines. The attachment uses a simplified weight and leverage estimate. Logs use the timber contact solver. Released forks resume floating or sliding, and stones settle onto the terrain. Individual teeth and rocks do not have full rigid-body contact.
+
 ### Building a log dam
 
 1. Use **Grade** on the CAT 308 and drive forward with **W** to gather several trunks. A straight push through the middle keeps them together.
@@ -169,6 +192,8 @@ The launcher prints the database location on startup. To back up all disk saves,
 You can select a different file with `npm start -- --database "/absolute/path/to/saves.sqlite"`. Keep it outside the repository. A fresh clone uses the existing per-user database on that computer.
 
 #### Save compatibility
+
+Version 12 adds local snow distribution, soil frost and thaw, beaver food stores, thumb loads, placed rocks and mobile groundwater. Older saves distribute their existing snow evenly and start with no extra frost, food or groundwater reserves. Recharge begins as you play. No old excavation or flooding is replayed. Saved trees retain their current stress. Deep flooding now takes about 12% longer to topple intact trees, while gradual scour has a slightly smaller effect on their support.
 
 Version 11 saves preserve local saturation, wear, timber movement history, repair cooldowns and the selected dam inspection point. Versions without those records start with zero wear. The first survey uses the saved terrain, logs and water levels. Existing soil records keep their composition. Loading does not apply damage for earlier seasons or time spent away.
 
@@ -222,7 +247,7 @@ Select **Eagle**, **Ducks** or **Beavers** below the objective as each species a
 
 The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. Light showers deliver 2.7–4.2 mm in spring and 2–3.6 mm in autumn. In those seasons thunderstorms bring 8–15 mm and rare heavy storms bring 24–38 mm. Summer has the lower amounts described above. Snow storage is a valley-wide water equivalent. These are accelerated gameplay settings. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
 
-The shallow soil store varies from 3 mm in bedrock to 34 mm in peat. Topsoil holds 14 mm. This store drains gradually and can contribute to nearby spring reserves. Other deep drainage leaves the model. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. Each half-metre cell tracks vertical material contacts and up to ten separate deposits. Further deposits combine the oldest two by volume. Excavation, grading and bank collapse move mixtures. Suspended erosion products become fine silt. Compaction changes resistance without shrinking the grid. The model approximates vertical seepage and local spring recharge. A connected groundwater network remains on the roadmap.
+The shallow soil store varies from 3 mm in bedrock to 34 mm in peat. Topsoil holds 14 mm. This store drains gradually and can contribute to nearby spring reserves. Water entering the shallow aquifer can travel to adjacent cells, return to the surface or drain out of the model slowly. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. Each half-metre cell tracks vertical material contacts and up to ten separate deposits. Further deposits combine the oldest two by volume. Excavation, grading and bank collapse move mixtures. Suspended erosion products become fine silt. Compaction changes resistance without shrinking the grid. A single connected mobile layer sits above a terrain-derived datum. The two original springs retain local reserves and regional supply. This simplified model does not resolve fractures, deep aquifers or underground tunnels.
 
 The sediment model moves one class of fine soil with the same currents as the water. A small background supply enters upstream. Fast water and drops can detach more soil, especially from bare cuts. Each local change in bed height adds or removes the corresponding volume in suspension. Fines settle in slow water, gradually raising pond beds. A renewed current can lift them again. The model approximates erosion resistance from the original flow, vegetation and depth of scour. Rates are tuned for gameplay. Brief clouds around the tracks and bucket are visual effects.
 
@@ -243,7 +268,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. damStability.js and timberStress.js track loaded sections, and damSurvey.js displays them. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. damStability.js and timberStress.js track loaded sections, and damSurvey.js displays them. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, groundwater.js routes recharge, winterGround.js handles snow and frost, thumb.js handles manual gripping, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

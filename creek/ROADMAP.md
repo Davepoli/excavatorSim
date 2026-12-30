@@ -7,9 +7,9 @@ The goal is a landscape that continues evolving while you work on the next creek
 | Priority | Feature | Status | Difficulty |
 |---|---|---|---|
 | 1 | Dam stability and progressive failures | In main | High |
-| 2 | Winter wildlife and frozen ground | Refinement planned | Medium |
-| 3 | Hydraulic thumb and improved timber handling | Planned | Medium |
-| 4 | Connected groundwater | Local recharge implemented | Very high |
+| 2 | Winter wildlife and frozen ground | Playable on feature branch | Medium |
+| 3 | Hydraulic thumb and improved timber handling | Playable on feature branch | Medium |
+| 4 | Connected groundwater | Connected shallow layer on feature branch | Very high |
 | 5 | Advanced beaver colonies and lodges | Basic colonies and repairs implemented | High |
 | 6 | Living food chain | Birds and beavers implemented | High |
 | 7 | Multi-year forest succession | Early regrowth implemented | High |
@@ -17,9 +17,11 @@ The goal is a landscape that continues evolving while you work on the next creek
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
-## Next three steps
+## Three steps on the current branch
 
-Work in this order on `codex/winter-thumb-groundwater`. Keep each step playable with older valleys. Never charge for time spent away or simulate missed seasons on load.
+These three steps are playable on `codex/winter-thumb-groundwater`. Version 12 saves preserve the new state. Older valleys keep their water, terrain, weather and dam wear. No time passes while a valley is closed. Advanced beaver colonies and lodges come next after playtesting.
+
+**Tree stability** — A tree with fully submerged, intact roots now takes about 12% longer to fall. Roots bridge 10% of gradual local scour, up to 3.5 cm. Fresh excavation keeps its full effect.
 
 ### 1. Winter wildlife, snow and frozen ground
 
@@ -55,7 +57,7 @@ Later refinements include sorting sediment by grain size, undercut bank failures
 - Show upstream and downstream levels, remaining height before overflow, estimated leakage, active scour, material condition and weak points in a dam inspection view.
 - Test short floods, prolonged overflow, reinforced crests and repairs over several seasons. Check water and soil conservation, tilted side creeks, old saves and resuming mid-failure.
 
-**Remaining refinements** — Test more dam shapes, especially wide terraces and adjoining ponds. The current model samples local sections across raised fill and individual handled logs. It estimates through-flow and gradual surface loss. A full groundwater network, underground cavities and interlocking timber joints remain future work.
+**Remaining refinements** — Test more dam shapes, especially wide terraces and adjoining ponds. The current model samples local sections across raised fill and individual handled logs. It estimates through-flow and gradual surface loss. Deeper aquifers, underground cavities and interlocking timber joints remain future work.
 
 ## 1. Erosion and sedimentation
 
@@ -80,7 +82,7 @@ Water can erode the foot of a dam and leave a local breach. The game accelerates
 - Create smaller secondary dams to maintain swimming depth.
 - Dig transportation canals to reach distant trees.
 - Prefer nearby suitable trees and available fallen branches.
-- Store food underwater for winter.
+- Autumn food caching and winter feeding are playable on the feature branch. Add visible submerged food piles near lodges.
 - Become more active around dusk and dawn.
 - Temporarily retreat when the excavator approaches.
 - Abandon unsuitable territory.
@@ -94,8 +96,8 @@ Real beavers also reinforce dams using differently oriented branches and concent
 
 **Next steps**
 
-- Model groundwater moving between neighbouring cells with a delay. A pond that leaks into permeable ground could feed a spring downslope days later.
-- Track the water table under both banks. Let a pond gain water from the ground or lose it depending on the difference in water levels.
+- The feature branch moves recharge between neighbouring cells. Survey shows local table depth, lateral exchange and return flow. Test the delay between filling a hillside pond and seeing a seep emerge below.
+- Add a second, deeper aquifer and compare the effect of long dry spells on both banks.
 - Separate a bare logging clearing from the compacted paths through it. Let roots restore pore space over time, and account for water consumed by trees.
 - Show a pond's net gain or loss over time, separating inflow, overflow, seepage and evaporation. Test the same pit through repeated storms and droughts.
 - Keep changes slow enough to work on another creek without returning to a suddenly empty pond. Compare an isolated, dry pit with a shaded pond and a spring-fed pool over an entire season.
@@ -113,7 +115,7 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 4. More realistic excavator physics
 
-**Partly implemented** — Tracks react to slopes, moisture and ice. Bucket resistance depends on materials. The 308 blade pushes timber and grades soil. Timber mode assists with lifting. Prioritize a physical hydraulic thumb for gripping, rotating and placing trunks, rocks and branches.
+**Partly implemented** — Tracks react to slopes, moisture and ice. Bucket resistance depends on materials. The 308 blade pushes timber and grades soil. Timber mode assists with lifting. The feature branch adds an articulated hydraulic thumb on both machines. Press **8** to switch between manual gripping and assisted Timber mode.
 
 - Individual continuous tracks with suspension and terrain contact.
 - Sliding sideways on steep muddy slopes.
@@ -121,10 +123,10 @@ You could eventually create a new spring somewhere completely unexpected through
 - Machine rocking while lifting heavy loads.
 - Reduced hydraulic speed under heavy loads.
 - Ability to use the bucket to pull yourself out of mud.
-- Functional hydraulic thumb attachment for gripping logs, rocks and branches.
+- Improve contact between the individual thumb teeth and irregular loads. The first version uses a grip region and an estimated load limit.
 - Different buckets for grading, trenching and excavation.
 
-**The hydraulic thumb would be especially useful now that timber construction is possible.**
+**Playtest** — Brace the ends of a trunk with placed rocks and compare its dam inspection readings before and after the lift.
 
 ## 5. Different underground materials
 
@@ -134,7 +136,7 @@ You could eventually create a new spring somewhere completely unexpected through
 - The bucket keeps its mixture during excavation, transport, placement and saves. **5** switches between piling and spreading. Purity, thickness and compaction determine the local seal.
 - Wet pond beds now allow slow vertical seepage through the top 60 cm. Sand and gravel drain more freely than clay. The water table, pond depth and packing affect the rate.
 - Water can still evaporate or escape through a gap. Fine sediment gradually seals a bed. Recutting or scouring it exposes the underlying material.
-- Future work includes tracking individual sediment grain sizes in moving water and delayed lateral seepage between cells.
+- Future work includes tracking individual sediment grain sizes in moving water and water movement across multiple aquifer depths.
 
 | Material | Excavation | Water retention |
 |---|---|---|
@@ -164,7 +166,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
-### Winter refinements
+### Winter refinements on the feature branch
 
 - Keep ducks on open water and give eagles clear fishing lanes. Let beavers use winter food caches and reduce construction under thick ice.
 - Freeze exposed soil gradually, raising bucket resistance until thaw. Let snow insulate the ground.
