@@ -13,7 +13,7 @@ async function disk(method,id,body){
   const response=await fetch('/api/saves'+(id?'/'+id.slice(3):''),{
     method,headers,body,cache:'no-store',mode:'same-origin',redirect:'error'
   })
-  if(!response.ok)throw Error('Save request failed ('+response.status+')')
+  if(!response.ok)throw Object.assign(Error('Save request failed ('+response.status+')'),{status:response.status})
   return id && method==='GET'?decodeSave(await response.text()):response.json()
 }
 
@@ -50,9 +50,13 @@ async function access(stores,mode,run){
     tx.oncomplete=()=>resolve(req.result)
   })
 }
+class SnapshotError extends Error {}
 export async function saveGame(meta,data,target=null){
   if(diskId(target)||(target===null&&onDisk)){
-    const {id}=await disk(target?'PUT':'POST',target,encodeSave({meta,data}))
+    let body
+    try{body=encodeSave({meta,data})}
+    catch(cause){throw new SnapshotError('Unable to encode the valley',{cause})}
+    const {id}=await disk(target?'PUT':'POST',target,body)
     if(!diskId(id)||(target&&target!==id))throw Error('Missing local save ID')
     return id
   }
@@ -178,12 +182,24 @@ export function saveMenu({snapshot,back,finish}){
     const local=target===null?onDisk:diskId(target)
     $('saveNow').disabled=$('saveBack').disabled=name.disabled=true
     notice.textContent='Saving…'
+    let prepared=false
     try{
       const {meta,data}=snapshot()
+      prepared=true
       active=await saveGame({...meta,name:title,date:Date.now()},data,target)
-      finish(title,local)
-    }catch{notice.textContent=local?'Could not save to disk. Check the local server and available space.':'Could not save this valley. Check available space and browser storage access.'}
-    finally{busy=false;$('saveBack').disabled=name.disabled=false;name.oninput()}
+    }catch(error){
+      console.error('Valley save failed',error)
+      notice.textContent=!prepared||error instanceof SnapshotError?
+        'Could not prepare the valley for saving. Keep this tab open. Your previous saves are unchanged.':
+        !local?'Could not save in this browser. Check available space and storage permissions.':
+        error.status===404?'This slot is missing. Enter a name to save a new copy.':
+        error.status===413?'This valley exceeds the 32 MiB disk save limit. Keep this tab open.':
+        error.status===400?'The server rejected the snapshot. Your previous saves are unchanged.':
+        error.status?'Disk save failed (HTTP '+error.status+'). Keep this tab open and check the local server.':
+        'Could not reach the local save server. Keep this tab open and retry when it is running.'
+      return
+    }finally{busy=false;$('saveBack').disabled=name.disabled=false;name.oninput()}
+    finish(title,local)
   }
   function element(tag,text,cls){
     const node=document.createElement(tag)

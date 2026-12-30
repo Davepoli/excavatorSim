@@ -71,6 +71,24 @@ def snapshot(raw):
     return catalogue, encode(data)
 
 
+def game_page():
+    # Version transitive imports as well as the entry point. Reloading game.js
+    # alone can leave a cached woodTools.js with an incompatible save API.
+    html = (ROOT / 'index.html').read_text(encoding='utf-8')
+    before, tag, tail = html.partition('<script type="importmap">')
+    config, end, after = tail.partition('</script>')
+    imports = json.loads(config)
+    for path in ROOT.glob('*.js'):
+        if re.fullmatch(r'[A-Za-z0-9_-]+[.]js', path.name):
+            name = './' + path.name
+            imports['imports'][name] = f'{name}?v={path.stat().st_mtime_ns}'
+    entry = imports['imports']['./game.js']
+    css = (ROOT / 'style.css').stat().st_mtime_ns
+    before = before.replace('href="style.css"', f'href="style.css?v={css}"')
+    after = after.replace('src="game.js"', f'src="{entry}"')
+    return (before + tag + encode(imports) + end + after).encode('utf-8')
+
+
 class Handler(SimpleHTTPRequestHandler):
     timeout = 30
 
@@ -90,7 +108,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return None
         if self.path.partition('?')[0] in ('/', '/index.html'):
-            html = (ROOT / 'index.html').read_bytes().replace(b'<head>', b'<head>\n' + MARKER, 1)
+            html = game_page().replace(b'<head>', b'<head>\n' + MARKER, 1)
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')

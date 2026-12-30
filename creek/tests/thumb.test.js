@@ -42,6 +42,21 @@ function rig(kind,compact=false,r=.15,offset=0){
   return {op,h,timber,item,thumb,step}
 }
 
+test('a save without thumb data loads with empty jaws and can be saved again',()=>{
+  for(const missing of [undefined,null]){
+    const {thumb,step}=rig('log',true)
+    thumb.restore(missing)
+    assert.equal(thumb.enabled,false)
+    assert.equal(thumb.held,null)
+    thumb.toggle()
+    step(1)
+    thumb.clamp()
+    step(35)
+    const saved=decodeSave(encodeSave(thumb.state()))
+    assert.equal(saved.held.kind,'log')
+  }
+})
+
 test('assisted timber closes the thumb around the log and reopens on release',()=>{
   const {op,thumb,timber}=rig('log')
   const tines=op.root.getObjectByName('Hydraulic thumb')

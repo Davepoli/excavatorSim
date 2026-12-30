@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdtemp,rm,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
@@ -35,6 +35,29 @@ async function withServer(database,run){
     try{await closed}finally{clearTimeout(force)}
   }
 }
+
+test('the local launcher versions both the entry point and the modules it imports',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'blackpine-launch-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  await withServer(join(dir,'saves.sqlite'),async request=>{
+    const page=await request('?expert&compact')
+    assert.equal(page.headers.get('cache-control'),'no-store')
+    const html=await page.text()
+    const {imports}=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1])
+    assert.equal(imports.three,'./node_modules/three/build/three.module.js')
+    for(const file of ['game.js','woodTools.js','thumb.js','saves.js','style.css']){
+      const {mtimeNs}=await stat(new URL('../'+file,import.meta.url),{bigint:true})
+      const versioned=file+'?v='+mtimeNs
+      if(file==='style.css')assert.ok(html.includes('href="'+versioned+'"'))
+      else assert.equal(imports['./'+file],'./'+versioned)
+      if(file==='game.js')assert.ok(html.includes('src="./'+versioned+'"'))
+      const asset=await request(versioned)
+      assert.ok(asset.ok)
+      assert.match(asset.headers.get('content-type'),file==='style.css'?/css/:/javascript/)
+      await asset.text()
+    }
+  })
+})
 
 test('SQLite restores the eroding bed and suspended sediment after a restart',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'blackpine-silt-'))

@@ -318,7 +318,7 @@ function act(x,z){
 function assist(){
   if(watching)return
   if(world.woodMode){
-    if(wood.thumb.enabled)wood.thumb.clamp()
+    if(wood.thumb?.enabled)wood.thumb.clamp()
     else if(timber.held&&!op.task)timber.release()
     else if(cursor.show){const pt=hit(cursor.x,cursor.y);wood.activate(ray.ray,pt)}
     return
@@ -337,9 +337,10 @@ function toggleTimber(){
 }
 $('timber').onclick=toggleTimber
 function toggleThumb(){
+  if(!wood.thumb){toast('Thumb unavailable · save your valley before reloading');return}
   if(!world.woodMode)toggleTimber()
   if(!world.woodMode||op.task)return
-  if(timber.held||wood.thumb.held){toast('Release the load first');return}
+  if(timber.held||wood.thumb?.held){toast('Release the load first');return}
   wood.thumb.toggle()
   wood.updateHUD()
 }
@@ -512,7 +513,7 @@ function equipment(){
     button.onclick=()=>{
       resume()
       if(small===!!op.compact)return
-      if(op.task||op.load||timber.held||wood.thumb.held||Math.abs(op.speed)>.025){
+      if(op.task||op.load||timber.held||wood.thumb?.held||Math.abs(op.speed)>.025){
         toast('Stop and empty the bucket before changing machines',3500)
         return
       }
@@ -574,7 +575,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:12,thumb:wood.thumb.state(),stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:12,thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
@@ -622,7 +623,7 @@ async function restoreOnStart(){
     won=data.version>=3&&data.won
     forest.syncSprings()
     forest.restoreBrush(data.brush);timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
-    wood.thumb.restore(data.thumb)
+    wood.thumb?.restore(data.thumb)
     erosion.restore(data.erosion)
     stability.restore(data.stability)
     sawCatch=timber.lodged>0;sawRepair=timber.packed>0
@@ -635,7 +636,7 @@ async function restoreOnStart(){
       observe(data.view.watching)
       ;({watchAngle,watchHeight,watchDistance}=data.view)
     }
-    if(timber.held||wood.thumb.enabled){world.woodMode=true;$('timber').classList.add('on')}
+    if(timber.held||wood.thumb?.enabled){world.woodMode=true;$('timber').classList.add('on')}
     if(data.guide&&!world.woodMode&&!op.compact){guide=true;$('guide').classList.add('on')}
     if(data.view?.dam&&mode===2&&!watching&&!guide&&!world.woodMode)
       damSurvey.open(survey.focus,data.view.dam)
