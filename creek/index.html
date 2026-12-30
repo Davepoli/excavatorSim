@@ -83,7 +83,32 @@
 <button class="glass" id="sound" title="Toggle sound (M)" aria-label="Toggle sound"><svg><use href="#muted"/></svg></button>
 <button class="glass" id="stop" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
 </nav>
-<div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden>beavers</button><button id="nextBeaver" hidden title="Follow the next beaver">Next beaver →</button></div>
+<div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden title="Watch beavers and inspect their colony" aria-controls="colonyPanel">Beavers</button><button id="nextBeaver" hidden title="Follow the next beaver">Next beaver →</button><button id="openColony" aria-controls="colonyPanel" hidden>Colony</button></div>
+<section class="glass" id="colonyPanel" hidden aria-label="Colony inspection">
+  <header class="line">
+    <span class="eyebrow">Colony inspection</span>
+    <button id="closeColony" aria-label="Hide colony inspection" title="Hide panel"><svg><use href="#close"/></svg></button>
+  </header>
+  <div class="line"><h2 id="lodgeStage"></h2><strong id="lodgeProgress"></strong></div>
+  <div class="bar" id="lodgeTrack"><i id="lodgeBar"></i></div>
+  <div class="line" id="lodgeLocation">
+    <span id="lodgeBearing"></span>
+    <button id="findLodge"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg><span>Find lodge</span></button>
+  </div>
+  <dl>
+    <div><dt>Entrance depth</dt><dd id="colonyDepth"></dd></div>
+    <div><dt>Winter stores</dt><dd id="colonyFood"></dd></div>
+    <div title="Estimated cuttings within 17 m of the entrance at the last survey"><dt>Nearby wood</dt><dd id="colonyWood"></dd></div>
+    <div title="Includes log barriers patched by this family"><dt>Dam sites</dt><dd id="colonyDams"></dd></div>
+  </dl>
+  <div id="colonyHabitat">
+    <div class="line"><span>Habitat</span><strong id="habitatStatus"></strong></div>
+    <p id="habitatHint"></p>
+  </div>
+  <div class="line" id="colonyFamily"><span id="familyTitle"></span><button id="nextFamily" hidden>Next family →</button></div>
+  <div id="colonyMembers" role="group" aria-label="Follow a family member"></div>
+</section>
+<div id="entrancePin" hidden aria-hidden="true"><svg><use href="#springIcon"/></svg><span></span></div>
 <button class="glass" id="activity" hidden></button>
 <div id="notifications"><div id="toast" role="status"></div><div id="prompt"></div><div id="springTip" class="glass" hidden></div></div>
 <button id="springs" class="glass" title="Restore a dry tributary (I)" hidden><svg id="springDrop"><use href="#springIcon"/></svg><svg id="springArrow" viewBox="0 0 24 24" hidden><path d="M12 2 4 21l8-5 8 5Z" fill="currentColor"/></svg><span id="springLabel">Springs</span></button>

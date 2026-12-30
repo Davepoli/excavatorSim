@@ -1,4 +1,4 @@
-import {makeTerritories,lodgeLoads,helperAge} from './territories.js'
+import {makeTerritories,lodgeLoads,helperAge,cacheLimit} from './territories.js'
 import { N, S, channel } from './hydro.js'
 
 const {abs,min,max,hypot,cos,sin,atan2,round} = Math
@@ -28,7 +28,7 @@ export function makeColony(hydro,timber,sticks) {
   // actual forage trips, using the same wood inventory as dam builders.
   function stock(w,other){
     const f=territory.get(w),p=f.home
-    if(w.side>0||f.nextCut>0||hydro.climate?.season!=='Autumn'||f.cache?.loads>=10)return false
+    if(w.side>0||f.nextCut>0||hydro.climate?.season!=='Autumn'||f.cache?.loads>=cacheLimit)return false
     if(workers.some(a=>a.storing&&territory.get(a)===f))return false
     f.nextCut=24
     if(p&&territory.safe(p)&&!f.cache?.loads)f.cache={x:p.ex,z:p.ez,loads:0}
@@ -780,6 +780,6 @@ export function makeColony(hydro,timber,sticks) {
         complete:false,loads:sticks.length,repairs:0})
     }
   }
-  return {advance,workers,dams,state,restore,families,ruins:territory.ruins,
+  return {advance,workers,dams,state,restore,families,ruins:territory.ruins,inspect:territory.inspect,
     get food(){return families.reduce((n,f)=>n+(f.cache?.loads||0),0)}}
 }

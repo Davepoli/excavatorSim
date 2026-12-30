@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { channel, N, S } from './hydro.js'
 import { Batch, foliageMaterial, roots } from './forest.js'
-import {lodgeLoads,helperAge,populationLimit} from './territories.js'
+import {lodgeLoads,helperAge,adultAge,populationLimit} from './territories.js'
 import { makeColony } from './beavers.js'
 import { treeThreshold } from './restoration.js'
 
@@ -405,7 +405,9 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     }
   }
 
-  const roofs=batch(brush,plantMat,360,'Lodge poles and winter stores',true)
+  // The wildlife camera fades vegetation between the lens and its target.
+  // The near half of a lodge is part of the subject, so keep its wood solid.
+  const roofs=batch(brush,supplies.material,360,'Lodge poles and winter stores',true)
   const mounds=batch(new T.SphereGeometry(1,12,7),mud.material,32,'Packed lodge walls',true)
   const doors=batch(new T.SphereGeometry(1,10,6),new T.MeshStandardMaterial({color:0x1b140c}),12,'Submerged lodge entrances')
   function renderHomes(){
@@ -422,11 +424,11 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       const n=p.loads/lodgeLoads*wear,r=.49+.57*n
       const height=.14+.72*n
       // Broad interwoven foot, converging radial rafters and a low mud core.
-      if(p.loads>=3)add(mounds,p.x,y+.035,p.z,0,0,r*.87,height*.86,r*.9)
+      if(p.loads>=3)add(mounds,p.x,y+.035,p.z,0,0,r*.82,height*.76,r*.85)
       for(let k=0;k<Math.ceil(p.loads*wear)*2;k++){
-        const a=k*2.4,f=k/(lodgeLoads*2),dist=r*(.74-.48*f)
-        add(roofs,p.x+cos(a)*dist,y+.075+height*(.18+.62*f),p.z+sin(a)*dist,
-          -a+(k%2?1.26:-.08),k%2?.1:-.59,1.14-.35*f,.76,.98)
+        const a=k*2.4,f=k/(lodgeLoads*2),dist=r*(.80-.56*f)
+        add(roofs,p.x+cos(a)*dist,y+.07+height*(.19+.66*f),p.z+sin(a)*dist,
+          -a+(k%2?1.37:-.08),k%2?.1:-.56,1.08-.33*f,.76,.91)
       }
       if(p.loads>=8)add(doors,p.x+.86*u*r,y-.015,p.z+.86*v*r,-Math.atan2(v,u),0,.19,.155,.235)
     }
@@ -455,15 +457,15 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         homes?homes+(homes===1?' lodge':' lodges'):'Scouting'}
   }
   let followed=0
-  function nextBeaver(){
-    followed=(followed+1)%colony.workers.length
+  function followBeaver(index){
+    if(stage>=2&&colony.workers[index])followed=index
     return watch()
   }
-  function watch(){
-    if(stage<2)return null
-    // Keep a single continuous camera target through every delivery.
-    const w=colony.workers[followed],{x,y,z}=pair[followed].position
-    const f=colony.families[w.family??0]
+  function nextBeaver(){
+    return followBeaver((followed+1)%colony.workers.length)
+  }
+  function beaverActivity(w,details=false){
+    const {x,z}=w
     const source=timberSim?.byId.get(w.tree)
     const labels={den:'Resting at the lodge',scout:'Testing a potential lodge site',migrate:'Finding a new home',
       canal:'Excavating a transport canal',build:'Weaving lodge walls',kit:'Following family',feed:'Feeding from the winter cache',idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
@@ -472,15 +474,47 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       carry:w.lodge?'Carrying lodge timber':w.storing?'Storing winter food':w.log?'Carrying brush to a log dam':colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches',
       weave:'Weaving branches into a gap',fetchMud:'Swimming upstream for mud',scoopMud:'Gathering wet sediment',
       carryMud:'Carrying mud to the log dam',pack:'Packing mud into the leak'}
-    const progress=source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
+    const progress=details&&source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
       ' · '+Math.round(source.harvest*source.yield)+'/'+source.yield+' loads':''
-    const activity=w.alarm?'Taking cover':labels[w.leisure||w.phase]+progress
+    return w.alarm?'Taking cover':(labels[w.leisure||w.phase]||'Exploring')+progress
+  }
+  const damCount=id=>colony.dams.filter(d=>d.loads>0&&!d.abandoned&&(d.owner??0)===id).length
+  function inspectColony(){
+    if(stage<2)return null
+    const report=colony.inspect(colony.workers[followed])
+    const members=[]
+    colony.workers.forEach((w,index)=>{
+      if((w.family??0)!==report.family)return
+      const role=w.age==null||w.age>=adultAge?'Adult':w.age>=helperAge?'Helper':'Kit'
+      members.push({index,role,activity:beaverActivity(w)})
+    })
+    return {...report,followed,members,dams:damCount(report.family)}
+  }
+  function nextFamily(){
+    const id=((colony.workers[followed].family??0)+1)%colony.families.length
+    return followBeaver(colony.workers.findIndex(w=>(w.family??0)===id))
+  }
+  function lodgeView(){
+    if(stage<2)return null
+    const f=colony.families[colony.workers[followed].family??0],p=f.home||f.candidate
+    if(!p)return null
+    const {x,z,ex,ez}=p
+    const y=hydro.ground(x,z)+max(.19+.15*p.loads/lodgeLoads,hydro.depth(x,z))
+    const activity=!f.home?'Potential lodge site':p.loads<lodgeLoads?
+      'Lodge site · '+p.loads+' / '+lodgeLoads+' loads':'Lodge'
+    return {x,y,z,ex,ez,ey:hydro.ground(ex,ez)+hydro.depth(ex,ez),family:f.id,
+      activity:'Family '+(f.id+1)+' · '+activity,dams:damCount(f.id)}
+  }
+  function watch(){
+    if(stage<2)return null
+    const w=colony.workers[followed],{x,y,z}=pair[followed].position
+    const f=colony.families[w.family??0],activity=beaverActivity(w,true)
     const status=f.relocating?'Relocating':f.shortage?'Habitat under stress':!f.home?'Scouting':
       f.home.loads<lodgeLoads?'Lodge '+f.home.loads+' / '+lodgeLoads:'Lodge established'
     const label=colony.families.length>1?'Family '+(f.id+1)+' · ':''
     const food=f.cache?.loads?' · '+f.cache.loads+' stored':''
     return {x,y,z,activity:label+activity+' · '+status+food,
-      dams:colony.dams.filter(d=>d.loads>0&&(d.owner??0)===f.id).length}
+      dams:damCount(f.id)}
   }
 
   function beaverHabitat(area){
@@ -665,6 +699,6 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     }
     return counts
   }
-  return {update,state,restore,watch,nextBeaver,colonyStatus,treeStatus,habitat,get workers(){return stage>=2?colony.workers:[]},syncTimber,
+  return {update,state,restore,watch,nextBeaver,followBeaver,nextFamily,inspectColony,lodgeView,colonyStatus,treeStatus,habitat,get workers(){return stage>=2?colony.workers:[]},syncTimber,
     get stage(){return stage},get growing(){return growing()}}
 }

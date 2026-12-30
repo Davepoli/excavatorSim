@@ -10,7 +10,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 2 | Winter wildlife and frozen ground | In main | Medium |
 | 3 | Hydraulic thumb and improved timber handling | In main | Medium |
 | 4 | Connected groundwater | Shallow layer in main | Very high |
-| 5 | Advanced beaver colonies and lodges | Three phases and pond monitor on feature branch | High |
+| 5 | Advanced beaver colonies and lodges | Three phases and pond monitor in main, colony inspection on feature branch | High |
 | 6 | Living food chain | Birds and beavers implemented | High |
 | 7 | Multi-year forest succession | Early regrowth implemented | High |
 | 8 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
@@ -18,7 +18,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
-## Current work on `codex/beaver-colonies-pond-monitor`
+## Beaver colonies and pond monitoring
 
 ### Phase 1 — Lodges and territory
 
@@ -38,6 +38,11 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 - After sustained good habitat, shelter and sufficient food, raise kits in spring. Let them follow adults, grow into helpers and eventually seek another viable territory.
 - Give colonies separate homes, work areas and food stores. Let prolonged drought, loss of food or destruction of a lodge force relocation after time to repair.
 - Keep all three phases slow. Use **Next beaver** to switch between family members. Preserve ongoing work, food, families and timers in version 13. Older saves start observing conditions when played again. Keep existing restoration weights and give no automatic points for moving in or having kits.
+
+### Colony inspection on `codex/colony-inspection`
+
+- Open **Beavers** to see each family member’s activity, lodge progress, entrance depth, winter stores, nearby wood, dam sites and signs of habitat stress.
+- Use **View site** during scouting and **Find lodge** after settlement begins. Mark the entrance, follow individual beavers and switch between families. Restore the view with the save while leaving the simulation and scoring unchanged.
 
 ### Pond monitoring and summer drought
 

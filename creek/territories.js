@@ -7,7 +7,7 @@ const distance=(p,q)=>hypot((p.mid??p.x)-q.x,p.z-q.z)
 const family=id=>({id,home:null,candidate:null,cache:null,nextMeal:0,nextCut:0,work:-1,
   ready:0,shortage:0,lastBirth:-1,relocating:false})
 export const lodgeLoads=12, helperAge=seasonSeconds*2,adultAge=seasonSeconds*4
-export const populationLimit=10
+export const populationLimit=10,cacheLimit=10,entranceMinimum=.24,scoutTime=108,woodForGrowth=12
 
 // All timers use played seconds. A family retains its identity when its
 // home becomes uninhabitable, so a move never duplicates workers or stores.
@@ -23,8 +23,25 @@ export function makeTerritories(h,timber,workers,dams,sticks){
     return hypot(h.flowX?.[i]||0,h.flowZ[i]||0)
   }
   const winter=()=>h.climate?.season==='Winter'
-  const safe=(p)=>deep(p.ex,p.ez)>=.24 && deep(p.x,p.z)<.48 &&
-    abs(p.base-h.ground(p.x,p.z))<.32 && flow(p.ex,p.ez)<.28
+  // Use the very same checks for the family's decisions and the live inspector.
+  function shelterRisk(p){
+    if(!(deep(p.ex,p.ez)>=entranceMinimum))return 'shallow'
+    if(!(deep(p.x,p.z)<.48))return 'flooded'
+    if(!(abs(p.base-h.ground(p.x,p.z))<.32))return 'bank'
+    if(!(flow(p.ex,p.ez)<.28))return 'current'
+    return null
+  }
+  const safe=p=>!shelterRisk(p)
+  function inspect(w){
+    const f=get(w),p=f.home||f.candidate
+    const stored=f.cache?.loads??0
+    return {
+      family:f.id,families:families.length,relocating:f.relocating,stored,
+      winter:winter(),shortage:f.shortage,
+      site:p?{x:p.x,z:p.z,depth:deep(p.ex,p.ez),risk:shelterRisk(p),
+        confirmed:!!f.home,verified:p.verified??0,loads:p.loads,food:p.food}:null
+    }
+  }
   const habitable=p=>p&&p.loads>=lodgeLoads&&safe(p)
   const supply=(trees,x,z)=>{
     let loads=0
@@ -220,7 +237,7 @@ export function makeTerritories(h,timber,workers,dams,sticks){
           f.candidate=pool?{...pool,verified:0}:null
         }else if(group.some(w=>distance(w,{x:c.ex,z:c.ez})<1.6)){
           c.verified+=18
-          if(c.verified>=108){
+          if(c.verified>=scoutTime){
             f.home=c;f.candidate=null;f.relocating=false;f.nextLodge=elapsed;f.nextPlan=elapsed+150
             f.nextCanal=elapsed+360
           }
@@ -231,7 +248,7 @@ export function makeTerritories(h,timber,workers,dams,sticks){
       const water=safe(p)
       f.shortage=water&&(p.food||f.cache?.loads)?max(0,f.shortage-36):f.shortage+18
       if(f.shortage>=720){abandon(f);continue}
-      if(!habitable(p)||p.food<12)f.ready=max(0,f.ready-18)
+      if(!habitable(p)||p.food<woodForGrowth)f.ready=max(0,f.ready-18)
       else{
         f.ready+=18
         grow(f,trees)
@@ -278,5 +295,5 @@ export function makeTerritories(h,timber,workers,dams,sticks){
       ruins.length=0;untilSurvey=18;elapsed=0
     }
   }
-  return {tick,get,families,ruins,state,restore,cut,habitable,safe,get time(){return elapsed}}
+  return {tick,get,families,ruins,state,restore,cut,habitable,safe,inspect,get time(){return elapsed}}
 }

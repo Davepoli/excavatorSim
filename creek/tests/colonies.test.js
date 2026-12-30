@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Scene} from 'three'
 import {makeEcology} from '../ecology.js'
 import {lodgeLoads,helperAge,populationLimit} from '../territories.js'
+import {habitatStatus} from '../colonyPanel.js'
 
 // Two isolated pools, 42 m apart, both well outside the old search corridor.
 // Hold water surfaces fixed to test ecological decisions over multiple years.
@@ -49,7 +50,14 @@ test('sustained shelter and real wood are required before settling and building'
   run(90)
   assert.ok(f.candidate)
   assert.equal(f.home,null)
+  const scout=colony.inspect(colony.workers[0])
+  assert.equal(scout.site.confirmed,false)
+  assert.ok(scout.site.verified<108)
+  assert.equal(habitatStatus(scout)[1],'Assessing')
   run(210)
+  const site=colony.inspect(colony.workers[0]).site
+  assert.ok(site.confirmed)
+  assert.equal(site.loads,f.home.loads)
   assert.ok(f.home.loads>0&&f.home.loads<lodgeLoads)
   assert.ok(h.depth(f.home.ex,f.home.ez)>.24)
   const delivered=[...timber.byId.values()].reduce((s,t)=>s+Math.round(t.harvest*t.yield),0)
@@ -155,10 +163,52 @@ test('a v12 cache and workers resume with no retroactive construction or extra s
   h.climate.time=9999
   colony.restore(old)
   assert.equal(colony.food,6)
+  const report=colony.inspect(colony.workers[0])
+  assert.equal(report.site,null)
+  assert.equal(report.stored,6)
+  assert.equal(habitatStatus(report)[1],'Searching')
   assert.equal(colony.workers.length,2)
   run(15)
   assert.equal(colony.families[0].home,null)
   assert.equal(colony.families[0].candidate,null)
+})
+
+test('inspection reads the current water, bank, supplies and recovery without advancing the family',()=>{
+  const {h,colony,run,cell}=valley(),w=colony.workers[0]
+  run(900)
+  const f=colony.families[0],p=f.home
+  const door=cell(p.ex,p.ez),bank=cell(p.x,p.z)
+  const bed=h.bed.slice(),saved=colony.state()
+  const report=()=>colony.inspect(w)
+  const status=()=>habitatStatus(report())[1]
+  assert.equal(status(),'Healthy')
+  assert.equal(report().site.loads,lodgeLoads)
+  assert.deepEqual(colony.state(),saved)
+  assert.deepEqual(h.bed,bed)
+  h.bed[door]=-.23
+  assert.equal(report().site.depth,.23)
+  assert.equal(report().site.risk,'shallow')
+  assert.equal(status(),'At risk')
+  run(20)
+  h.bed[door]=bed[door]
+  assert.equal(status(),'Recovering')
+  run(40)
+  assert.equal(status(),'Healthy')
+  h.bed[bank]=-.5
+  assert.equal(report().site.risk,'flooded')
+  h.bed[bank]=p.base+.4
+  assert.equal(report().site.risk,'bank')
+  h.bed[bank]=bed[bank]
+  h.flowZ[door]=.31
+  assert.equal(report().site.risk,'current')
+  h.flowZ[door]=0
+  p.food=0
+  assert.equal(status(),'Food shortage')
+  f.cache={x:p.ex,z:p.ez,loads:5}
+  assert.equal(status(),'Low on wood')
+  assert.equal(report().stored,5)
+  f.cache.loads=0
+  assert.equal(status(),'Food shortage')
 })
 
 test('render lodge, cache and young from saved records without counting them as dam loads',t=>{
@@ -170,12 +220,20 @@ test('render lodge, cache and young from saved records without counting them as 
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document})
   const eco=makeEcology(scene,h,timber)
+  assert.equal(eco.inspectColony(),null)
+  assert.equal(eco.lodgeView(),null)
   run(4900)
   const state=eco.state()
   state.stage=2;state.colony=colony.state();state.sticks=sticks
   state.colony.territories.families[0].cache={x:-22,z:-20,loads:3}
   eco.restore(state)
   assert.equal(eco.colonyStatus().kits,1)
+  const report=eco.inspectColony(),home=eco.lodgeView()
+  assert.deepEqual(report.members.map(a=>a.role),['Adult','Adult','Kit'])
+  assert.equal(report.stored,3)
+  assert.equal(report.site.x,home.x)
+  assert.equal(report.site.z,home.z)
+  assert.equal(report.site.depth,h.depth(home.ex,home.ez))
   eco.nextBeaver()
   assert.match(eco.nextBeaver().activity,/Following family/)
   eco.restore(eco.state())
@@ -185,4 +243,31 @@ test('render lodge, cache and young from saved records without counting them as 
   const animals=scene.getObjectByName('Stream life').children.filter(m=>m.name==='beaver')
   assert.ok(animals[2].scale.x<animals[0].scale.x)
   assert.equal(eco.habitat().loads,colony.dams.reduce((s,d)=>s+d.loads,0))
+  run(helperAge+60)
+  eco.restore({...state,colony:colony.state()})
+  assert.equal(eco.inspectColony().members[2].role,'Helper')
+  run(8800)
+  const two=colony.state()
+  two.territories.families[1].cache={x:-22,z:22,loads:7}
+  eco.restore({...state,colony:two})
+  const first=eco.lodgeView()
+  eco.nextFamily()
+  const second=eco.inspectColony(),other=eco.lodgeView()
+  assert.equal(second.family,1)
+  assert.equal(second.stored,7)
+  assert.ok(Math.abs(first.z-other.z)>24)
+  assert.equal(second.dams,two.dams.filter(d=>d.owner===1&&d.loads>0&&!d.abandoned).length)
+  assert.equal(second.members.length,2)
+  eco.followBeaver(second.members[1].index)
+  eco.restore(eco.state())
+  assert.equal(eco.inspectColony().followed,second.members[1].index)
+  assert.deepEqual(eco.lodgeView(),other)
+  eco.nextFamily()
+  assert.deepEqual(eco.lodgeView(),first)
+  const moving=eco.state()
+  const a=moving.colony.territories.families[0]
+  a.home=null;a.relocating=true
+  eco.restore(moving)
+  assert.equal(eco.lodgeView(),null)
+  assert.equal(habitatStatus(eco.inspectColony())[1],'Relocating')
 })

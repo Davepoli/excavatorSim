@@ -1,3 +1,4 @@
+import {makeColonyPanel} from './colonyPanel.js'
 import {makePondSurvey} from './pondSurvey.js'
 import {forecast,weatherIcon} from './forecast.js'
 import {winterPreview} from './winterPreview.js'
@@ -80,32 +81,40 @@ let sawCatch=false,sawRepair=false,warnedFront=null,droughtAlert=false
 const measureScore=()=>restoration(area,eco.habitat(),ducks.settled,sim.projects,level==='logged',sim.habitatRecovery??0)
 let score=measureScore()
 let watching='',watchAngle=-.55,watchHeight=.39,watchDistance=6
-const watchFocus=new V(),watchers={Eagle:eagle,Ducks:ducks,Beavers:eco}
-function observe(name){
+const watchFocus=new V()
+let beaverOrbit=null
+const colonies=makeColonyPanel(eco,op,(target,site,leavingSite)=>{
+  if(leavingSite&&beaverOrbit)({watchAngle,watchHeight,watchDistance}=beaverOrbit)
+  watchFocus.copy(target)
+  if(site){
+    beaverOrbit={watchAngle,watchHeight,watchDistance}
+    // Look in from the pond so the entrance is in front of the walls.
+    watchAngle=Math.atan2(target.ex-target.x,target.ez-target.z)+.42
+    watchHeight=.61;watchDistance=4.7
+  }
+  refresh=true
+})
+const watchers={Eagle:eagle,Ducks:ducks,Beavers:colonies}
+function observe(name,saved){
   pondSurvey.show(false)
   damSurvey.close()
   watching=name===watching?'':name
   for(const label of Object.keys(watchers))$(label).classList.toggle('on',label===watching)
   if(watching){
-    const subject=watchers[watching].watch()
-    if(subject)watchFocus.copy(subject)
     watchDistance=name==='Eagle'?4.7:name==='Ducks'?2.65:3.2
     watchHeight=name==='Eagle'?.23:.39
     watchAngle=-.55
     $('toast').textContent=''
     keys.clear()
   }
-  $('nextBeaver').hidden=watching!=='Beavers'
+  colonies.start(watching==='Beavers',saved)
+  const subject=watchers[watching]?.watch()
+  if(subject)watchFocus.copy(subject)
   $('activity').hidden=!watching
   $('quick').hidden=!!watching
   $('drive').hidden=!!watching
   $('hud').classList.toggle('observing',!!watching)
   if(!guide&&!world.woodMode)$('prompt').textContent=''
-  refresh=true
-}
-$('nextBeaver').onclick=()=>{
-  const target=eco.nextBeaver()
-  if(target)watchFocus.copy(target)
   refresh=true
 }
 for(const label of Object.keys(watchers))$(label).onclick=()=>observe(label)
@@ -192,15 +201,16 @@ function setCamera(){
   const p=op.root.position
   const factor=clamp(1.33/size(),1,2.25)
   if(watching){
-    const bird=watchers[watching].watch()
-    if(bird){
+    const subject=watchers[watching].watch()
+    if(subject){
       // Bound the lag so fast flight stays in frame even at 10× speed.
-      watchFocus.sub(bird).multiplyScalar(.69).clampLength(0,watchDistance*.055).add(bird)
+      watchFocus.sub(subject).multiplyScalar(.69).clampLength(0,watchDistance*.055).add(subject)
       const d=watchDistance*Math.min(1.45,factor)
       camera.position.set(watchFocus.x+Math.sin(watchAngle)*d*Math.cos(watchHeight),watchFocus.y+Math.sin(watchHeight)*d,watchFocus.z+Math.cos(watchAngle)*d*Math.cos(watchHeight))
       camera.position.y=Math.max(camera.position.y,sim.ground(camera.position.x,camera.position.z)+1.2)
       camera.lookAt(watchFocus)
       camera.fov=49;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+      if(watching==='Beavers')colonies.mark(camera,subject)
       return
     }
     observe('')
@@ -567,7 +577,7 @@ function panel(page='pause'){
   const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment||weather
   $('heading').textContent=weather?sim.climate.season+' · '+sim.climate.condition:equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
   $('summary').textContent=weather?'':equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
-    help?'Auto scoops water or soil. Choose Soil to dig underwater. Use 6 to find clay. Press 5 with soil loaded to spread it. Overlap passes, then compact the lining with tracks or Grade. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select a species to follow it.':
+    help?'Auto scoops water or soil. Choose Soil to dig underwater. Use 6 to find clay. Press 5 with soil loaded to spread it. Overlap passes, then compact the lining with tracks or Grade. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select Beavers to inspect the family, then Find lodge to see its entrance.':
     reset?'Starting a new game replaces unsaved progress. Your named saves stay available.':
     success?'Your floodplain supports new trees, bank flowers and reeds. Ducks have settled and beavers are building dams. You can keep shaping the creek.':objective(score,sim.logged)
   $('fleet').hidden=!equipment
@@ -607,7 +617,7 @@ const saves=saveMenu({
       data:{version:13,pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
-        view:{pond:pondSurvey.active,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
+        view:{colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
     }
   }
@@ -663,7 +673,7 @@ async function restoreOnStart(){
     survey.restore(data.view?.survey)
     setContours(data.view?.contours??true)
     if(data.view?.watching&&watchers[data.view.watching]?.watch()){
-      observe(data.view.watching)
+      observe(data.view.watching,data.view.colony)
       ;({watchAngle,watchHeight,watchDistance}=data.view)
     }
     if(timber.held||wood.thumb?.enabled){world.woodMode=true;$('timber').classList.add('on')}
@@ -770,11 +780,12 @@ function hud(){
   wood.updateHUD()
   $('Eagle').hidden=!eagle.watch()
   $('Ducks').hidden=!ducks.watch()
-  $('Beavers').hidden=!eco.watch()
+  $('Beavers').hidden=eco.stage<2
   $('observe').hidden=$('Eagle').hidden&&$('Ducks').hidden&&$('Beavers').hidden
   if(watching){
     const target=watchers[watching].watch()
-    $('activity').textContent=watching+' · '+(target?.activity||'Watching')+(watching==='Beavers'?' · Dams '+(target?.dams??0):'')+'  ×'
+    if(watching==='Beavers')colonies.draw()
+    $('activity').textContent=watching+' · '+(target?.activity||'Watching')+(watching==='Beavers'?' · Dam sites '+(target?.dams??0):'')+'  ×'
     $('prompt').textContent=''
   }
   const theta=mode===0?angle:mode===2?0:op.yaw+op.house.rotation.y+cabYaw-Math.PI/2
