@@ -3,6 +3,8 @@ import {nearest} from './timber.js'
 
 const {abs,min,max,hypot,sin,cos}=Math
 const unit=x=>MathUtils.clamp(x,0,1)
+// Both control modes leave the same clearance for a given load diameter.
+const jawStop=radius=>unit(1-(2*radius+.04)/1.52)
 // Distances in bucket coordinates, mass in approximate gameplay tonnes.
 // Test the pinch region between the cutting edge and the moving tines.
 // There is no cursor or reach radius involved in manual pickup.
@@ -11,6 +13,7 @@ export function makeThumb(op,h,timber,forest,toast){
   const ballast=timber.ballast=new Map(),falling=new Map()
   const p=new V(),mid=new V(),local=new V(),last=new V()
   let enabled=false,closing=false,jaw=0,held=null,strain=0,ready=null
+  let assistedJaw=0
   function aim(){
     const bucket=op.tip.parent,scale=op.scale
     bucket.localToWorld(mid.set(1.28,-.16,0))
@@ -24,7 +27,7 @@ export function makeThumb(op,h,timber,forest,toast){
         local.y>radius*.6+.055||local.y<-.54-radius||
         abs(local.z)>.39+radius*.45)return
       const d=hypot(local.x-1.28,local.y+radius,local.z)
-      const stop=unit(1-(2*radius+.04)/1.52)
+      const stop=jawStop(radius)
       if(d<score&&jaw<=stop+.11){
         best={kind,id,r,weight,eccentric,stop,at:p.clone()}
         score=d
@@ -127,9 +130,15 @@ export function makeThumb(op,h,timber,forest,toast){
       toast('Grip slipped · lift nearer the centre or use the 330F')
     }
   }
-  function update(dt,rotation){
+  function update(dt,rotation,assisted=false){
     fall(dt)
-    if(!enabled)return
+    if(!enabled){
+      // Assisted timber already handles pickup and release. Follow its load visually.
+      const stop=assisted&&timber.held?jawStop(timber.held.radius/op.scale):0
+      assistedJaw+=MathUtils.clamp(stop-assistedJaw,-dt*4,dt*4)
+      op.setThumb(assistedJaw,assisted)
+      return
+    }
     ready=held?null:aim()
     if(!held){
       jaw=unit(jaw+dt*(closing?1.57:-1.9))

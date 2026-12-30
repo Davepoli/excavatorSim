@@ -145,7 +145,7 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys,forest){
       contacts.push(blade)
     }
     const rotation=Number(keys.has('KeyJ'))-Number(keys.has('KeyK'))
-    thumb.update(dt,rotation)
+    thumb.update(dt,rotation,world.woodMode)
     if(thumb.enabled){
       prev.copy(tip)
       if(!thumb.held&&!thumb.ready&&!thumb.closing)contacts.push(bucket)
@@ -159,18 +159,14 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys,forest){
     return contacts
   }
   function updateHUD(){
-    $('grip').hidden=!world.woodMode
     $('thumb').classList.toggle('on',thumb.enabled)
     $('thumb').setAttribute('aria-pressed',String(thumb.enabled))
-    $('release').hidden=!thumb.enabled&&!timber.held
-    $('release').textContent=thumb.enabled?(thumb.held?'Release':thumb.closing?'Open':'Close'):'Release'
-    for(const button of $('grip').querySelectorAll('[data-key]'))button.hidden=!thumb.held&&!timber.held
     if(thumb.enabled){
-      $('action').textContent=thumb.closing?'Open':'Close'
+      $('action').textContent=thumb.held?'Release':thumb.closing?'Open':'Close'
       $('prompt').textContent=thumb.held?
-        (thumb.slipping?'Grip slipping · lower the load':thumb.held.kind+' · J / K to turn · Space to release'):
-        thumb.closing?'Thumb closed · Space to open':thumb.ready?
-        'Space to grip '+thumb.ready.kind:'Guide the open jaws around a log, branch or rock · Space to close'
+        (thumb.slipping?'Grip slipping · lower the load':'J / K to rotate · Click to release'):
+        thumb.closing?'Thumb closed · Click to open':thumb.ready?
+        'Click to grip '+thumb.ready.kind:'Guide the jaws around a log, branch or rock · Click to close'
       return
     }
     if(!world.woodMode)return

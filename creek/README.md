@@ -150,9 +150,9 @@ Use **V** then **L** for an overhead view of reachable trees. Click an amber tru
 
 ### Using the hydraulic thumb
 
-1. Empty the bucket and press **8**, or select **Timber → Thumb**. Both machines have the attachment. Use **R/F** for the boom, **T/G** for the stick, **Y/H** to angle the bucket and **Q/E** to swing.
-2. Position the open jaws around a loose log, fork or rock. A green ring marks a piece between the jaws. Press **Space**, click or choose **Close**. If the thumb closes empty, open it and approach again.
-3. Lift slowly and use **J/K** to turn the load. A heavy trunk held near one end can slip. Try a central grip or use the 330F. Lower the load and press **Space** to release. A dropped fork can drift into a gap. Rocks placed near the ends of a log help brace it.
+1. Empty the bucket and press **8**, or select **Thumb** beside **Timber**. The yellow thumb stays folded against the stick while you dig and opens for timber work. Assisted lifts close it automatically. Use **R/F** for the boom, **T/G** for the stick, **Y/H** to angle the bucket and **Q/E** to swing.
+2. Position the open jaws around a loose log, fork or rock. A green ring marks a piece between the jaws. Click or press **Space** to close the thumb. If the thumb closes empty, open it and approach again.
+3. Lift slowly and use **J/K** to turn the load. A heavy trunk held near one end can slip. Try a central grip or use the 330F. Lower the load and click again or press **Space** to release. A dropped fork can drift into a gap. Rocks placed near the ends of a log help brace it.
 4. Press **8** to return to assisted placement or **L** to leave Timber mode. Release the load before changing machines.
 
 The grip checks the space between the bucket and tines. The attachment uses a simplified weight and leverage estimate. Logs use the timber contact solver. Released forks resume floating or sliding, and stones settle onto the terrain. Individual teeth and rocks do not have full rigid-body contact.

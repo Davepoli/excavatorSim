@@ -344,7 +344,6 @@ function toggleThumb(){
   wood.updateHUD()
 }
 $('thumb').onclick=toggleThumb
-$('release').onclick=()=>{if(!op.task)assist()}
 function startGuide(){
   if(op.compact){toast('The five-load guide uses the CAT 330F · press N to switch');return}
   if(!guide&&(op.water||op.task?.water)){toast('Pour the water before starting the dam guide');return}
@@ -438,7 +437,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -664,7 +663,7 @@ addEventListener('keydown',e=>{
     case 'KeyU':panel('weather');break
     case 'KeyI':if(sim.tributaries.length)panel('springs');break
     case 'KeyL':toggleTimber();break
-    case 'Digit8':toggleThumb();break
+    case 'Digit8':case 'Numpad8':toggleThumb();break
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
     case 'Equal':case 'NumpadAdd':case 'KeyX':shiftRate(1);break
     case 'Digit1':changeRate(1);break

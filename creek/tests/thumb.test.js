@@ -7,6 +7,22 @@ import {makeBrush} from '../brush.js'
 import {Timber} from '../timber.js'
 import {encodeSave,decodeSave} from '../saveCodec.js'
 
+for(const compact of [false,true])test('thumb is fitted when parked and moves with the jaws on the '+(compact?'308':'330F'),()=>{
+  const machine=makeMachine(compact)
+  const thumb=machine.root.getObjectByName('Hydraulic thumb')
+  const cylinder=machine.root.getObjectByName('Thumb cylinder')
+  const parked=thumb.rotation.z
+  assert.ok(thumb.visible&&cylinder.visible)
+  machine.setThumb(0,true)
+  const open=thumb.rotation.z
+  assert.ok(open>parked)
+  machine.setThumb(1,true)
+  assert.ok(thumb.rotation.z>open)
+  machine.setThumb(0,false)
+  assert.equal(thumb.rotation.z,parked)
+  assert.ok(thumb.visible&&cylinder.visible)
+})
+
 const point=new Vector3()
 function rig(kind,compact=false,r=.15,offset=0){
   const op=makeMachine(compact)
@@ -25,6 +41,27 @@ function rig(kind,compact=false,r=.15,offset=0){
   function step(n,turn=0){for(let i=0;i<n;i++)thumb.update(1/40,turn)}
   return {op,h,timber,item,thumb,step}
 }
+
+test('assisted timber closes the thumb around the log and reopens on release',()=>{
+  const {op,thumb,timber}=rig('log')
+  const tines=op.root.getObjectByName('Hydraulic thumb')
+  const parked=tines.rotation.z
+  thumb.update(.025,0,true)
+  const open=tines.rotation.z
+  assert.ok(open>parked)
+  const log=timber.byId.get('trunk')
+  assert.ok(timber.grip(log,log.a.clone().lerp(log.b,.5)))
+  thumb.update(.025,0,true)
+  const moving=tines.rotation.z
+  assert.ok(moving>open)
+  for(let i=0;i<12;i++)thumb.update(.025,0,true)
+  assert.ok(tines.rotation.z>moving&&tines.rotation.z<op.bucket.rotation.z)
+  timber.release()
+  for(let i=0;i<12;i++)thumb.update(.025,0,true)
+  assert.equal(tines.rotation.z,open)
+  thumb.update(.025,0,false)
+  assert.equal(tines.rotation.z,parked)
+})
 
 for(const kind of ['log','branch','rock'])test('thumb closes, saves, turns and releases a '+kind,()=>{
   const rigA=rig(kind),{op,thumb,step,timber,h}=rigA
