@@ -39,7 +39,7 @@ export function makeGeology(h,N,S){
   const surface=new Uint8Array(size),sub=new Uint8Array(size)
   const humus=field(),roof=field(),bottom=field(),rock=field(),fracture=field()
   const capacity=field(),intake=field(),drainage=field(),bite=field(),slope=field(),scour=field()
-  const seal=field(),lining=field(),packing=field(),depth=field()
+  const fill=field(),seal=field(),lining=field(),packing=field(),depth=field()
   const tint=new Float32Array(4*size),stacks=new Map()
   const palette=strata.map(s=>[16,8,0].map(shift=>((s[6]>>shift&255)/255)**2.2))
   for(let i=0;i<size;i++){
@@ -128,6 +128,8 @@ export function makeGeology(h,N,S){
       deepResistance+=(y-low)/nativeIntake(i,kind)
       y=low
     }
+    // Exclude settled silt when looking for constructed ridges in excavated channels.
+    fill[i]=max(0,bed[i]-base-fines)
     lining[i]=clay
     packing[i]=clay?packed/clay:0
     // Resistances act in series. A thin skin of fines can help but it
@@ -199,6 +201,16 @@ export function makeGeology(h,N,S){
     }
     refresh(i)
   }
+  // Label the built core by volume. A film of recently deposited silt
+  // on the surface should not rename a whole gravel or clay embankment.
+  function core(i){
+    const stack=stacks.get(i)
+    if(!stack)return 'Topsoil'
+    const amounts=blankSoil()
+    for(const {lo,hi,mix} of stack)
+      for(let k=0;k<n;k++)amounts[k]+=(hi-lo)*mix[k]
+    return describe(fractions(amounts)).label
+  }
   function inspect(i){
     const stack=stacks.get(i),layer=stack?.at(-1)
     const [id,low]=native(i,bed[i])
@@ -220,6 +232,6 @@ export function makeGeology(h,N,S){
     }
   }
   restore()
-  return h.geology={capacity,intake,drainage,bite,slope,scour,seal,tint,inspect,state,restore,take,place,compact,
+  return h.geology={core,fill,capacity,intake,drainage,bite,slope,scour,seal,tint,inspect,state,restore,take,place,compact,
     settle:(i,lo,hi)=>place(i,lo,hi,pure[SILT])}
 }

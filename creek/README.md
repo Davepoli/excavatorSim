@@ -63,6 +63,7 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | 2 / 3 / 4 | Choose Auto, Soil or Water |
 | 5 | Toggle Pile and Spread with soil loaded |
 | 6 | Enter survey and toggle the clay overlay |
+| 7 | Inspect stressed sections of earth and timber dams, or close inspection |
 | W / S, A / D | Drive and turn the tracks |
 | U | Open the weather forecast |
 | Q / E | Swing the upper carriage |
@@ -96,6 +97,18 @@ To clear a bank, use **Grade** to push loose logs and sweep up fallen branches. 
 To uproot a stump, select **Push** and drive forward into the base. The tracks slow under load. Larger stumps resist longer, while wet or undercut roots give way sooner. The stump breaks free, leaving a hollow and pushing the loosened soil ahead. Lowering in place or backing away does not pry out a stump. Use the bucket for standing trees.
 
 The blade can work while the bucket carries water or soil. Its lift cylinder compensates for bumps within its travel. A heavy push slows the tracks and the sides of a wet ridge can slump. A named save keeps the blade position, uprooted stumps and displaced branches. Changing machines starts the compact excavator with its blade raised.
+
+### Inspecting and repairing a dam
+
+Press **7** from the machine or choose **Dams** in survey view. Finish any bucket stroke and leave Timber or the starter guide first. Select a dot to inspect that part of the crest. Pan and zoom as usual. **Find most stressed section** centers the camera on the section with the highest combination of pressure, wear and overflow. While inspecting, tapping terrain selects a section and Space is disabled. Press **7** again to work in survey view or **V** to return to the machine.
+
+- Green marks show low stress. Amber marks show elevated pressure or wear. Red marks indicate at least 60% wear. The game alerts you when the highest wear reaches 28% and 60%. Wear is local and can recede. It is not a countdown to the loss of an entire dam.
+- Upstream and downstream readings are water elevations in metres relative to the valley datum. A negative elevation is possible. **To crest** measures the remaining rise before overtopping. **Over crest** shows how far upstream water stands above that point.
+- Flow estimates apply to the selected section. Earth seepage moves water through fill and leaves suspended fines upstream. A timber marker estimates how much current passes through gaps and over the selected trunk. Local scour shows recent bed lowering. Inspect neighbouring sections to find a bypass.
+- A thin ridge of sand or gravel saturates faster than a wide, compacted clay core. Widen the downstream shoulder with soil. Add and compact clay on the pond side. Grade a side outlet to divert overflow from a low point. Reinspect the crest to see the actual change in flow.
+- Long periods of strong pressure can dislodge a woven bundle or turn the unbraced end of a trunk. Soil, brush and mud help hold it. Reposition timber or let an established beaver colony weave into a new opening.
+
+Wear follows simulated time. At 1× even continuous maximum stress needs at least 25 minutes for the first earth wear warning, and about 54 minutes for the second. Moderate flows take longer and low pressure allows recovery. Existing surface erosion, moving water, floating logs and machine damage still operate independently. Digging through a dam can drain it immediately.
 
 ### Watching the creek reshape its banks
 
@@ -157,6 +170,8 @@ You can select a different file with `npm start -- --database "/absolute/path/to
 
 #### Save compatibility
 
+Version 11 saves preserve local saturation, wear, timber movement history, repair cooldowns and the selected dam inspection point. Versions without those records start with zero wear. The first survey uses the saved terrain, logs and water levels. Existing soil records keep their composition. Loading does not apply damage for earlier seasons or time spent away.
+
 Version 10 saves keep ice thickness, cracks, drifting pieces and compressed snow. Older saves with ice use the stored cover and water depth to estimate an initial thickness. The simulation keeps existing terrain, water and weather timing. A pending midwinter snowfall becomes a blizzard. A snowfall already underway finishes as scheduled.
 
 Version 9 saves store the excavator's soil mixture, placement mode, deposited layers and compaction. Older saves keep their existing heights, water, weather and load volume. The game regenerates native layers underneath the saved terrain, preserves recorded sediment and treats unidentified above-grade fill and old soil loads as topsoil. It cannot infer the original composition of backfilled cuts. Save in a separate slot if you plan to switch back to an older branch.
@@ -211,6 +226,8 @@ The shallow soil store varies from 3 mm in bedrock to 34 mm in peat. Topsoil hol
 
 The sediment model moves one class of fine soil with the same currents as the water. A small background supply enters upstream. Fast water and drops can detach more soil, especially from bare cuts. Each local change in bed height adds or removes the corresponding volume in suspension. Fines settle in slow water, gradually raising pond beds. A renewed current can lift them again. The model approximates erosion resistance from the original flow, vegetation and depth of scour. Rates are tuned for gameplay. Brief clouds around the tracks and bucket are visual effects.
 
+The dam simulation searches local ridges of deposited material along four axes. It samples up to 3.5 m along a grid axis on either side, or roughly 5 m diagonally. Very broad embankments, dry banks or a vanished difference in water level can leave no active marker. Saturation is a local response to exposure. Seepage transfers water between opposite sides of a loaded ridge. Internal erosion lowers the surface and adds sediment at the outlet. Subsurface cavities and individual timber joints are outside this model.
+
 The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Its centre can travel up to 36 m east or west and 45 m north or south of the map centre. Assisted targets must stay at least 2 m inside the map edge. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. Trunks use rigid segments. Loose forks slide, drift and lodge as individual pieces. The smaller twigs still attached to a crown share the trunk’s motion. Fish are shown during fishing without simulating a population. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
 
 ## Development
@@ -226,7 +243,7 @@ npm start
 
 Open [the local game](http://127.0.0.1:8173/) or [start High Valley with the CAT 308](http://127.0.0.1:8173/?expert&compact). The build writes the offline file to the sibling output/game directory.
 
-The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
+The renderer and dynamic terrain are in world.js. hydro.js advances water, soil and ruts. erosion.js moves and deposits sediment. damStability.js and timberStress.js track loaded sections, and damSurvey.js displays them. bankCover.js estimates protection from vegetation. tributaries.js handles springs and rainfall. weather.js schedules the seasons and storms, soilWater.js tracks local moisture and losses, forecast.js prepares the weather report and atmosphere.js draws snow, mist and leaves. headwaters.js and survey.js guide exploration. projects.js measures working dams and side channels. fleet.js switches excavators and machine.js builds the 3D assembly. operator.js handles tracks, hydraulic control and digging. blade.js moves soil along the compact blade’s cutting edge. timber.js and logContact.js handle trunk motion and collisions. brush.js handles loose branches, and logDams.js measures openings for beaver repairs. forest.js and ecology.js populate and restore the valley. recovery.js models local bank moisture and growth. dust.js draws windblown soil from tracks and impacts. beavers.js, eagle.js and mallards.js drive wildlife. sound.js mixes the audio. restoration.js calculates the live score and saves.js manages named snapshots. game.js and hud.js handle the player interface.
 
 ## Assets
 

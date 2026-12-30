@@ -56,6 +56,11 @@ export function makeSurvey(sim,camera,op,track){
     offset.x=s.x+4.5-target.x-3.45
     offset.z=s.z-target.z+1.6
   }
+  function toDam(p){
+    wide=false
+    offset.x=p.x-target.x-3.45
+    offset.z=p.z-target.z+1.6
+  }
   function reset(){
     wide=false
     offset.x=offset.z=0
@@ -191,7 +196,7 @@ export function makeSurvey(sim,camera,op,track){
     meter.style.left=clamp(left,5,innerWidth-w-5)+'px'
     meter.style.top=clamp(top,5,innerHeight-h-5)+'px'
   }
-  return {reset,toSpring,leaveWide,pan,position,hud,inspect,focus,
+  return {reset,toDam,toSpring,leaveWide,pan,position,hud,inspect,focus,
     get wide(){return wide},
     toggle(){if(wide)reset();else wide=true},
     state:()=>({wide,...offset}),

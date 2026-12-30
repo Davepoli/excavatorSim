@@ -350,3 +350,53 @@ nav{scale:.66}
  .front span:last-child{width:100%}
  .outlook{padding:10px}
 }
+
+/* Dam survey occupies the mission corner. The dots are selectable parts
+   of a crest, with a larger ring on the section being measured. */
+#hud.inspecting :is(#mission,#observe,#probe,.workPin,.sourcePin,#grip,#drive){display:none}
+[data-tone=steady]{--condition:#b2e991}
+[data-tone=watch]{--condition:var(--amber)}
+[data-tone=critical]{--condition:#ff9076}
+#damPanel{top:var(--edge);left:var(--edge);width:270px;line-height:1.35;padding:15px 17px 16px;
+  background:linear-gradient(135deg,#13231ff7,#101a1aed);font-size:13px;font-weight:550;transform-origin:top left}
+#damPanel .line{justify-content:space-between}
+#damPanel h2{color:var(--condition);font-size:26px;margin:6px 0 12px}
+#damPanel .eyebrow{letter-spacing:.16em}
+#damClose{width:29px;height:29px;margin:-5px -5px -5px 0;border-radius:8px;border:var(--rim)}
+#damClose svg{width:16px}
+#damPanel .bar{margin:7px 0 0}
+#damPanel .bar i{background:var(--condition)}
+#damPanel dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:12px 0;padding-bottom:11px;border-bottom:var(--rim)}
+#damPanel dt{color:#c6d3cd;font-size:12px}
+#damPanel dd{margin:1px 0 0;font-weight:650;font-size:15px}
+#damPanel dl div:nth-child(-n+2) dd{color:#98e6f4}
+#damPanel p{color:#dce7e1;font-size:12px;line-height:1.46;margin:10px 0 12px}
+#damWorst{width:100%;border:1px solid #ffc24845;background:#ffc24814;color:var(--amber);height:34px;border-radius:8px;font-size:12px;font-weight:650}
+#damWorst:hover{background:#ffc24826}
+#damWorst svg{width:16px}
+#damPins{inset:0;pointer-events:none}
+#damPins button{position:absolute;padding:0;background:var(--condition);border-radius:50%;border:2px solid #0a211d;width:13px;height:13px;transform:translate(-50%,-50%);box-shadow:0 1px 3px #0009}
+#damPins button:is(:hover,.selected){outline:2px solid white;outline-offset:2px;z-index:1}
+#damPins button.selected::after{pointer-events:none;content:'';position:absolute;inset:-12px;border:1px solid white;border-radius:50%}
+#hud.inspecting #damPanel{z-index:3}
+#damPins{isolation:isolate}
+@media(max-width:980px),(max-height:730px){#damPanel{scale:.85}}
+@media(max-width:780px){
+  #tools #damMap{position:absolute;right:340px;bottom:47px}
+  #damPanel{scale:.75}
+}
+@media(max-width:640px){
+  #damPanel{top:50px;scale:.68}
+  #hud.inspecting #notifications{display:none}
+  #tools #damMap{right:0;bottom:94px}
+  #tools:has(#damMap:not([hidden])) #clayKey{bottom:141px}
+  #hud.inspecting #flow{display:none}
+}
+@media(max-height:570px){
+  #damPanel{scale:.67;top:10px}
+  #hud.inspecting :is(#springs,#map,#flow){display:none}
+}
+@media(max-width:460px){
+  #damPanel{top:46px;scale:.68}
+  #hud.inspecting #map{display:none}
+}

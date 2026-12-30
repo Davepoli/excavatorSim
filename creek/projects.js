@@ -300,7 +300,13 @@ export function makeProjects(sim){
     for(const g of saved.woodGauges||[])woodGauges.set(g.i,{...g})
     structures=(saved.structures||[]).map(s=>({...s}))
   }
-  return {update,place,placeCell,observeFill,setWood,state,restore,get structures(){return structures},
+  // Legacy saves may predate the material stack. A side channel can be
+  // filled well below native grade, so retain its pre-construction datum.
+  function crossingFill(i){
+    const gauge=crossings.get(i)
+    return gauge?Math.max(0,Math.min(placed[i],bed[i]-gauge.base)):0
+  }
+  return {crossingFill,update,place,placeCell,observeFill,setWood,state,restore,get structures(){return structures},
     get dams(){return structures.filter(a=>a.type==='dam'&&a.confirmed).length},
     get channels(){return structures.filter(a=>a.type==='channel'&&a.confirmed).length}}
 }

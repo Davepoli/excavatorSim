@@ -1,12 +1,40 @@
 # Blackpine Creek — Realism Roadmap
 
-I think the biggest opportunity now is making **the landscape evolve independently of you**. You build something, leave to restore another creek, and return later to discover how nature has changed your work.
+The goal is a landscape that continues evolving while you work on the next creek. A restored valley should retain water through drought, weather heavy rain, survive winter and recover during the spring thaw.
 
-I'd prioritize these improvements.
+## Development order
 
-## 1. Erosion and sedimentation ⭐
+| Priority | Feature | Status | Difficulty |
+|---|---|---|---|
+| 1 | Dam stability and progressive failures | Playable on `codex/dam-stability` | High |
+| 2 | Winter wildlife and frozen ground | Refinement planned | Medium |
+| 3 | Hydraulic thumb and improved timber handling | Planned | Medium |
+| 4 | Connected groundwater | Local recharge implemented | Very high |
+| 5 | Advanced beaver colonies and lodges | Basic colonies and repairs implemented | High |
+| 6 | Living food chain | Birds and beavers implemented | High |
+| 7 | Multi-year forest succession | Early regrowth implemented | High |
+| 8 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
-This would be my next major update.
+Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
+
+## Dam stability and progressive failures
+
+**Branch implementation** — Press **7** or choose **Dams** in survey view. Inspect a marked section, check the pressure on its crest, then use **Find most stressed section** to locate vulnerable places. Wear depends on sustained water pressure, overflow, bracing and materials. The first alert appears at 28% wear and the second at 60%. Loading an older valley starts the new wear history at zero.
+
+**Design goals and checks**
+
+- Move small amounts of water through permeable fill. Track local saturation and weakening. Sand and gravel should leak more than compacted clay.
+- Let narrow, steep, saturated sections weaken first. An overflowing low point should gradually cut down and widen, carrying lost earth into the sediment system.
+- Let an excavated side spillway divert high flows. Compare the same dam with and without a bypass. Give players time to widen a bank, repair a notch or compact a clay core.
+- Account for pressure, support at both log ends, trapped branches and packed mud. Let sustained loads loosen individual pieces, expose new openings and attract beaver repairs.
+- Show upstream and downstream levels, remaining height before overflow, estimated leakage, active scour, material condition and weak points in a dam inspection view.
+- Test short floods, prolonged overflow, reinforced crests and repairs over several seasons. Check water and soil conservation, tilted side creeks, old saves and resuming mid-failure.
+
+**Remaining refinements** — Test more dam shapes, especially wide terraces and adjoining ponds. The current model samples local sections across raised fill and individual handled logs. It estimates through-flow and gradual surface loss. A full groundwater network, underground cavities and interlocking timber joints remain future work.
+
+## 1. Erosion and sedimentation
+
+**In main** — Fast currents, falling water, vegetation and exposed roots interact. Transport and deposition use a single fine sediment class. Survey shows recent erosion rates and cumulative bed changes. Future work includes grain sorting and more detailed bank collapse.
 
 - Fast water gradually excavates soil beneath waterfalls.
 - Water leaking around a dam slowly widens the opening.
@@ -15,11 +43,13 @@ This would be my next major update.
 - Exposed roots destabilize trees.
 - Grass and established vegetation protect soil against erosion.
 
-A poorly constructed dam could gradually undermine itself and collapse. These are documented failure mechanisms in real restoration structures. [Beaver Restoration Guidebook](https://www.fws.gov/sites/default/files/documents/The-Beaver-Restoration-Guidebook-v2.02_0.pdf#page=106)
+Water can erode the foot of a dam and leave a local breach. The game accelerates these processes. [Beaver Restoration Guidebook](https://www.fws.gov/sites/default/files/documents/The-Beaver-Restoration-Guidebook-v2.02_0.pdf#page=106)
 
 ## 2. More intelligent beavers
 
-Currently, our beavers have construction limits and fairly predictable work cycles. I would give them more independent motivations.
+**Partly implemented** — The pair reuses nearby fallen wood, collects multiple loads per tree, builds up to four independent dams and repairs player log dams with branches and mud. Each adopted dam has a 14-bundle limit. Replace fixed limits gradually with decisions based on current, swimming depth, wood supply, territory and colony size.
+
+**Next steps**
 
 - **Build a lodge** in a sufficiently deep, protected pond.
 - Create smaller secondary dams to maintain swimming depth.
@@ -32,8 +62,6 @@ Currently, our beavers have construction limits and fairly predictable work cycl
 - Establish a growing family if conditions remain favorable.
 
 Real beavers also reinforce dams using differently oriented branches and concentrate mud on the upstream side. [Beaver construction research](https://your.kingcounty.gov/dnrp/library/2020/kcr3130/kcr3130.pdf#page=79)
-
-I'd also remove our fixed 14-bundle limit eventually and let hydraulic conditions determine when construction stops.
 
 ## 3. Real groundwater simulation
 
@@ -60,12 +88,13 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 4. More realistic excavator physics
 
+**Partly implemented** — Tracks react to slopes, moisture and ice. Bucket resistance depends on materials. The 308 blade pushes timber and grades soil. Timber mode assists with lifting. Prioritize a physical hydraulic thumb for gripping, rotating and placing trunks, rocks and branches.
+
 - Individual continuous tracks with suspension and terrain contact.
 - Sliding sideways on steep muddy slopes.
 - Tracks sinking into soft ground.
 - Machine rocking while lifting heavy loads.
 - Reduced hydraulic speed under heavy loads.
-- Bucket resistance depending on soil composition.
 - Ability to use the bucket to pull yourself out of mud.
 - Functional hydraulic thumb attachment for gripping logs, rocks and branches.
 - Different buckets for grading, trenching and excavation.
@@ -74,7 +103,7 @@ You could eventually create a new spring somewhere completely unexpected through
 
 ## 5. Different underground materials
 
-**Implemented on the soil layers branch** — Uneven native layers affect bucket and blade resistance, bank collapse, water storage, infiltration and scour. Sediment settles as silt. Tracks and the 308 grading blade pack deposited clay.
+**In main** — Uneven native layers affect bucket and blade resistance, bank collapse, water storage, infiltration and scour. Sediment settles as silt. Tracks and the 308 grading blade pack deposited clay.
 
 - **6** opens the clay survey. Check the depth to native clay and look for gaps in a placed lining.
 - The bucket keeps its mixture during excavation, transport, placement and saves. **5** switches between piling and spreading. Purity, thickness and compaction determine the local seal.
@@ -110,7 +139,15 @@ You might discover that your newly excavated pond keeps draining because you rea
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
+### Winter refinements
+
+- Keep ducks on open water and give eagles clear fishing lanes. Let beavers use winter food caches and reduce construction under thick ice.
+- Freeze exposed soil gradually, raising bucket resistance until thaw. Let snow insulate the ground.
+- Redistribute a finite snowpack into windblown drifts and sheltered hollows. Melt each patch into its own catchment.
+
 ## 7. A living food chain
+
+**Partly implemented** — Mallards seek shelter and feeding sites, eagles perch and make fishing passes, and beavers forage and build. Fish currently appear during a catch. Simulate populations and food availability next.
 
 Wildlife should depend on actual habitat quality.
 
@@ -128,7 +165,7 @@ Some species could disappear again if you disturb their habitat.
 
 ## 8. Long-term ecological succession
 
-I'd introduce a separate ecological timescale.
+**Partly implemented** — Recovery already depends on damp banks, retained water and seedling survival. Add a separate ecological timescale for multi-year woodland development.
 
 | Time after restoration | Visible changes |
 |---|---|
@@ -143,7 +180,7 @@ You could park the excavator, accelerate ecological time and watch the valley tr
 
 ## 9. Better restoration scoring
 
-I would gradually replace the current scoring system with these measurements.
+**Partly implemented** — Current scoring awards 35 points for water, 35 for plants and 30 for wildlife. High Valley also checks functioning dams and channels within the water score. Gradually introduce a full-year assessment spanning drought, storms, winter and spring snowmelt.
 
 | Measurement | Weight |
 |---|---:|
@@ -157,21 +194,6 @@ I would gradually replace the current scoring system with these measurements.
 A restored valley should remain healthy even after rainfall stops.
 
 ---
-
-## My recommended development order
-
-| Priority | Feature | Difficulty |
-|---|---|---|
-| 1 | Erosion and sedimentation | High |
-| 2 | Dam stability and progressive failures | High |
-| 3 | Hydraulic thumb and improved timber handling | Medium |
-| 4 | Clay, gravel and geological layers | Medium |
-| 5 | Dynamic groundwater | Very high |
-| 6 | Beaver lodges, canals and territory | High |
-| 7 | Weather, droughts and seasons | High |
-| 8 | Ecological succession and food chain | Very high |
-
-I would keep our existing engine and improve these systems incrementally, with separate Git branches for major physics changes.
 
 **My vision for the game** is that eventually you can turn off the excavator, sit beside the creek you restored, hear frogs and birds, watch beavers maintain your original dam, and realize the ecosystem can now sustain itself without your intervention.
 

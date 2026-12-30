@@ -68,7 +68,11 @@ export function makeErosion(sim,timber){
     reference[i]=power(i,(u[i]+u[i-1])*.5,(v[i]+v[i-N])*.5)
   }
 
-  function scour(i,receiver,amount){
+  function scour(i,receiver,amount,structural=false){
+    // Share one slow scour budget between all jets hitting a dam cell.
+    // The internal erosion pass below also uses the sediment capacity limit.
+    const limit=sim.stability?.allowance[i]
+    if(!structural&&limit>=0)amount=min(amount,limit)
     const before=bed[i]
     const resistance=(1-banks.cover[i])**1.5*(sim.geology?.scour[i]??1)
     const remaining=min(1,max(0,1+change[i]/.85))
@@ -79,6 +83,7 @@ export function makeErosion(sim,timber){
     // Measure the actual Float32 bed movement, including its rounding.
     const moved=before-bed[i]
     sim.geology?.take(i,before,bed[i])
+    if(limit>=0)sim.stability.allowance[i]=max(0,limit-moved)
     change[i]-=moved
     sediment[receiver]+=moved
     model.eroded+=moved*area
@@ -124,6 +129,7 @@ export function makeErosion(sim,timber){
     if(coverTime>=1.5){banks.update();coverTime=0}
     edits()
     const before=model.eroded+model.deposited
+    sim.stability?.advance(dt,scour)
     for(let i=0;i<count;i++){
       const depth=water[i]
       if(depth<=.002){

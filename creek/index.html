@@ -34,6 +34,26 @@
 </defs></svg>
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
 <div id="hud">
+<div id="damPins" hidden></div>
+<section id="damPanel" class="glass" hidden aria-label="Dam inspection">
+  <div class="line"><span class="eyebrow">DAM INSPECTION</span><button id="damClose" title="Close inspection (7)" aria-label="Close dam inspection"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <h2 id="damCondition"></h2>
+  <div id="damData">
+    <div class="line"><strong id="damMaterial"></strong><span>Wear <b id="damWear"></b></span></div>
+    <div class="bar"><i id="damBar"></i></div>
+    <dl>
+      <div><dt>Upstream</dt><dd id="damHigh"></dd></div>
+      <div><dt>Downstream</dt><dd id="damLow"></dd></div>
+      <div><dt id="damMarginLabel"></dt><dd id="damMargin"></dd></div>
+      <div><dt>Overflow ≈</dt><dd id="damOverflow"></dd></div>
+      <div><dt id="damSeepLabel"></dt><dd id="damLeak"></dd></div>
+      <div><dt id="damSupportLabel"></dt><dd id="damSupport"></dd></div>
+    </dl>
+    <div class="line"><span>Local scour</span><strong id="damScour"></strong></div>
+  </div>
+  <p id="damAdvice"></p>
+  <button id="damWorst"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg>Find most stressed section</button>
+</section>
 <section id="mission" class="glass">
 <div class="line"><svg class="logo"><use href="#pine"/></svg><div><button class="eyebrow" id="difficulty" aria-haspopup="dialog" title="Choose difficulty"><span id="levelName">Logged Valley</span><svg viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg></button><h1>Blackpine Creek</h1></div></div>
 <button id="report" title="View restoration goals" aria-label="View restoration goals"><svg><use href="#stats"/></svg></button>
@@ -81,6 +101,7 @@
 <div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
 <div id="tools">
 <div id="clayKey" class="glass" hidden><span>Shallow clay</span><span>Stronger lining</span></div>
+<button id="damMap" class="glass" aria-pressed="false" title="Inspect dam stability (7)" hidden><svg viewBox="0 0 24 24"><path d="M3 19h18L15 6H9zM3 7l4 1m10 0 4-1M2 12h4m12 0h4"/></svg>Dams</button>
 <button id="clayMap" class="glass" aria-pressed="false" title="Find shallow clay and inspect your lining (6)" hidden><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Clay</button>
 <button id="overview" class="glass" hidden title="Survey the whole creek (O)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg><span id="overviewText">Overview</span></button>
 <button id="contours" class="glass on" title="Toggle survey contours at 25 cm intervals" aria-pressed="true" hidden><svg viewBox="0 0 24 24"><path d="M5 6Q10 -1 16 5T20 17Q18 23 10 20T5 6Z M9 9Q13 4 16 12T9 15Q6 13 9 9Z"/></svg>Contours</button>
