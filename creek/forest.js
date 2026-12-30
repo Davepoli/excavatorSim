@@ -1290,7 +1290,7 @@ export function makeForest(scene,hydro,timberSim) {
       const s=sites[i];
       const afloat=s.motion?.wet;
       transform.position.set(s.x,afloat?s.y-.035*s.sy:s.y+s.offset,s.z);
-      if(slope&&!afloat){
+      if(slope&&!afloat&&!s.held){
         const {x,z}=s;
         normal.set(terrain.ground(x-.2,z)-terrain.ground(x+.2,z),.4,
           terrain.ground(x,z-.2)-terrain.ground(x,z+.2)).normalize();
@@ -1344,7 +1344,7 @@ export function makeForest(scene,hydro,timberSim) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.77,.86),cover*smoothstep(.12,.75,up+.19*cover));
     `);
   };
-  scatter(stone,rockMat,stones,'Gravel',true);
+  const placeStone=scatter(stone,rockMat,stones,'Gravel',true);
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.
   const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
@@ -1399,7 +1399,7 @@ export function makeForest(scene,hydro,timberSim) {
   add(wood,'Fallen logs');
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1;
-  return {wildlifeDepth,syncSprings,pushBrush:brush.pushBrush,brushState:brush.brushState,
+  return {wildlifeDepth,syncSprings,stones,placeStone,pushBrush:brush.pushBrush,brushState:brush.brushState,
     restoreBrush:brush.restoreBrush,update(t,distance=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
@@ -1414,7 +1414,7 @@ export function makeForest(scene,hydro,timberSim) {
       let dirty=false;
       for(let i=0;i<sites.length;i++){
         const s=sites[i];
-        if(s.motion)continue;
+        if(s.motion||s.held||s.placed)continue;
         const ground=hydro.ground(s.x,s.z);
         const y=abs(s.y-ground)>(slope?.045:.13)?ground-2.8:ground+s.offset;
         if(abs(a[i*16+13]-y)>.006){

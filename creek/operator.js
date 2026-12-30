@@ -525,7 +525,7 @@ export function operator(scene,sim,world,message,keys){
     locateTip()
   }
   function state(){return {x:p.x,z:p.z,yaw,load,water,cargo:load&&!water?[...cargo]:undefined,clods,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
-  return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
+  return {root,house,tip,setThumb:m.setThumb,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
     setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
     get material(){return material},get spreadRadius(){return task?.spread||manualRadius||spreadRadius()},
     get active(){return active},get speed(){return speed},get task(){return task},get load(){return load},get water(){return water},get silt(){return silt},get moved(){return moved},get yaw(){return yaw}}

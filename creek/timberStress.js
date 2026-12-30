@@ -56,7 +56,13 @@ export function timberSections(h,timber,wood,sections,dt){
     function seat(v){
       const floor=h.ground(v.x,v.z)
       const contact=unit((1.35*r+.035+floor-v.y)/(.66*r))
-      return contact*(.25+.75*unit(1-h.depth(v.x,v.z)/(.1+2*r)))
+      let packed=0
+      for(const s of timber.ballast?.values()??[]){
+        if(s.held)continue
+        const reach=r+s.sx
+        packed+=unit((reach+.15-hypot(s.x-v.x,s.z-v.z,s.y+s.offset-v.y))/.32)*s.sy*2
+      }
+      return unit(contact*(.25+.75*unit(1-h.depth(v.x,v.z)/(.1+2*r)))+packed)
     }
     const left=seat(a),right=seat(b)
     const patch=(timber.beaverBrush??[]).filter(s=>s.packed&&!s.removed&&s.log===id)

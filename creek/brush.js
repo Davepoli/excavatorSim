@@ -29,6 +29,7 @@ export function makeBrush(hydro,timber,sites,place){
     const roll=(right.y-left.y)/span
     for(let i=0;i<sites.length;i++){
       const s=sites[i],u=s.x-x,v=s.z-z
+      if(s.held)continue
       if(abs(u)>3||abs(v)>3)continue
       const along=u*dx+v*dz,side=v*dx-u*dz
       if(along<-.1||along>1.3)continue
@@ -149,7 +150,7 @@ export function makeBrush(hydro,timber,sites,place){
       scan=.55
       for(let i=0;i<sites.length;i++){
         const s=sites[i]
-        if(s.motion||hydro.depth(s.x,s.z)<.055)continue
+        if(s.held||s.motion||hydro.depth(s.x,s.z)<.055)continue
         const ground=hydro.ground(s.x,s.z)
         if(abs(s.y-ground)>.13)continue
         wake(i,true)
@@ -195,5 +196,20 @@ export function makeBrush(hydro,timber,sites,place){
       moved.add(i)
     }
   }
-  return {pushBrush,step,bundles,brushState,restoreBrush}
+  function take(i){
+    const s=sites[i]
+    active.delete(i);moved.add(i)
+    s.held=true;s.motion=null
+    timber.nextWater=0
+  }
+  function release(i){
+    const s=sites[i]
+    s.held=false
+    const wet=hydro.depth(s.x,s.z)>.036
+    s.y=hydro.ground(s.x,s.z)+(wet?hydro.depth(s.x,s.z):0)
+    wake(i,wet)
+    place(i,hydro)
+    timber.nextWater=0
+  }
+  return {pushBrush,step,bundles,brushState,restoreBrush,sites,take,release,place}
 }

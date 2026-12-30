@@ -58,7 +58,7 @@ function toast(text,ms=2400){
 }
 const keys=new Set(),fleet=makeFleet(scene,sim,world,toast,keys,new URLSearchParams(location.search).has('compact'))
 const {op}=fleet
-const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys)
+const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys,forest)
 const survey=makeSurvey(sim,camera,op,i=>trackSpring(i,true))
 const damSurvey=makeDamSurvey(sim,camera,p=>{
   survey.toDam(p)
@@ -318,7 +318,8 @@ function act(x,z){
 function assist(){
   if(watching)return
   if(world.woodMode){
-    if(timber.held&&!op.task)timber.release()
+    if(wood.thumb.enabled)wood.thumb.clamp()
+    else if(timber.held&&!op.task)timber.release()
     else if(cursor.show){const pt=hit(cursor.x,cursor.y);wood.activate(ray.ray,pt)}
     return
   }
@@ -335,7 +336,15 @@ function toggleTimber(){
   wood.toggle()
 }
 $('timber').onclick=toggleTimber
-$('release').onclick=()=>{if(!op.task)timber.release()}
+function toggleThumb(){
+  if(!world.woodMode)toggleTimber()
+  if(!world.woodMode||op.task)return
+  if(timber.held||wood.thumb.held){toast('Release the load first');return}
+  wood.thumb.toggle()
+  wood.updateHUD()
+}
+$('thumb').onclick=toggleThumb
+$('release').onclick=()=>{if(!op.task)assist()}
 function startGuide(){
   if(op.compact){toast('The five-load guide uses the CAT 330F · press N to switch');return}
   if(!guide&&(op.water||op.task?.water)){toast('Pour the water before starting the dam guide');return}
@@ -429,7 +438,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -504,7 +513,7 @@ function equipment(){
     button.onclick=()=>{
       resume()
       if(small===!!op.compact)return
-      if(op.task||op.load||timber.held||Math.abs(op.speed)>.025){
+      if(op.task||op.load||timber.held||wood.thumb.held||Math.abs(op.speed)>.025){
         toast('Stop and empty the bucket before changing machines',3500)
         return
       }
@@ -566,7 +575,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:12,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:12,thumb:wood.thumb.state(),stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
@@ -614,6 +623,7 @@ async function restoreOnStart(){
     won=data.version>=3&&data.won
     forest.syncSprings()
     forest.restoreBrush(data.brush);timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    wood.thumb.restore(data.thumb)
     erosion.restore(data.erosion)
     stability.restore(data.stability)
     sawCatch=timber.lodged>0;sawRepair=timber.packed>0
@@ -626,9 +636,9 @@ async function restoreOnStart(){
       observe(data.view.watching)
       ;({watchAngle,watchHeight,watchDistance}=data.view)
     }
-    if(timber.held){world.woodMode=true;$('timber').classList.add('on')}
-    if(data.guide&&!timber.held&&!op.compact){guide=true;$('guide').classList.add('on')}
-    if(data.view?.dam&&mode===2&&!watching&&!guide&&!timber.held)
+    if(timber.held||wood.thumb.enabled){world.woodMode=true;$('timber').classList.add('on')}
+    if(data.guide&&!world.woodMode&&!op.compact){guide=true;$('guide').classList.add('on')}
+    if(data.view?.dam&&mode===2&&!watching&&!guide&&!world.woodMode)
       damSurvey.open(survey.focus,data.view.dam)
     area=sim.flooded()
     score=measureScore()
@@ -654,6 +664,7 @@ addEventListener('keydown',e=>{
     case 'KeyU':panel('weather');break
     case 'KeyI':if(sim.tributaries.length)panel('springs');break
     case 'KeyL':toggleTimber();break
+    case 'Digit8':toggleThumb();break
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
     case 'Equal':case 'NumpadAdd':case 'KeyX':shiftRate(1);break
     case 'Digit1':changeRate(1);break

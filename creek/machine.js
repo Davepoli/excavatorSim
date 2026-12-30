@@ -591,17 +591,42 @@ export function makeMachine(compact=false){
     const piston=new T.Mesh(barMat,chrome);
     piston.scale.set(r*.617,1,r*.617);
     mount.add(piston);
-    return (ex,ey)=>{
+    function extend(ex,ey){
       const dx=ex-x,dy=ey-y,L=Math.hypot(dx,dy);
       mount.rotation.z=Math.atan2(-dx,dy);
       mount.scale.y=Math.min(1,L/(len+.114));
       piston.scale.y=L/mount.scale.y;
-    };
+    }
+    extend.mount=mount;
+    return extend;
   }
   const blade=compact?makeBlade():null;
   const mainRams=[];
   for(const s of [-1,1])mainRams.push(ram(house,1.396,1.602,-.35+.363*s,1.809,.116));
   const dipRam=ram(boom,2.278,1.435,0,2.22,.105),curlRam=ram(stick,.435,.371,0,1.686,.086);
+
+  // The two tines share the bucket pin. A separate cylinder drives
+  // their link on the underside of the dipper.
+  const thumb=group(stick,3.15,0),jack=ram(stick,1.56,-.23,0,1.02,.067);
+  thumb.name='Hydraulic thumb';
+  for(const z of [-.32,.32]){
+    poly([[-.09,.07],[-.06,-.12],[.71,-.345],[1.18,-.316],[1.49,-.125],
+      [1.525,.009],[1.36,-.045],[1.31,-.118],[1.22,-.094],[1.13,-.178],
+      [1.03,-.129],[.94,-.195],[.79,-.156],[.64,-.187],[.19,.052]],z,.093,iron,.009);
+    axle(0,0,z,.107,.14,pin);
+    poly([[.43,-.21],[.64,-.48],[.79,-.47],[.85,-.211]],z*.33,.064,gold);
+  }
+  axle(.72,-.39,0,.068,.36,pin);
+  axle(.84,-.237,0,.076,.67,edge);
+  axle(1.19,-.215,0,.044,.67,iron);
+  commit(thumb);
+  function setThumb(fraction,enabled){
+    thumb.visible=enabled;
+    const angle=thumb.rotation.z=bucket.rotation.z-.02-1.08*(1-fraction);
+    jack(3.15+.72*Math.cos(angle)+.39*Math.sin(angle),.72*Math.sin(angle)-.39*Math.cos(angle));
+    jack.mount.visible=enabled;
+  }
+  setThumb(0,false);
 
   // The bucket bell crank forms a four-bar link. Its moving pin is the
   // intersection of two circles in the dipper frame.
@@ -686,7 +711,7 @@ export function makeMachine(compact=false){
     updateContents(load,water,soilMoisture,dt,soilColor);
   }
   update();
-  const machine={root,house,boom,stick,bucket,tip,update,scale,cabEye,trackOffset:trackZ*scale};
+  const machine={root,house,boom,stick,bucket,tip,setThumb,update,scale,cabEye,trackOffset:trackZ*scale};
   if(blade)machine.blade=blade;
   return machine;
 }

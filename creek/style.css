@@ -97,6 +97,8 @@ nav{scale:.68;gap:4px}
 #observe{left:var(--edge);top:calc(var(--edge) + 140px)}
 #grip button{color:var(--amber)}
 #grip{display:flex;bottom:calc(var(--edge) + 221px);gap:8px;right:var(--edge)}
+#grip #thumb:not(.on){color:white}
+#grip #thumb.on{border-color:var(--amber);background:#372f19}
 #grip [data-key]{font-size:22px;padding:5px 12px}
 #tools button{padding:0 10px}
 @media(min-width:981px) and (max-width:1080px){#quick{scale:.90;transform-origin:bottom left}}

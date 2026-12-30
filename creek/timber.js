@@ -142,6 +142,12 @@ export class Timber {
       brush.push({x:s.x,y:s.y,z:s.z,angle:s.a,length:1.4*s.size,radius:.095*s.size})
     }
     this.packed=brush.length-this.lodged
+    // Placed cobbles obstruct the same face strips as woody debris, but
+    // are not counted as beaver work or as independent log dams.
+    for(const s of this.ballast?.values()??[]){
+      if(s.held)continue
+      brush.push({x:s.x,y:s.y+s.offset,z:s.z,angle:s.angle,length:2*s.sx,radius:s.sy})
+    }
     this.h.setWood?.(logs,brush)
     this.nextWater=this.age+.16
   }
