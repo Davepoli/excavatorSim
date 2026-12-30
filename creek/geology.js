@@ -156,6 +156,7 @@ export function makeGeology(h,N,S){
   }
   function take(i,from,to,amounts){
     if(to>=from)return
+    if(h.woodland)h.woodland.humus[i]*=max(0,1-(from-to)/.08)
     if(stacks.has(i)&&stacks.get(i).at(-1).hi!==from)reconcile(i,from)
     const stack=stacks.get(i)
     let y=from
@@ -176,6 +177,7 @@ export function makeGeology(h,N,S){
   }
   function place(i,lo,hi,mix=pure[TOP]){
     if(hi<=lo)return
+    if(h.woodland)h.woodland.humus[i]*=max(0,1-(hi-lo)/.08)
     if(stacks.has(i)&&stacks.get(i).at(-1).hi!==lo)reconcile(i,lo)
     let stack=stacks.get(i)
     if(!stack){stack=[];stacks.set(i,stack)}

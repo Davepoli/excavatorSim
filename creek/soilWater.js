@@ -37,12 +37,17 @@ export function makeSoilWater(h,N,S,totals,aquifer){
   // Strong showers exceed intake on bare, compacted or saturated slopes.
   // Excess water enters the surface solver at its own cell, not a spring.
   function receive(i,amount,heavy){
+    const w=h.woodland
+    const absorb=w?.roots[i]||0,litter=w?.humus[i]||0
     const sheltered=shade(i),track=min(1,rutDepth[i]*9)
     const bare=h.logged?1-sheltered:0
     const pores=h.geology?.capacity[i]??capacity,perm=h.geology?.intake[i]??1
     const excess=min(.98,min(.91,(.18*bare+.36*track+.42*stored[i]/pores)/Math.sqrt(max(.15,perm)))*heavy
       +.72*max(0,1-perm))
-    const intake=amount*(1-excess)
+    // Roots and humus reopen pore space on exposed slopes. Preserve
+    // the resistance of a sealed pond and never exceed incoming rain.
+    const extra=(.23*absorb+.13*litter)*min(1,perm)*(1-track*.72)
+    const intake=amount*(1-excess*(1-extra))
     const before=stored[i]
     // A cut may expose a smaller pore store. Preserve existing
     // moisture and let it drain, without a sudden change in water level.
@@ -81,7 +86,7 @@ export function makeSoilWater(h,N,S,totals,aquifer){
       const difference=bed[i]+(aquifer?d:0)-table
       const head=initialWater[i]>.012?0:min(1,max(0,(difference+(aquifer?0:.04))/.32))
       const compact=min(1,rutDepth[i]*9)
-      const wind=1-.59*trees
+      const wind=(1-.59*trees)*(1-.32*(h.woodland?.shade[i]||0))
       let deep=0
       if(d>0){
         const air=elapsed*.00000076*drying*wind*(1-.91*(h.ice?.[i]||0))

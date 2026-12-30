@@ -11,12 +11,35 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 3 | Hydraulic thumb and improved timber handling | In main | Medium |
 | 4 | Connected groundwater | Shallow layer in main | Very high |
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
-| 6 | Living food chain | Three phases and inspection on `codex/living-food-chain` | High |
-| 7 | Multi-year forest succession | Early regrowth implemented | High |
+| 6 | Living food chain | Three phases and inspection in main | High |
+| 7 | Multi-year forest succession | Three phases and inspection on `codex/forest-succession` | High |
 | 8 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 9 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
+
+## Multi-year forest succession on `codex/forest-succession`
+
+### Phase 1 — Natural forest regeneration
+
+- Start with grass, moss, flowers and reeds. Let shrubs, seedlings, young woodland and a taller canopy develop over successive years.
+- Disperse seed from nearby trees. Let local moisture, soil, elevation, light and competition select species across either bank, restored gullies and logged slopes. Keep new trees off submerged ground.
+- Aim for shrubs and pioneers in the first year, young woodland around year three and an established wetland forest after five to ten favourable years. A game year lasts 80 minutes at 1×. Keep the existing early bank recovery and spring pioneers.
+
+### Phase 2 — Living soil and decomposing timber
+
+- Let fallen wood decay over years, host visible fungi on damp sites, and gradually enrich soil where it rests. Standing dead trees provide nesting sites.
+- Keep existing abandonment and pressure damage. Abandoned beaver brush already loosens after about 15 minutes. Age the structural wood much more slowly, allowing maintenance and support to offset weakening. Preserve player-built dams and their repair history on load.
+
+### Phase 3 — Forest and water interaction
+
+- Established roots improve rain infiltration and stabilize banks. Shade cools streams and reduces evaporation. Summer water uptake draws from actual reserves.
+- Retain more recharge near mature trees to help tributaries through dry periods. Never create water. Let prolonged flooding favour flood-tolerant species and gradually replace less tolerant trees.
+
+### Forest inspection and comparison
+
+- Open **Forest** in survey view or press **Shift + V**. Select a tree, log or patch of woodland to see species, age, health, limiting conditions, deadwood, soil and local water retention. **Find new growth** cycles through emerging trees.
+- Use **Compare** to slide between the original valley and the current landscape. Version 15 stores inspection state, tree ages, decay and organic enrichment. Start new processes when an older save resumes, without replaying elapsed years.
 
 ## Beaver colonies and pond monitoring
 
@@ -50,7 +73,7 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 - Make the dry spell and drought visible beside the clock and in the forecast. Keep existing rain, heat and evaporation tuning.
 - Compare a lined and an unlined pond through repeated storms, a dry summer and thaw. Check a draining lodge, an abandoned dam and a restored side creek. Treat changing shorelines and merged ponds as changing measurement areas.
 
-## Living food chain on `codex/living-food-chain`
+## Living food chain in main
 
 ### Phase 1 — Water quality and aquatic life
 
@@ -76,9 +99,8 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 
 ### Subsequent work, one feature at a time
 
-1. Multi-year forest succession, including timber decay and recovery after logging.
-2. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
-3. Long-term scoring for surviving drought, storms, winter and thaw.
+1. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
+2. Long-term scoring for surviving drought, storms, winter and thaw.
 
 ## Recently merged into main
 
@@ -225,7 +247,7 @@ The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly
 
 ## 7. A living food chain
 
-The three phases above connect existing wildlife to local food supplies. Nesting in dead trees, fungi and timber decay belong with the subsequent woodland work.
+The three food chain phases connect wildlife to local food supplies. The forest succession branch adds nesting sites, fungi and timber decay.
 
 Wildlife should depend on actual habitat quality.
 
@@ -237,13 +259,11 @@ Wildlife should depend on actual habitat quality.
 - Eagles hunting fish.
 - Deer visiting quiet watering areas.
 
-Next in woodland succession, add nesting opportunities in dead trees and soil enrichment from fungi and decomposing timber.
-
 Some species could disappear again if you disturb their habitat.
 
 ## 8. Long-term ecological succession
 
-**Partly implemented** — Recovery already depends on damp banks, retained water and seedling survival. Add a separate ecological timescale for multi-year woodland development.
+The woodland model above extends bank recovery and seedling survival. Approximate progression under favourable conditions follows.
 
 | Time after restoration | Visible changes |
 |---|---|

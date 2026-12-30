@@ -19,6 +19,9 @@ import {makeHeadwaters} from './headwaters.js'
 import {holdTime} from './projects.js'
 import {makeRecovery} from './recovery.js'
 import {makeForest} from './forest.js'
+import {makeWoodland} from './woodland.js'
+import {makeGrove} from './grove.js'
+import {makeForestPanel} from './forestPanel.js'
 import {makeEcology} from './ecology.js'
 import {goals,expertGoals,restoration,objective} from './restoration.js'
 import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,saveLevel,expandGrid} from './saves.js'
@@ -52,6 +55,9 @@ const timber=new Timber(sim,(t,why)=>{
   else sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49)
 })
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
+const woodland=makeWoodland(sim,timber)
+woodland.seedlings=eco.seedlings
+const drawGrove=makeGrove(scene,sim,timber,forest)
 const erosion=makeErosion(sim,timber)
 const stability=makeDamStability(sim,timber)
 const web=makeFoodWeb(sim,timber),visitors=makeVisitors(sim,web,timber)
@@ -74,6 +80,9 @@ const focusWater=(p,close=false)=>{
 }
 const damSurvey=makeDamSurvey(sim,camera,focusWater)
 const pondSurvey=makePondSurvey(sim,scene,focusWater,toast)
+const forestPanel=makeForestPanel(sim,timber,ring,p=>{
+  survey.toDam(p);zoom=16;refresh=true
+},toast)
 const radar=makeRadar(sim,op),sound=makeSound(sim,op)
 sim.onIceBreak=(x,z,thickness)=>{
   world.disturb(x,z)
@@ -101,6 +110,7 @@ const colonies=makeColonyPanel(eco,op,(target,site,leavingSite)=>{
 })
 const watchers={Eagle:eagle,Ducks:ducks,Beavers:colonies,Heron:visitors.Heron,Deer:visitors.Deer}
 function observe(name,saved){
+  forestPanel.show(false)
   pondSurvey.show(false)
   damSurvey.close()
   watching=name===watching?'':name
@@ -150,7 +160,17 @@ function showClay(enabled){
   $('clayMap').classList.toggle('on',enabled)
   $('clayMap').setAttribute('aria-pressed',String(enabled))
 }
+function toggleForest(){
+  if(forestPanel.active){forestPanel.show(false);return}
+  if(world.woodMode||guide||op.task){toast('Finish the stroke or exit Timber and Dam guide first');return}
+  const origin=mode===2&&!watching?survey.focus:op.root.position
+  if(mode!==2||watching)view(2)
+  pondSurvey.show(false);damSurvey.close();showClay(false)
+  forestPanel.show(true,origin)
+}
+$('forestMap').onclick=toggleForest
 function togglePonds(bio=false){
+  forestPanel.show(false)
   if(pondSurvey.active&&pondSurvey.bio===bio){pondSurvey.show(false);return}
   if(world.woodMode||guide||op.task){toast('Finish the stroke or exit Timber and Dam guide first');return}
   if(mode!==2||watching)view(2)
@@ -159,6 +179,7 @@ function togglePonds(bio=false){
 }
 $('pondMap').onclick=()=>togglePonds(pondSurvey.bio)
 function toggleDams(){
+  forestPanel.show(false)
   pondSurvey.show(false)
   if(damSurvey.active){damSurvey.close();return}
   if(world.woodMode||guide||op.task){toast('Finish the stroke or exit Timber and Dam guide first');return}
@@ -170,6 +191,7 @@ function toggleDams(){
 }
 $('damMap').onclick=toggleDams
 function toggleClay(){
+  forestPanel.show(false)
   pondSurvey.show(false)
   damSurvey.close()
   if(mode!==2||watching){view(2);showClay(true)}
@@ -198,6 +220,7 @@ function setCamera(){
   scene.fog.density=surveying?Math.min(.011,.26/(survey.wide?94:zoom)):.015
   if($('contours').hidden===surveying)$('contours').hidden=!surveying
   world.contours.value=Number(surveying && contours)
+  $('forestMap').hidden=!surveying
   $('pondMap').hidden=!surveying
   $('damMap').hidden=!surveying
   $('clayMap').hidden=!surveying
@@ -237,6 +260,7 @@ function setCamera(){
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 function view(n){
+  forestPanel.show(false)
   pondSurvey.show(false)
   damSurvey.close()
   if(watching)observe('')
@@ -307,6 +331,7 @@ function refreshAim(){
   const spreading=op.task?op.task.spread:world.spread&&op.load&&!op.water&&!guide
   aim.scale.setScalar(spreading?op.spreadRadius/.69:op.scale)
   aim.visible=borrow.visible=pad.visible=false;markers.forEach(m=>m.visible=false)
+  if(forestPanel.active){survey.inspect(null);forestPanel.update();return}
   if(pondSurvey.active){survey.inspect(null);pondSurvey.update();return}
   if(damSurvey.active){survey.inspect(null);damSurvey.update();return}
   if(watching){wood.highlight(null,null,true);return}
@@ -368,6 +393,7 @@ function assist(){
   }
 }
 function toggleTimber(){
+  forestPanel.show(false)
   pondSurvey.show(false)
   damSurvey.close()
   if(watching)observe('')
@@ -440,7 +466,8 @@ canvas.onpointerleave=()=>cursor.show=false
 canvas.onpointerup=e=>{
   if(drag&&!drag.moved&&!paused){
     const pt=hit(e.clientX,e.clientY)
-    if(pondSurvey.active)pondSurvey.pick(pt)
+    if(forestPanel.active)forestPanel.pick(pt,ray.ray)
+    else if(pondSurvey.active)pondSurvey.pick(pt)
     else if(damSurvey.active)damSurvey.pick(pt)
     else if(!watching){
       if(world.woodMode)wood.activate(ray.ray,pt)
@@ -478,7 +505,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['Shift + V','Forest survey & comparison'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -508,7 +535,7 @@ function report(){
     if(tree.kind!=='tree')continue
     if(tree.cause==='Beaver cut')beaver++
     if(tree.cause==='Flooded roots')flood++
-    loads+=Math.round(tree.harvest*tree.yield)
+    loads+=Math.round(tree.harvest*tree.yield)-(tree.lost||0)
   }
   if(beaver||flood||stage>=2){
     stats.push(['Trees felled by beavers',beaver],['Trees lost to flooding',flood],['Branch loads collected',loads])
@@ -619,10 +646,10 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:14,food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:15,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
-        view:{colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
+        view:{forest:forestPanel.state(),colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
     }
   }
@@ -666,7 +693,10 @@ async function restoreOnStart(){
     // The old flood-only win condition is superseded by the living habitat score.
     won=data.version>=3&&data.won
     forest.syncSprings()
+    woodland.restore(data.woodland)
     forest.restoreBrush(data.brush);timber.restore(data.wood);forest.syncSprings();eco.syncTimber();ducks.restore(data.mallards);eagle.restore(data.eagle)
+    woodland.refresh()
+    forestPanel.restore(data.view?.forest)
     wood.thumb?.restore(data.thumb)
     erosion.restore(data.erosion)
     stability.restore(data.stability)
@@ -685,7 +715,8 @@ async function restoreOnStart(){
     }
     if(timber.held||wood.thumb?.enabled){world.woodMode=true;$('timber').classList.add('on')}
     if(data.guide&&!world.woodMode&&!op.compact){guide=true;$('guide').classList.add('on')}
-    if(data.view?.dam&&mode===2&&!watching&&!guide&&!world.woodMode)
+    if(data.view?.forest?.active&&mode===2&&!watching&&!guide&&!world.woodMode)forestPanel.show(true,op.root.position)
+    else if(data.view?.dam&&mode===2&&!watching&&!guide&&!world.woodMode)
       damSurvey.open(survey.focus,data.view.dam)
     else if(data.view?.pond&&mode===2&&!watching&&!guide&&!world.woodMode)pondSurvey.show(true,!!data.view.bio)
     area=sim.flooded()
@@ -705,7 +736,7 @@ addEventListener('keydown',e=>{
     case 'Slash':panel('help');break
     case 'KeyC':view(mode+1);break
     case 'KeyO':overview();break
-    case 'KeyV':$('map').click();break
+    case 'KeyV':if(e.shiftKey)toggleForest();else $('map').click();break
     case 'KeyB':startGuide();break
     case 'KeyN':equipment();break
     case 'KeyZ':setBlade((op.bladeMode+1)%3);break
@@ -725,7 +756,7 @@ addEventListener('keydown',e=>{
       if(!watching)chooseMaterial(modes[Number(e.code.at(-1))-2].dataset.material)
       break
     case 'KeyM':sound.toggle();break
-    case 'Space':if(!damSurvey.active&&!pondSurvey.active)assist();break
+    case 'Space':if(!damSurvey.active&&!pondSurvey.active&&!forestPanel.active)assist();break
   }
 })
 addEventListener('keyup',e=>keys.delete(e.code))
@@ -861,7 +892,9 @@ function step(now){
       const base=op.root.position,tip=op.tip.getWorldPosition(new V())
       threats.push({x:base.x,z:base.z,radius:7.5*op.scale},{x:tip.x,z:tip.z,radius:4.5*op.scale})
     }
-    dirty=eco.update(elapsed,area,measureScore().percent,threats)||dirty
+    const progress=measureScore().percent
+    dirty=eco.update(elapsed,area,progress,threats)||dirty
+    woodland.advance(elapsed,area,progress)
     web.advance(elapsed)
     visitors.advance(elapsed,threats)
     eagle.update(elapsed,eco.stage,threats)
@@ -876,6 +909,7 @@ function step(now){
     stage=eco.stage
   }
   if(elapsed||dirty||!ready)drawLife()
+  drawGrove(time)
   if(elapsed||dirty)world.sync(dirty)
   setCamera();refreshAim()
   if(sound.active)sound.update(camera,mode,watching?watchFocus:null,ducks.watch(),eagle.watch(),eco.workers)

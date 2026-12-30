@@ -69,7 +69,8 @@ export function timberSections(h,timber,wood,sections,dt){
     const twigs=forks.filter(s=>hypot(s.x-p.x,s.z-p.z)<1.25)
     const brace=min(1,.17*twigs.length+patch.reduce((m,s)=>m+(s.mud?.27:.14),0))
     p.support=unit(.42*(left+right)+.52*brace+(t.touching?.11:0))
-    p.load=unit((p.pressure-.055)/(.27+1.6*r))*(1-p.support)
+    const weakened=1+.22*(t.rot||0)*(1-brace)
+    p.load=unit((p.pressure-.055)*weakened/(.27+1.6*r))*(1-p.support)
     const old=wood.get(id)
     const same=old&&hypot(old.x-a.x,old.z-a.z)<.55
     const prior=same?old.damage:0

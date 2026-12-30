@@ -53,12 +53,16 @@ export function makeGroundwater(h,N,S,totals){
       if(i%N!==N-1)exchange(i,i+1,t)
       if(i<n-N)exchange(i,i+N,t)
     }
-    let discharge=0
+    let discharge=0,transpired=0
+    const forest=h.woodland
+    const summer=c.season==='Summer'
+    const demand=summer?dt*(.000000095+.000000055*(c.heat||0)):0
     const deepLoss=1-exp(-dt*(1+.65*c.drought)/18500)
     for(let i=0;i<n;i++){
       returnRate[i]=0
       rechargeRate[i]=delta[i]*3600000/dt
       mobile[i]+=delta[i]
+      if(forest)forest.uptake[i]=0
       if(mobile[i]<=0)continue
       const spring=lens.get(i)
       if(spring){
@@ -69,7 +73,17 @@ export function makeGroundwater(h,N,S,totals){
         continue
       }
       const roots=h.bankCover?.[i]||0
-      const drained=mobile[i]*deepLoss*(1-.39*roots)
+      const woody=forest?.roots[i]||0
+      if(woody&&demand){
+        // Only accessible mobile recharge can be transpired. Never draw
+        // down the regional datum, the fixed spring lens or surface water.
+        const reach=min(1,max(0,(table(i)-h.bed[i]+1.3)/.95))
+        const taken=min(mobile[i],demand*woody*reach)
+        mobile[i]-=taken
+        transpired+=taken
+        forest.uptake[i]=taken*3600000/dt
+      }
+      const drained=mobile[i]*deepLoss*(1-.39*roots)*(1-.23*woody)
       mobile[i]-=drained
       totals.deepLoss+=drained*area
       // Capillary contact wets a bank but never awards flooded area.
@@ -90,6 +104,9 @@ export function makeGroundwater(h,N,S,totals){
       discharge+=added
       returnRate[i]=added*3600000/dt
     }
+    // treeUptake is the groundwater component of the total drying loss.
+    totals.soilDrying+=transpired*area
+    totals.treeUptake=(totals.treeUptake||0)+transpired*area
     h.seepRate=discharge*area/dt
     totals.returned+=discharge*area
     totals.springs+=discharge*area

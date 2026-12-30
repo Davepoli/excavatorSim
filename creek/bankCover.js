@@ -29,15 +29,15 @@ export function makeBankCover(sim,timber){
     }
     if(!timber)return
     for(const t of timber.byId.values()){
-      if(t.kind!=='tree'||t.state!=='rooted')continue
+      if(t.kind!=='tree'||t.state!=='rooted'||t.snag)continue
       const size=unit(t.radius/.14)
-      const strength=.9*size*unit(1-t.loss)*unit(1-t.waterStress)
+      const strength=.9*size*(t.vigor??1)*unit(1-t.loss)*unit(1-t.waterStress)
       if(!strength)continue
       const {x,y,z}=t.a
       // A sapling may have taken root on excavated ground. Compare scour
       // to the level at planting, following the original hillside slope.
       const base=y-sample(original,x,z)
-      const reach=t.rootRadius*(.85+.65*size),inv=1/(reach*reach)
+      const reach=t.rootRadius*(.85+.65*size+(sim.woodland?.16*size:0)),inv=1/(reach*reach)
       const left=max(0,ceil(mid+(x-reach)/S)),right=min(N-1,floor(mid+(x+reach)/S))
       const top=max(0,ceil(mid+(z-reach)/S)),bottom=min(N-1,floor(mid+(z+reach)/S))
       for(let j=top;j<=bottom;j++){

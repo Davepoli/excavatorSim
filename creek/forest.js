@@ -1042,7 +1042,7 @@ function gnaw(item,depth) {
 // even in wind. No vertices move and no timber or neighbouring tree changes.
 function stripLimbs(item) {
   const {body,cut,geometry}=item;
-  const fraction=body.state==='rooted'?0:min(1,max(0,body.harvest||0));
+  const fraction=body.snag?1:body.state==='rooted'?0:min(1,max(0,body.harvest||0));
   const limbs=cut.limbs, count=limbs.length-1;
   // Large trees can supply more bundles than their twelve main limbs. Leave
   // the final branch in place until the last bundle is collected.
@@ -1103,7 +1103,12 @@ function bindTimber(timberSim,hydro,material,add) {
       // carries the entire root ball with it.
       const movingEnd=bite?item.cut.base*3:end;
       for(let j=start;j<movingEnd;j+=3){
-        tmp.fromArray(item.points,j-start).sub(a).applyQuaternion(rotation).add(body.a)
+        tmp.fromArray(item.points,j-start).sub(a);
+        if(body.woodScale<1){
+          const axial=tmp.dot(axis);
+          tmp.multiplyScalar(body.woodScale).addScaledVector(axis,axial*(1-body.woodScale));
+        }
+        tmp.applyQuaternion(rotation).add(body.a)
           .toArray(position.array,j);
         tmp.fromArray(item.normals,j-start).applyQuaternion(rotation).toArray(normal.array,j);
       }
@@ -1200,6 +1205,7 @@ function makePioneers(hydro,timber,material,add){
       a:[p.x,p.y,p.z],b:[p.x,p.y+height,p.z],radius:.095});
     // The foundation was sampled when the bank was first colonised. A
     // reload after a partial undercut must not reset that reference bed.
+    t.sprouted=p.sprouted;
     p.foundation??=t.support.map(v=>v.y);
     t.support.forEach((v,i)=>{v.y=p.foundation[i];});
     const binding={t,mesh,height};
@@ -1211,12 +1217,12 @@ function makePioneers(hydro,timber,material,add){
     const rooted=t.state==='rooted'&&p.low==null;
     const ground=hydro.ground(p.x,p.z);
     if(rooted){
-      const submerged=hydro.depth(p.x,p.z)>.1;
+      const submerged=!hydro.woodland&&hydro.depth(p.x,p.z)>.1;
       if(ground<p.y-.16||submerged)
         timber.fell(t,V(pond.x-p.x,0,pond.z-p.z),submerged?'Flooded roots':'Undercut roots');
     }
     const alive=rooted&&t.state==='rooted';
-    const wet=alive&&pond.exposed&&moistBank(hydro,p.x,p.z,true)>0;
+    const wet=alive&&!t.snag&&pond.exposed&&moistBank(hydro,p.x,p.z,true)>0;
     if(wet)p.size=max(p.size,.12+.88*THREE.MathUtils.smoothstep(growth,p.start,max(fullHeight,p.start+.12)));
     if(!alive)p.low=min(p.low??1,growth);
     if(t.state==='rooted'){
@@ -1231,9 +1237,9 @@ function makePioneers(hydro,timber,material,add){
     mesh.position.copy(t.a);
     if(alive)mesh.position.y=ground;
     mesh.quaternion.setFromUnitVectors(up,direction.subVectors(t.b,t.a).normalize());
-    mesh.scale.setScalar(p.size);
+    mesh.scale.set(p.size*(t.woodScale||1),p.size,p.size*(t.woodScale||1));
     const limbs=mesh.geometry.userData.limbs;
-    mesh.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(1-t.harvest))]);
+    mesh.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(t.snag?0:1-t.harvest))]);
     if(wet){
       pond.treeCover+=.5*p.size*(1-saturate(t.loss+t.waterStress));
       pond.treeCount++;
@@ -1256,7 +1262,7 @@ function makePioneers(hydro,timber,material,add){
         if(growth<start[slot])continue;
         const site=pioneerSite(hydro,timber,pond,slot);
         if(!site){retry.set(pond,timber.age+1);continue;}
-        const p={...site,slot,start:start[slot],size:.12};
+        const p={...site,slot,start:start[slot],size:.12,sprouted:hydro.woodland?.elapsed??null};
         sites.push(p);
         sync(p,index,sites.length-1,growth,pond);
       }

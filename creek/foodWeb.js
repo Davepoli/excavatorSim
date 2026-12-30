@@ -65,6 +65,7 @@ export function makeFoodWeb(h,timber){
     }
   }
   function canopy(){
+    if(h.woodland){shade.set(h.woodland.shade);return}
     shade.fill(0)
     if(!timber)return
     for(const t of timber.byId.values()){

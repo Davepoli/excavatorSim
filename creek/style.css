@@ -513,3 +513,54 @@ nav{scale:.66}
 #hud.colonies #observe :is(#Heron,#Deer){display:none}
 @media(max-height:640px){#pondPanel:has(#lifeTab[aria-pressed=true]){scale:.77;max-height:120vh}}
 @media(max-width:520px){#observe{max-width:122vw;flex-wrap:wrap}#observe button{padding-inline:7px}}
+
+/* Forest inspection stays clear of the right-hand machine controls. */
+#hud.woodland :is(#mission,#observe,#probe,.workPin,.sourcePin,#drive,#flow,#springs,#map,#quick){display:none}
+#forestPanel{z-index:4;top:var(--edge);left:var(--edge);width:296px;max-height:calc(100dvh - 2*var(--edge));padding:16px 17px;pointer-events:auto;overflow:auto;scrollbar-width:thin;background:linear-gradient(145deg,#152822f9,#0d1817f2);font-size:13px;font-weight:550;line-height:1.35;transform-origin:top left}
+#forestPanel .line{justify-content:space-between}
+#forestPanel .eyebrow{margin:0;text-transform:uppercase;letter-spacing:.16em}
+#forestClose{width:29px;height:29px;margin:-4px -4px -4px 0;border-radius:8px;border:var(--rim)}
+#forestClose svg{width:16px}
+#forestTabs{display:flex;padding:3px;gap:3px;margin:12px 0;background:#060f0db0;border:var(--rim);border-radius:10px}
+#forestTabs button{flex:1;padding:7px;border-radius:7px;font-weight:650;color:#d9e7df}
+#forestTabs [aria-pressed=true]{color:var(--amber);background:#ffbf392b}
+#forestPanel h2{color:#bae597;font-size:26px;text-transform:none}
+#standCondition{font-size:12px;text-align:right}
+#standAge{margin-top:5px;color:#c5d5cf}
+#forestPanel dl{display:grid;grid-template-columns:1fr 1fr;gap:9px 5px;padding:11px 0;margin:10px 0;border-block:var(--rim)}
+#forestPanel dt{color:#c5d5cf;font-size:12px}
+#forestPanel dd{margin:2px 0 0;font-weight:650;font-size:14px}
+#standWater dd{color:#98e6f4}
+#forestPanel p{color:#ecf2e7;line-height:1.45;margin:10px 0}
+#forestPanel .forestHint{font-size:12px;color:#bccdc7;margin-bottom:0}
+#nextGrove{width:100%;padding:8px;border-radius:8px;border:1px solid #ffc24845;background:#ffc24814;color:var(--amber);font-weight:650}
+#nextGrove:hover{background:#ffc24826}
+#standMaps{position:relative;cursor:crosshair;margin:7px 0;--split:50%;border-radius:8px;overflow:hidden}
+#standMaps canvas{display:block;width:100%;height:auto}
+#afterMap{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split))}
+#standMaps i{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#fff;box-shadow:0 0 4px #0008}
+#mapSplit{margin:0;width:100%;accent-color:var(--amber);cursor:ew-resize}
+.mapLegend{font-size:11px;color:#98e6f4;margin-top:6px}
+.mapLegend span:first-child{color:#bae597}
+.mapLegend span:last-child{color:#e2c6a1}
+#forestPanel #mapDelta{grid-template-columns:1fr 1.24fr}
+@media(max-width:1110px){
+  #tools:has(#forestMap:not([hidden])){max-width:76vw;flex-wrap:wrap;justify-content:flex-end}
+  #hud.woodland #tools{max-width:calc(100vw - 345px)}
+}
+@media(max-width:980px),(max-height:730px){#forestPanel{scale:.86;max-height:calc(116dvh - 2.4*var(--edge))}}
+@media(max-width:930px){
+  #tools #forestMap{position:absolute;right:98px;bottom:47px}
+}
+@media(max-width:780px){
+  #tools #forestMap{right:0;bottom:94px}
+  #forestPanel{scale:.78;max-height:calc(128dvh - 2.6*var(--edge))}
+  #hud.woodland #tools{max-width:none}
+  #hud.woodland #tools button:not(#forestMap){display:none}
+}
+@media(max-width:640px){
+  #tools #forestMap{right:190px;bottom:94px}
+  #forestPanel{top:58px;max-height:calc(128dvh - 91px)}
+  #hud.woodland :is(#instrument,#notifications,#tools){display:none}
+}
+@media(max-height:560px){#forestPanel{top:10px;scale:.76;max-height:calc(131dvh - 28px)}}

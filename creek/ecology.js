@@ -195,13 +195,26 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
   // Keep runtime objects outside the saveable site records. Fallen timber
   // keeps its original ID, but no longer occupies a live tree slot.
   const saplings=new Map()
-  const living=s=>!s.woodScale || saplings.get(s)?.body.state==='rooted'
+  const living=s=>{
+    const t=saplings.get(s)?.body
+    return !s.woodScale||t?.state==='rooted'&&!t.snag
+  }
   function treeCount(){
     let count=0
     for(let k=2;k<4;k++)for(const site of plants[k].sites)if(living(site))count++
     return count
   }
   const vertical=V(0,1,0), direction=V()
+  const bankId=s=>'sapling'+Math.round(s.x*100)+'_'+Math.round(s.z*100)
+  function seedlings(){
+    const items=[]
+    for(let k=2;k<4;k++)for(const s of plants[k].sites){
+      if(s.woodScale)continue
+      items.push({id:bankId(s),x:s.x,z:s.z,species:k===2?'willow':'alder',vigor:s.health,
+        growth:(time-s.age)/treeTime,age:s.sprouted==null?null:hydro.woodland.elapsed-s.sprouted})
+    }
+    return items
+  }
   function bindTree(s,k,scale,slot) {
     let binding=saplings.get(s)
     if(!binding){
@@ -210,10 +223,13 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       // Sites have an exclusion radius; centimetres distinguish them even
       // if an earlier cohort was removed or a legacy save has no tree IDs.
       const body=timberSim.add({
-        id:'sapling'+Math.round(x*100)+'_'+Math.round(z*100),
+        id:bankId(s),
         kind:'tree',species:k===2?'willow':'alder',
         a:[x,base,z], b:[x,base+saplingHeight*scale,z], radius:saplingRadius*scale
       })
+      body.sprouted=s.sprouted
+      s.foundation??=body.support.map(p=>p.y)
+      body.support.forEach((p,i)=>{p.y=s.foundation[i]})
       binding={body,mesh:plants[k].mesh,scale,yaw:new T.Quaternion().setFromAxisAngle(vertical,s.a)}
       saplings.set(s,binding)
     }
@@ -229,8 +245,9 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       direction.subVectors(body.b,body.a).normalize()
       pose.position.copy(body.a)
       pose.quaternion.setFromUnitVectors(vertical,direction).multiply(yaw)
-      pose.scale.setScalar(scale)
-      if(slot<0||body.harvest>0){
+      const size=scale*(body.growthScale||1),width=size*(body.woodScale||1)
+      pose.scale.set(width,size,width)
+      if(slot<0||body.harvest>0||body.snag){
         // A partly stripped sapling needs its own draw range. The other
         // saplings of this species can continue to share the original mesh.
         if(!binding.stripped){
@@ -243,10 +260,10 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         const log=binding.stripped
         log.position.copy(pose.position)
         log.quaternion.copy(pose.quaternion)
-        log.scale.setScalar(scale)
+        log.scale.copy(pose.scale)
         const limbs=mesh.geometry.userData.limbs
-        log.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(1-body.harvest))])
-        if(slot<0)continue
+        log.geometry.setDrawRange(0,limbs[Math.round((limbs.length-1)*(body.snag?0:1-body.harvest))])
+        if(slot<0){binding.version=body.version;continue}
         pose.scale.setScalar(0)
       }
       pose.updateMatrix()
@@ -274,15 +291,15 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     // waiting period rather than leaving a sapling in the middle of a pool.
     seeds=seeds.filter(s=>{
       if(!dampShore(s.x,s.z)||abs(hydro.ground(s.x,s.z)-s.base)>.09)return false
-      s.dry+=dt
+      s.dry+=hydro.woodland?dt*.25*(1-(hydro.climate?.winter||0)):dt
       if(s.dry<germinationTime)return true
       const {x,z,kind}=s
-      plants[kind].sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),
+      plants[kind].sites.push({x,z,base:hydro.ground(x,z),a:rand(0,TAU),sprouted:hydro.woodland?.elapsed??null,
         size:rand(.68,1.22),age:time,health:1})
       return false
     })
     if(time<nextSeed || seeds.length+treeCount()>=treeLimit)return
-    nextSeed=time+(logged?rand(24,40):rand(2,4.5))
+    nextSeed=time+(hydro.woodland?rand(245,425):logged?rand(24,40):rand(2,4.5))
     // Let seed reach the least crowded suitable shore. A single pond may
     // support the whole stand, or several pools can share it naturally.
     let best=null,spread=-1
@@ -376,12 +393,20 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
         const y=hydro.ground(s.x,s.z)
         const disturbed=abs(y-s.base)>.2, depth=hydro.depth(s.x,s.z)
         if(!paintOnly&&k>=2&&!s.woodScale){
-          if(disturbed||depth>.001)s.health=0
+          if(disturbed||depth>(hydro.woodland?.028:.001))s.health=0
           else if(!dampShore(s.x,s.z)&&!dampShore(s.x,s.z,true)){
             // A retreating shoreline halts growth, then dries out seedlings.
             s.age+=dt
-            s.health=max(0,s.health-dt/18)
-          }else s.health=min(1,s.health+dt/12)
+            s.health=max(0,s.health-dt/(hydro.woodland?450:18))
+          }else{
+            s.health=min(1,s.health+dt/12)
+            if(hydro.woodland){
+              // Slow only the coming interval. Keep the fractional
+              // growth of an existing sapling on an upgraded bank.
+              const rate=hydro.woodland.pioneerStep(s,k,dt)
+              s.age+=dt-rate*treeTime/2800
+            }
+          }
         }else if(!paintOnly&&k<2){
           if(disturbed)s.health=0
           else if(depth>(logged?(k===1?.42:.055):(k===1?.59:.31)))s.health=max(0,s.health-dt/8)
@@ -475,7 +500,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       weave:'Weaving branches into a gap',fetchMud:'Swimming upstream for mud',scoopMud:'Gathering wet sediment',
       carryMud:'Carrying mud to the log dam',pack:'Packing mud into the leak'}
     const progress=details&&source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
-      ' · '+Math.round(source.harvest*source.yield)+'/'+source.yield+' loads':''
+      ' · '+(Math.round(source.harvest*source.yield)-(source.lost||0))+'/'+(source.yield-(source.lost||0))+' loads':''
     return w.alarm?'Taking cover':(labels[w.leisure||w.phase]||'Exploring')+progress
   }
   const damCount=id=>colony.dams.filter(d=>d.loads>0&&!d.abandoned&&(d.owner??0)===id).length
@@ -682,7 +707,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     if(progress<treeThreshold)return 'Unlock at '+treeThreshold+'% restoration'
     if(area<sproutingArea)return 'Paused below '+sproutingArea+' m²'
     if(seeds.length)return 'Germinating on the bank'
-    if(treeCount()>habitat().trees)return 'Saplings growing'
+    if(seedlings().length||hydro.woodland?.sites.some(s=>!s.bound))return 'Saplings growing'
     if(treeCount()>=treeLimit)return 'All sites occupied'
     return 'Waiting for damp banks'
   }
@@ -693,12 +718,13 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     for(let k=0;k<2;k++)for(const s of plants[k].sites){
       if(time-s.age>=grassTime&&s.health>=.7)counts[k?'reeds':'flowers']++
     }
-    for(const {body} of saplings.values())if(body.state==='rooted')counts.trees++
+    for(const {body} of saplings.values())if(body.state==='rooted'&&!body.snag)counts.trees++
+    counts.trees+=hydro.woodland?.established||0
     for(const [i,d] of colony.dams.entries()){
       if(sticks.some(s=>s.site===i&&!s.removed))counts.loads+=d.loads
     }
     return counts
   }
-  return {update,state,restore,watch,nextBeaver,followBeaver,nextFamily,inspectColony,lodgeView,colonyStatus,treeStatus,habitat,get workers(){return stage>=2?colony.workers:[]},syncTimber,
+  return {update,state,restore,watch,seedlings,nextBeaver,followBeaver,nextFamily,inspectColony,lodgeView,colonyStatus,treeStatus,habitat,get workers(){return stage>=2?colony.workers:[]},syncTimber,
     get stage(){return stage},get growing(){return growing()}}
 }

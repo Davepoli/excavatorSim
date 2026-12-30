@@ -85,7 +85,7 @@ export function makeWatershed(h,N,S){
   const sky=makeClimate(h),climate=h.climate
   let soil=0
   const totals={rain:0,springs:0,infiltration:0,absorbed:0,evaporated:0,snow:0,melt:0,
-    sublimated:0,seeped:0,percolated:0,soilDrying:0,recharged:0,returned:0,deepLoss:0,captured:0}
+    sublimated:0,seeped:0,percolated:0,soilDrying:0,treeUptake:0,recharged:0,returned:0,deepLoss:0,captured:0}
   h.surfaceLoss=0
   const aquifer=makeGroundwater(h,N,S,totals)
   const ground=makeSoilWater(h,N,S,totals,aquifer),ice=makeIce(h,N,S)
@@ -180,7 +180,10 @@ export function makeWatershed(h,N,S){
     const damp=smooth(.08,1.3,s.pondWater)
     const capture=.075+.12*habitat+.09*s.bankGrowth+.12*roots
     s.reserve+=drainage*capture/.81
-    s.reserve*=Math.exp(-dt*(1+climate.drought)/(175+245*habitat+180*s.bankGrowth+420*roots))
+    // Mature woodland in the actual catchment slows the loss of
+    // existing recharge. The lens still empties without new water.
+    const retention=1+.22*(s.woodlandCover||0)
+    s.reserve*=Math.exp(-dt*(1+climate.drought)/((175+245*habitat+180*s.bankGrowth+420*roots)*retention))
     const recharge=smooth(.05,5,s.reserve)
     const target=Math.min(1,damp*(.31+.25*habitat+.27*roots)+.57*recharge)
     s.soil+=(target-s.soil)*(1-Math.exp(-dt/(target>s.soil?72:155+220*roots)))

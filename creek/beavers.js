@@ -363,7 +363,7 @@ export function makeColony(hydro,timber,sticks) {
   function fallen(w){
     let best,score=Infinity
     for(const t of timber.byId.values()){
-      if(t.kind!=='tree' || (t.state!=='loose' && t.state!=='falling') || t.harvest>=1)continue
+      if(t.kind!=='tree' || t.snag || (t.state!=='loose' && t.state!=='falling') || t.harvest>=1)continue
       const cost=nearby(w,t)-(t.harvest>0?12:0)-(w.tree===t.id?2:0)
       if(cost<score){score=cost;best=t}
     }
@@ -375,20 +375,20 @@ export function makeColony(hydro,timber,sticks) {
     const canal=territory.get(w).canal
     if(canal?.done){
       const tree=timber.byId.get(canal.tree)
-      if(tree?.state==='rooted'&&nearby(w,tree)<Infinity)return tree
+      if(tree?.state==='rooted'&&!tree.snag&&nearby(w,tree)<Infinity)return tree
     }
     // A single felling usually supplies both workers for several trips.
     // Wait for that cut rather than each starting on its own bank.
     for(const a of workers)if(w!==a&&a.phase!=='idle'){
       const partner=timber.byId.get(a.tree)
-      if(partner?.state==='rooted'&&nearby(w,partner)<Infinity)return partner
+      if(partner?.state==='rooted'&&!partner.snag&&nearby(w,partner)<Infinity)return partner
     }
     // A side stream can be well outside the main channel's forage strip.
     // Look for a small riparian tree along that tributary first.
     if(w.log||w.lodge||territory.get(w).home){
       let nearbyTree,score=Infinity
       for(const t of timber.byId.values()){
-        if(t.kind!=='tree'||t.state!=='rooted'||t.radius>.29||t.species==='pine')continue
+        if(t.kind!=='tree'||t.snag||t.state!=='rooted'||t.radius>.29||t.species==='pine')continue
         const cost=nearby(w,t)+t.radius*18+(t.species==='forage'?0:4)
         if(cost<score){nearbyTree=t;score=cost}
       }
@@ -715,7 +715,7 @@ export function makeColony(hydro,timber,sticks) {
       return
     }
     const tree=timber.byId.get(w.tree)
-    if(!tree || tree.state==='held' || tree.harvest>=1 || nearby(w,tree)===Infinity ||
+    if(!tree || tree.snag || tree.state==='held' || tree.harvest>=1 || nearby(w,tree)===Infinity ||
        (d&&!d.log && d.crest-ground(w.slot,w.slotZ??d.z)<.04)){
       idle(w,.3)
       return

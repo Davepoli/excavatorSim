@@ -34,6 +34,35 @@
 </defs></svg>
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
 <div id="hud">
+<section class="glass" id="forestPanel" aria-label="Forest inspection" hidden>
+  <div class="line"><span class="eyebrow">Forest survey</span><button id="forestClose" aria-label="Close forest survey" title="Close (Shift + V)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <div id="forestTabs" role="group" aria-label="Forest view">
+    <button id="forestInspect" aria-pressed="true">Inspect</button>
+    <button id="forestCompare" aria-pressed="false">Compare</button>
+  </div>
+  <div id="forestDetails">
+    <div class="line"><h2 id="standName"></h2><strong id="standCondition"></strong></div>
+    <div id="standAge"></div>
+    <dl id="standData"></dl>
+    <div class="eyebrow">Water within 3 m</div>
+    <dl id="standWater"></dl>
+    <p id="standNote"></p>
+    <button id="nextGrove">Find new growth <span>↗</span></button>
+    <p class="forestHint">Select a tree, log or patch of ground. Drag to pan and scroll to zoom.</p>
+  </div>
+  <div id="forestHistory" hidden>
+    <div class="line"><strong>Original</strong><strong>Today</strong></div>
+    <div id="standMaps">
+      <canvas id="beforeMap" width="418" height="418"></canvas>
+      <canvas id="afterMap" width="418" height="418"></canvas>
+      <i></i>
+    </div>
+    <input id="mapSplit" type="range" min="0" max="100" value="50" aria-label="Original valley fraction">
+    <div class="line mapLegend"><span>● Trees</span><span>● Water</span><span>● Open ground</span></div>
+    <dl id="mapDelta"></dl>
+    <p class="forestHint">Slide to compare the same valley. Tap the map to inspect a location.</p>
+  </div>
+</section>
 <section class="glass" id="pondPanel" hidden aria-label="Pond monitor">
   <div class="line"><span class="eyebrow">Pond monitor</span><button id="pondClose" aria-label="Close pond monitor" title="Close pond monitor"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
   <div id="pondTabs" role="group" aria-label="Inspection mode">
@@ -157,6 +186,7 @@
 <div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
 <div id="tools">
 <div id="clayKey" class="glass" hidden><span>Shallow clay</span><span>Stronger lining</span></div>
+<button id="forestMap" class="glass" aria-pressed="false" title="Inspect woodland (Shift + V)" hidden><svg viewBox="0 0 24 24"><path d="M3 19C3 9 10 5 21 3c-1 12-6 19-16 16M2 22l13-12M9 15v-4m3 2h4"/></svg>Forest</button>
 <button id="pondMap" class="glass" aria-pressed="false" title="Water (9) or ecosystem (0)" hidden><svg viewBox="0 0 24 24"><path d="M12 3C10 6 6 10 6 13a6 6 0 0 0 12 0C18 10 14 6 12 3ZM3 21h18M10 15l4-4"/></svg>Ponds</button>
 <button id="damMap" class="glass" aria-pressed="false" title="Inspect dam stability (7)" hidden><svg viewBox="0 0 24 24"><path d="M3 19h18L15 6H9zM3 7l4 1m10 0 4-1M2 12h4m12 0h4"/></svg>Dams</button>
 <button id="clayMap" class="glass" aria-pressed="false" title="Find shallow clay and inspect your lining (6)" hidden><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Clay</button>

@@ -77,7 +77,11 @@ export class Timber {
     const endurance=1.12*({pine:19,alder:39,willow:95,forage:155}[t.species]||33)
     // A wet shoreline isn't enough to topple a tree. Most of the root plate
     // needs to be deeply inundated. Old stumps can still be dug or pried out.
-    const drowning=t.kind==='stump'?0:clamp((flood-.57)/.40,0,1)
+    // The woodland clock owns prolonged inundation. Retain the
+    // mechanical load when roots are undercut, but let intact trees
+    // die standing over seasons before their trunks collapse.
+    const drowning=t.kind==='stump'?0:clamp((flood-.57)/.40,0,1)*
+      (this.h.woodland?clamp((t.loss-.15)*2,0,1):1)
     t.waterStress=clamp(t.waterStress+elapsed*(drowning>0?drowning/endurance:-.028),0,1)
     t.strain=max(0,t.strain-elapsed*.06)
     const damage=t.loss+t.waterStress+.82*t.notch+t.strain
@@ -104,7 +108,7 @@ export class Timber {
   beaverTree(side,z=-13,excludeId=null){
     let best,score=Infinity
     for(const t of this.byId.values()){
-      if(t.kind!=='tree'||t.state!=='rooted'||t.id===excludeId||t.radius>.29)continue
+      if(t.kind!=='tree'||t.state!=='rooted'||t.snag||t.id===excludeId||t.radius>.29)continue
       const bank=t.a.x-channel(t.a.z)
       if(Math.sign(bank)!==side||abs(bank)>11)continue
       const cost=.93*abs(t.a.z-z)+abs(bank)*1.25+t.radius*18+(t.species==='forage'?0:5)+(t.species==='pine'?11:0)
@@ -113,7 +117,7 @@ export class Timber {
     return best||null
   }
   gnaw(t,amount){
-    if(!t||t.state!=='rooted')return true
+    if(!t||t.snag||t.state!=='rooted')return true
     t.notch=min(1,t.notch+amount)
     if(t.notch>=.9999||t.notch+t.loss+.48*t.waterStress>=1){
       this.fell(t,new V(channel(t.a.z)-t.a.x,0,1.7),'Beaver cut')

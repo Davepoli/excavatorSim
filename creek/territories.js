@@ -224,7 +224,7 @@ export function makeTerritories(h,timber,workers,dams,sticks){
   }
   function survey(){
     decay()
-    const trees=[...timber.byId.values()].filter(t=>t.kind==='tree'&&t.harvest<1&&
+    const trees=[...timber.byId.values()].filter(t=>t.kind==='tree'&&!t.snag&&t.harvest<1&&
       (t.state==='loose'||(t.state==='rooted'&&t.radius<=.29&&t.species!=='pine')))
     for(const f of families.slice()){
       const group=members(f),p=f.home
