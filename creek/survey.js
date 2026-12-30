@@ -163,8 +163,10 @@ export function makeSurvey(sim,camera,op,track){
     }else{
       primary.add('Elevation',sim.ground(x,z).toFixed(2)+' m')
       primary.add('Soil moisture',moisture)
-      if(sim.climate?.pack>.001)details.add('Loose snow',Math.round(Math.max(0,sim.climate.pack-sim.snowPacked[i])*1000)+' cm')
-      if(sim.moisture(x,z)>.53)details.add('Surface','Damp soil')
+      if(sim.climate?.pack>.001)details.add('Loose snow',Math.round(Math.max(0,sim.winterGround.local(i)-sim.snowPacked[i])*1000)+' cm')
+      if(sim.frozen[i]>.02)details.add('Ground frost',Math.round(sim.frozen[i]*100)+'%')
+      else if(sim.slush[i]>.06)details.add('Surface','Thawing mud')
+      else if(sim.moisture(x,z)>.53)details.add('Surface','Damp soil')
     }
     const change=sample(sim.erosion.change,x,z)*100
     const rate=sample(sim.erosion.rate,x,z)*60000

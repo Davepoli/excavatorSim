@@ -6,7 +6,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 
 | Priority | Feature | Status | Difficulty |
 |---|---|---|---|
-| 1 | Dam stability and progressive failures | Playable on `codex/dam-stability` | High |
+| 1 | Dam stability and progressive failures | In main | High |
 | 2 | Winter wildlife and frozen ground | Refinement planned | Medium |
 | 3 | Hydraulic thumb and improved timber handling | Planned | Medium |
 | 4 | Connected groundwater | Local recharge implemented | Very high |
@@ -17,9 +17,34 @@ The goal is a landscape that continues evolving while you work on the next creek
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
+## Next three steps
+
+Work in this order on `codex/winter-thumb-groundwater`. Keep each step playable with older valleys. Never charge for time spent away or simulate missed seasons on load.
+
+### 1. Winter wildlife, snow and frozen ground
+
+- Freeze exposed ground gradually. Let snow insulate the soil, make frozen earth break into larger clods, and give the 330F more cutting power than the 308. During thaw, soften wet banks and reduce traction.
+- Keep ducks near open water or let them leave. Let eagles choose clear fishing lanes. Have beavers cache food in autumn and concentrate on feeding and urgent repairs in winter.
+- Let wind shift finite snow into sheltered hollows and behind obstacles. Let the 308 blade push snow. Melt each patch into its own catchment.
+- Check a blizzard, a midwinter save and a spring thaw. Track the water in snow throughout.
+
+### 2. Hydraulic thumb and timber handling
+
+- Fit both machines with an opening, closing thumb. Grip logs, individual forks and rocks at the bucket, turn and place the load, and let heavy or off-centre loads slip.
+- Combine timber, rocks, brush and clay to reinforce dams. Keep assisted timber placement available.
+- Test release over a pile and in flowing water, machine switching and a save during a lift.
+
+### 3. Connected groundwater
+
+- Route infiltrated water slowly between neighbouring cells across the whole valley. Let material, roots, compaction and local head control exchange. Clay lining should favour surface storage. Permeable ground can recharge a downslope spring.
+- Let new seeps emerge away from marked springs and let deep excavation intercept the water table. Show the water table and local gains and losses in survey.
+- Compare unlined and lined ponds through storms and drought. Verify the combined water budget and protect old saves from sudden drainage.
+
+Later refinements include sorting sediment by grain size, undercut bank failures, persistent track compaction, growing beaver families, decaying timber, before-and-after valley views and seasonal performance reports.
+
 ## Dam stability and progressive failures
 
-**Branch implementation** — Press **7** or choose **Dams** in survey view. Inspect a marked section, check the pressure on its crest, then use **Find most stressed section** to locate vulnerable places. Wear depends on sustained water pressure, overflow, bracing and materials. The first alert appears at 28% wear and the second at 60%. Loading an older valley starts the new wear history at zero.
+**In main** — Press **7** or choose **Dams** in survey view. Inspect a marked section, check the pressure on its crest, then use **Find most stressed section** to locate vulnerable places. Wear depends on sustained water pressure, overflow, bracing and materials. The first alert appears at 28% wear and the second at 60%. Loading an older valley starts the new wear history at zero.
 
 **Design goals and checks**
 

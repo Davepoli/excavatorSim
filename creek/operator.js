@@ -54,7 +54,7 @@ export function operator(scene,sim,world,message,keys){
   }),260,'Water spray')
   spray.renderOrder=5
   const R=()=>Math.random()-.5
-  let grains=0,drops=0,clock=0,crumbs=0
+  let clods=0,grains=0,drops=0,clock=0,crumbs=0
   // The bucket sheds a broad sheet which contracts as gravity accelerates
   // the stream. Each cross-section travels from the lip to the impact site.
   const rows=22,sides=12,verts=new T.BufferAttribute(new Float32Array(rows*sides*3),3)
@@ -133,7 +133,7 @@ export function operator(scene,sim,world,message,keys){
       parts.push({x:px,y:fall?point.y+R()*.12:ground+.14,z:pz,
         vx:R()*1.8+(fall?(x-point.x)/air:0),vz:R()*1.8+(fall?(z-point.z)/air:0),
         vy:fall?-speed+R():Math.random()*1.92,
-        s:scale*(liquid?.014+Math.random()*.034:(.048+Math.random()**2*(fall?.145:.065))*(1+.21*soilMoisture)),
+        s:scale*(liquid?.014+Math.random()*.034:(.048+Math.random()**2*(fall?.145:.065))*(1+.21*soilMoisture)*(1+.58*clods)),
         liquid,color:material.color,tint:liquid?turbidity:soilMoisture,age:0})
     }
   }
@@ -209,7 +209,7 @@ export function operator(scene,sim,world,message,keys){
     if(drop&&!liquid)sim.projects?.observeFill(x,z)
     const q=drop
       ? liquid?sim.pourWater(x,z,amount,turbidity,silt):sim.drop(x,z,radius,amount,cargo,spread)
-      : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount)
+      : liquid?sim.cutWater(from,to,amount):sim.cutSoil(from,to,amount,compact)
     // Float32 elevation writes lose precision high on the slopes, sometimes
     // leaving a final few mL too small to register in any destination cell.
     const emptying=drop&&amount>=load
@@ -231,6 +231,7 @@ export function operator(scene,sim,world,message,keys){
         silt=(silt*load+(sim.lastScoopSilt||0)*q)/(load+q)
       }else{
         setCargo(combine(cargo,load,fractions(sim.lastSoil),q))
+        clods=(clods*load+(sim.lastFrost||0))/(load+q)
         soilMoisture=(soilMoisture*load+wet*q)/(load+q)
       }
       load=Math.min(capacity,load+q)
@@ -408,7 +409,7 @@ export function operator(scene,sim,world,message,keys){
     const wet=sim.moisture(p.x,p.z)
     const sx=Math.sin(yaw)*trackOffset,sz=Math.cos(yaw)*trackOffset
     const glaze=sim.iceActive ? .5*(sim.iceSheet.support(p.x+sx,p.z+sz)+sim.iceSheet.support(p.x-sx,p.z-sz)):0
-    const traction=(1-.5*wet)*(1-.32*glaze)
+    const traction=(1-.5*wet)*(1-.32*glaze)*(1-.31*(sim.thawMud?.(p.x,p.z)||0))
     const driveAxis=axis('KeyW','KeyS')
     const v=driveAxis*forwardRate*traction*(driveAxis>0&&grader?grader.speedFactor*(1-.64*motion.woodLoad):1)
     const spin=axis('KeyA','KeyD')*turnRate*dt*traction
@@ -516,14 +517,14 @@ export function operator(scene,sim,world,message,keys){
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
     setCargo(fractions(s.cargo))
-    soilMoisture=s.soilMoisture??0;turbidity=s.turbidity??0
+    clods=s.clods||0;soilMoisture=s.soilMoisture??0;turbidity=s.turbidity??0
     silt=water?s.silt??0:0
     pose(s.pose);align(1);m.update(load/capacity,0,yaw,water/capacity,soilMoisture,0,material.color)
     motion.water=false;stream.visible=false
     motion.drive=motion.turn=motion.swing=motion.hydraulic=motion.dig=motion.dump=motion.wet=0
     locateTip()
   }
-  function state(){return {x:p.x,z:p.z,yaw,load,water,cargo:load&&!water?[...cargo]:undefined,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
+  function state(){return {x:p.x,z:p.z,yaw,load,water,cargo:load&&!water?[...cargo]:undefined,clods,soilMoisture,turbidity,silt,moved,pose:read(),blade:grader?.state()}}
   return {root,house,tip,motion,command,workWood,check,update,state,restore,scale,compact,capacity,cabEye,blade:m.blade,
     setBlade:value=>grader?.set(value),get bladeMode(){return grader?.mode??0},
     get material(){return material},get spreadRadius(){return task?.spread||manualRadius||spreadRadius()},

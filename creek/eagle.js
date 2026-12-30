@@ -283,11 +283,11 @@ export function makeEagle(scene,hydro,timberSim) {
     for(let i=0;i<16&&!target;i++){
       const z=from+span*random(.39,.61),dx=random(-.58,.58)
       const mark=over(z,.292,dx)
-      if(hydro.depth(mark.x,z)<.255||threatsNear(mark,threats,3.8))continue
+      if(hydro.iced?.(mark.x,z)||hydro.depth(mark.x,z)<.255||threatsNear(mark,threats,3.8))continue
       let clear=true
       for(const d of [-2.4,-1.2,0,1.2,2.4]){
         const pt=over(z+d,.33,dx)
-        if(hydro.depth(pt.x,pt.z)<.105||threatsNear(pt,threats))clear=false
+        if(hydro.iced?.(pt.x,pt.z)||hydro.depth(pt.x,pt.z)<.105||threatsNear(pt,threats))clear=false
         for(const t of timberSim.dynamic||[]){
           if(t.state==='held')continue
           const a=t.a,b=t.b
@@ -384,7 +384,7 @@ export function makeEagle(scene,hydro,timberSim) {
         if(abs(position.z-z)<.32||(position.z-z)*Math.sign(site.feet.z-z)>0){
           s.hit=true
           const depth=hydro.depth(x,z)
-          if(depth>.16&&abs(position.y-surface(x,z))<.55){
+          if(!hydro.iced?.(x,z)&&depth>.16&&abs(position.y-surface(x,z))<.55){
             s.grip=random(0,1)<(stage>=1?.91:.75)
             s.splashTime=s.clock
             bird.splash.position.set(x,surface(x,z)+.045,z)

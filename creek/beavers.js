@@ -19,7 +19,30 @@ export function makeColony(hydro,timber,sticks) {
   const ground=(x,z)=>hydro.ground(x,z)
   const level=(x,z)=>ground(x,z)+depth(x,z)
   const flow=(x,z)=>abs(hydro.flowZ[cell(x,z)]||0)
-  let scan=0,work=-1
+  let scan=0,work=-1,cache=null,nextMeal=0,nextCut=0
+  const winter=()=>hydro.climate?.season==='Winter'
+  // One worker brings fresh crown cuttings to a nearby pool. These are
+  // actual forage trips, using the same wood inventory as dam builders.
+  function stock(w,other){
+    if(w.side>0||nextCut>0||hydro.climate?.season!=='Autumn'||cache?.loads>=10)return false
+    nextCut=24
+    if(!cache||depth(cache.x,cache.z)<.12){
+      let best=.18
+      cache=null
+      for(let j=-10;j<=10;j++)for(let k=-10;k<=10;k++){
+        const x=snap(w.x)+k*S,z=snap(w.z)+j*S
+        if(max(abs(x),abs(z))>49)continue
+        const score=depth(x,z)-flow(x,z)*.14-.008*hypot(j,k)
+        if(score>best){best=score;cache={x,z,loads:0}}
+      }
+    }
+    if(!cache)return false
+    w.slot=cache.x;w.slotZ=cache.z
+    const tree=source(w,other)
+    if(!tree){w.slotZ=null;return false}
+    w.storing=true;w.leisure=null;w.tree=tree.id;w.phase='forage';w.chase=0
+    return true
+  }
 
   // A barrier may contain several loose trunks. Keep their live surveys
   // outside the save and group nearby parallel pieces into one job.
@@ -90,7 +113,7 @@ export function makeColony(hydro,timber,sticks) {
     // A dry or already closed log barrier needs no construction. Reopen
     // the same job when a later flood exposes a fresh jet through it.
     for(const site of sites.values()){
-      if(!site.gaps.length||dams.some(d=>d.log&&sameBarrier(d,site)))continue
+      if(winter()||!site.gaps.length||dams.some(d=>d.log&&sameBarrier(d,site)))continue
       dams.push({log:site.id,x:site.x,z:site.z,angle:site.angle,loads:0,repairs:0,complete:false})
     }
     let best=-1
@@ -198,11 +221,12 @@ export function makeColony(hydro,timber,sticks) {
       if(wasComplete && need>priority){work=i;priority=need}
     }
     if(work<0 || dams[work].log || dams[work].complete)work=dams.findIndex(d=>!d.log&&!d.complete)
-    if(work<0 && dams.filter(d=>!d.log).length<4)work=newDam()
+    if(!winter() && work<0 && dams.filter(d=>!d.log).length<4)work=newDam()
   }
   function task(w,other){
     if(work<0 || dams[work].complete)return false
     const d=dams[work]
+    if(winter()&&(!d.loads||!d.repairs||hydro.iced?.(d.mid??d.x,d.z)))return false
     if(d.log){
       if(!reserve(w,other,d))return false
       w.task=work
@@ -317,6 +341,7 @@ export function makeColony(hydro,timber,sticks) {
   }
   function idle(w,timer){
     w.phase='idle';w.task=-1;w.timer=timer;w.chase=0
+    if(w.storing){w.storing=false;w.slotZ=null}
     if(w.log){
       w.log=null;w.slotZ=w.slotY=null
       w.patch=null
@@ -439,12 +464,22 @@ export function makeColony(hydro,timber,sticks) {
   function next(w,other,dt){
     w.walking=false
     if(w.avoid && (w.cooldown-=dt)<=0)w.avoid=null
+    if(w.phase==='feed'){
+      if(!cache?.loads||!winter()||depth(cache.x,cache.z)<.09){idle(w,2);return}
+      if(approach(w,cache.x,cache.z,.25,dt)&&(w.timer-=dt)<=0){cache.loads--;idle(w,6)}
+      return
+    }
     if(w.phase==='idle'){
       w.timer-=dt
       if(w.timer>0){
         if(w.leisure)downtime(w,other,dt)
         return
       }
+      if(w.task<0&&winter()&&cache?.loads&&nextMeal<=0&&depth(cache.x,cache.z)>.09){
+        w.phase='feed';w.timer=5;w.leisure=null;nextMeal=116
+        return
+      }
+      if(w.task<0&&stock(w,other))return
       if(w.task<0 && !task(w,other)){
         w.timer=1.5
         return downtime(w,other,dt)
@@ -461,8 +496,14 @@ export function makeColony(hydro,timber,sticks) {
       w.tree=tree.id;w.chase=0
       w.leisure=null;w.phase='forage'
     }
-    const d=dams[w.task]
-    if(d.log){
+    if(w.storing&&w.phase==='carry'){
+      if(approach(w,cache.x,cache.z,.25,dt)){
+        cache.loads++;nextCut=65;idle(w,2)
+      }
+      return
+    }
+    const d=w.storing?null:dams[w.task]
+    if(d?.log){
       if(d.complete&&w.patch==null){
         if(w.phase==='carry'||w.phase==='weave')w.spare=true
         idle(w,.3);return
@@ -476,7 +517,7 @@ export function makeColony(hydro,timber,sticks) {
     }
     const tree=timber.byId.get(w.tree)
     if(!tree || tree.state==='held' || tree.harvest>=1 || nearby(w,tree)===Infinity ||
-       (!d.log && d.crest-ground(w.slot,d.z)<.04)){
+       (d&&!d.log && d.crest-ground(w.slot,d.z)<.04)){
       idle(w,.3)
       return
     }
@@ -507,16 +548,18 @@ export function makeColony(hydro,timber,sticks) {
     const n=Math.ceil(dt/.125),step=dt/n
     for(let j=0;j<n;j++){
       scan-=step
+      nextMeal=max(0,nextMeal-step);nextCut=max(0,nextCut-step)
       if(scan<=0){scan=5;chooseWork()}
-      for(let i=0;i<2;i++)if(next(workers[i],workers[1-i],step))dirty=true
+      for(let i=0;i<2;i++)if(next(workers[i],workers[1-i],winter()?step*(cache?.loads?.55:.32):step))dirty=true
     }
     return dirty
   }
-  function state(){return {scan,work,workers:copy(workers),dams:copy(dams)}}
+  function state(){return {scan,work,cache:cache&&{...cache},nextMeal,nextCut,workers:copy(workers),dams:copy(dams)}}
   function restore(saved){
     surveyed=false
     if(saved){
       scan=saved.scan;work=saved.work
+      cache=saved.cache?{...saved.cache}:null;nextMeal=saved.nextMeal||0;nextCut=saved.nextCut||0
       workers.splice(0,workers.length,...copy(saved.workers))
       for(const w of workers)delete w.branches // obsolete per-worker inventory
       dams.splice(0,dams.length,...copy(saved.dams))
@@ -528,5 +571,5 @@ export function makeColony(hydro,timber,sticks) {
         complete:false,loads:sticks.length,repairs:0})
     }
   }
-  return {advance,workers,dams,state,restore}
+  return {advance,workers,dams,state,restore,get food(){return cache?.loads||0}}
 }

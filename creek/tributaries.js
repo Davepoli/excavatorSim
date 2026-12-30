@@ -1,3 +1,4 @@
+import {makeWinterGround} from './winterGround.js'
 import {makeIce} from './ice.js'
 import {makeSoilWater} from './soilWater.js'
 import {makeClimate,seasonSeconds} from './weather.js'
@@ -86,17 +87,20 @@ export function makeWatershed(h,N,S){
     sublimated:0,seeped:0,percolated:0,soilDrying:0}
   h.surfaceLoss=0
   const ground=makeSoilWater(h,N,S,totals),ice=makeIce(h,N,S)
+  const winter=makeWinterGround(h,N,S)
   function rainfall(dt){
-    const amount=sky.advance(dt)
+    const total=sky.advance(dt)
+    winter.advance(dt)
     sky.leaves(dt)
     h.rainRate=0
     totals.sublimated+=climate.sublimation*area*h.water.length
     if(climate.snow)totals.snow+=climate.precipitation*dt*area*h.water.length
     totals.melt+=climate.melt*dt*area*h.water.length
-    if(amount>0){
+    if(total>0){
       let runoff=0,infiltrated=0,drip=0
       const {water,bed,original}=h
       for(let i=0;i<water.length;i++){
+        const amount=total+climate.melt*dt*(winter.share[i]-1)
         const before=water[i]
         // A thin film on a hillside still lets rain soak in. Transition
         // gradually to open water, keeping deep cuts as rain collectors.
@@ -262,7 +266,7 @@ export function makeWatershed(h,N,S){
     }
   }
   function state(){
-    return {...sky.state(),soil,ground:ground.state(),ice:ice.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
+    return {...sky.state(),winter:winter.state(),soil,ground:ground.state(),ice:ice.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
       moist:beds.map(b=>Array.from(b.moist)),sites:sites.map(({spots,...site})=>structuredClone(site))}
   }
   function restore(saved,tick){
@@ -273,6 +277,7 @@ export function makeWatershed(h,N,S){
     }
     ground.restore(saved?.ground)
     ice.restore(saved?.ice)
+    winter.restore(saved?.winter)
     if(!saved)return
     soil=Number.isFinite(saved.soil)?saved.soil:0
     h.rainRate=saved.rainRate??0;h.springRate=saved.springRate??0
@@ -303,6 +308,7 @@ export function makeWatershed(h,N,S){
       const dt=Math.min(1,start-climate.time)
       const pack=climate.pack
       sky.advance(dt)
+      winter.advance(dt)
       totals.snow+=(climate.pack-pack+climate.sublimation)*area*h.water.length
       totals.sublimated+=climate.sublimation*area*h.water.length
       ice.advance(dt)

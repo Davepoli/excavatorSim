@@ -132,7 +132,7 @@ export function makeMallards(scene,hydro) {
   // Test a footprint, not just the centre. Also check the intervening
   // water when choosing a swimming destination across a changing shoreline.
   function water(x,z){
-    return abs(x)<edge-1 && abs(z)<edge-1 && hydro.depth(x,z)>.136 &&
+    return !hydro.iced?.(x,z) && abs(x)<edge-1 && abs(z)<edge-1 && hydro.depth(x,z)>.136 &&
       hydro.depth(x+.23,z)>.082 && hydro.depth(x-.23,z)>.082 &&
       hydro.depth(x,z+.23)>.082 && hydro.depth(x,z-.23)>.082
   }
@@ -255,7 +255,7 @@ export function makeMallards(scene,hydro) {
         const a=b.heading+delta
         const d=hydro.depth(b.x+.26*cos(a),b.z+.26*sin(a))
         if(d>front){b.feedAngle=a;front=d}
-        if(front>=min(depth,.4))break
+        if(front>=min(depth,.4)&&!hydro.iced?.(b.x+.26*cos(a),b.z+.26*sin(a)))break
       }
       b.tip=ease((min(depth,front)-.205)/.185)
     }else action(b,rand()<.52?'nod':'rest',rand(1.6,3.7))

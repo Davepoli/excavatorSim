@@ -399,8 +399,8 @@ export function buildWorld(scene,renderer,sim){
       silt.setXYZ(i,sim.turbidity[i],concentration,sim.ice[i])
       if(updateWinter){
         sheet.setXY(i,sim.iceThickness[i],sim.iceDamage[i])
-        const loose=Math.max(0,sim.climate.pack-sim.snowPacked[i])
-        const draped=Math.min(1,loose/.014)*Math.max(0,1-d*70)
+        const loose=Math.max(0,sim.winterGround.local(i)-sim.snowPacked[i])
+        const draped=Math.min(2.4,loose/.014)*Math.max(0,1-d*70)
         snow.setXY(i,draped,Math.min(1,sim.snowPacked[i]*180)*Math.max(0,1-loose*80))
       }
       if(dirty){gp.setY(i,bed[i]);margin.setW(i,deposit)}

@@ -33,13 +33,15 @@ export function makeGrader(sim,blade,root){
           const overlap=clamp(.5+(span*.5-Math.abs(side))/S,0,1)
           const depth=bed[i]-Math.max(edge,original[i]-4.4)
           if(overlap&&sim.iceActive&&bed[i]+water[i]>=edge)sim.iceSheet.fracture(i,dx*.62,dz*.62)
-          if(overlap&&sim.climate?.pack&&bed[i]+sim.climate.snowDepth>edge)sim.iceSheet.pack(i)
+          if(overlap&&sim.climate?.pack&&bed[i]+sim.winterGround.local(i)*10>edge){
+            sim.winterGround.push(i,dx,dz,distance*overlap)
+          }
           if(mode===1&&overlap&&depth>-.055)sim.geology?.compact(i,distance*overlap*1.9)
           if(!overlap||depth<.0001)continue
           // Integrate over travel, not time spent touching the soil. Limit
           // the bite through a tall bank and taper at both blade corners.
           const advance=distance*overlap
-          const shave=Math.min(depth*(1-Math.exp(-7*advance)),1.55*advance)*(sim.geology?.bite[i]??1)
+          const shave=Math.min(depth*(1-Math.exp(-7*advance)),1.55*advance)*(sim.geology?.bite[i]??1)*(1-.70*(sim.frozen?.[i]||0))
           const c=cut[n]??={}
           c.i=i;c.side=side;c.shave=shave
           n++

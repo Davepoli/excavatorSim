@@ -58,3 +58,12 @@ test('with no surviving perch, the bird continues soaring',()=>{
   for(let i=0;i<50;i++)eagle.update(.9,1,[])
   assert.equal(eagle.watch().activity,'Soaring above the valley')
 })
+
+test('eagle avoids frozen fishing lanes',()=>{
+  const {hydro,eagle}=valley()
+  hydro.iced=()=>true
+  for(let j=0;j<500;j++){
+    eagle.update(.3,2,[])
+    assert.notEqual(eagle.state().mode,'hunt')
+  }
+})

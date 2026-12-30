@@ -36,9 +36,10 @@ export function makeIce(h,N,S){
     pending=0
     const cold=climate.frost,thaw=max(0,climate.temperature)
     // Snow insulates older ice. Thin new skins grow faster than thick sheets.
-    const frost=cold/(1+38*(climate.pack||0))
+    const depthAt=i=>h.winterGround?.local(i)??(climate.pack||0)
     for(let i=0;i<water.length;i++){
-      if(scraped[i])scraped[i]=min(scraped[i],climate.pack||0)
+      const pack=depthAt(i),frost=cold/(1+38*pack)
+      if(scraped[i])scraped[i]=min(scraped[i],pack)
       const d=water[i]
       if(d<.003){cover[i]=thickness[i]=damage[i]=0;continue}
       const u=abs(flowX[i])+abs(i%N?flowX[i-1]:0)
@@ -148,7 +149,7 @@ export function makeIce(h,N,S){
   }
   function pack(i,fraction=1){
     if(!climate.pack)return
-    scraped[i]=max(scraped[i],climate.pack*fraction)
+    scraped[i]=max(scraped[i],(h.winterGround?.local(i)??climate.pack)*fraction)
     hadSnow=true
   }
   function punch(x,z){

@@ -159,3 +159,35 @@ test('High Valley winter practice starts within driving reach of breakable ice a
   h.restoreWeather(state)
   assert.deepEqual(h.weatherState(),state)
 })
+
+test('wind and blade conserve local snow, old valleys have no invented frost',()=>{
+  const h=new Hydro('expert',{layers:true})
+  const c=h.climate,w=h.winterGround,i=(N*N-1)/2+12
+  const legacy=h.weatherState()
+  delete legacy.winter
+  Object.assign(c,{pack:.014,frost:1,temperature:-7,wind:1,windAngle:0})
+  w.push(i,1,0,.4)
+  assert.ok(w.local(i+1)>w.local(i))
+  for(let j=0;j<90;j++)w.advance(4)
+  assert.ok(h.frozen[i]>.02)
+  assert.ok(w.share.every(v=>v>=0))
+  assert.ok(Math.abs(w.share.reduce((a,b)=>a+b,0)-N*N)<1e-6)
+  const snapshot=w.state()
+  w.restore(decodeSave(encodeSave(snapshot)))
+  assert.deepEqual(w.state(),snapshot)
+  Object.assign(c,{pack:0,frost:0,temperature:9})
+  w.advance(100)
+  assert.ok(h.slush.some(v=>v>.1))
+  h.restoreWeather(legacy)
+  assert.ok(h.frozen.every(v=>!v)&&h.slush.every(v=>!v)&&w.share.every(v=>v===1))
+})
+test('identical frozen cuts favour the heavier excavator, thaw restores bite',()=>{
+  const h=new Hydro(),a=h.bed.slice(),y=h.ground(8,3)-.19
+  function cut(frost,small){
+    h.bed.set(a);h._cutFace=null;h.frozen.fill(frost)
+    const edge=x=>({left:{x,z:2.4,y},right:{x,z:3.6,y}})
+    return h.cutSoil(edge(8),edge(8.35),1,small)
+  }
+  const compact=cut(1,true),large=cut(1,false)
+  assert.ok(compact>0&&compact<large&&large<cut(0,true))
+})

@@ -345,6 +345,8 @@ export class Hydro {
 
   ground(x,z) { return sample(this.bed,x,z) }
   depth(x,z) { return sample(this.water,x,z) }
+  iced(x,z) { return this.iceActive&&sample(this.ice,x,z)>.22 }
+  thawMud(x,z) { return sample(this.slush,x,z) }
   moisture(x,z) { return sample(this.wet,x,z) }
 
   setWood(bodies,brush=[]) {
@@ -528,7 +530,7 @@ export class Hydro {
       if(this.iceActive&&this.ice[i]>.01)continue
       if(this.climate?.pack)this.iceSheet.pack(i,.63)
       this.geology?.compact(i,.65)
-      const softness=this.wet[i],limit=(.024+.145*softness)*scale
+      const softness=Math.min(1,this.wet[i]+.28*this.slush[i])*(1-.80*this.frozen[i]),limit=(.024+.145*softness)*scale
       const delta=Math.min(limit-this.rutDepth[i],(.006+.031*softness)*scale*scale)*(this.geology?.bite[i]??1)
       if(delta<=.00001)continue
       const q=Math.round(s*1.55*scale)+N*Math.round(c*1.55*scale)
@@ -559,13 +561,14 @@ export class Hydro {
 
   // Two world-space tooth edges {left, right}, before and after the linkage
   // moves. Integrate the strip between them, never a disc around the target.
-  cutSoil(from,to,capacity) { return this._sweep(from,to,capacity,false) }
+  cutSoil(from,to,capacity,compact=false) { return this._sweep(from,to,capacity,false,compact) }
   cutWater(from,to,capacity) {
     this.lastScoopTurbidity=this.lastScoopSilt=0
     return this._sweep(from,to,capacity,true)
   }
 
-  _sweep(from,to,capacity,liquid) {
+  _sweep(from,to,capacity,liquid,compact=false) {
+    this.lastFrost=0
     if(!liquid&&this.geology)this.lastSoil=blankSoil()
     if(!(capacity>0) || !Number.isFinite(capacity))return 0
     const a=from.left,b=from.right,c=to.left,d=to.right
@@ -615,7 +618,7 @@ export class Hydro {
       let total=0
       for(const cell of cells.values()){
         const available=(field[cell.i]-cell.floor)*area
-        if(!liquid&&this.geology)cell.volume*=this.geology.bite[cell.i]
+        if(!liquid)cell.volume*=(this.geology?.bite[cell.i]??1)*(1-(compact?.73:.45)*this.frozen[cell.i])
         cell.volume=Math.min(cell.volume,available)
         total+=cell.volume
       }
@@ -630,6 +633,8 @@ export class Hydro {
         if(this.iceActive)this.iceSheet.fracture(i)
         if(liquid)sediment+=this._withdraw(i,k,j,before)*area
         else{
+          this.lastFrost+=delta*area*this.frozen[i]
+          this.frozen[i]*=Math.max(0,1-delta/.36)
           if(this.climate?.pack)this.iceSheet.pack(i)
           this.geology?.take(i,before,field[i],this.lastSoil)
           this.turbidity[i]=Math.min(1,this.turbidity[i]+delta*5)
@@ -800,7 +805,7 @@ export class Hydro {
           const dz=bed[i]-bed[p]
           if (Math.abs(dz)<.33) continue
           const high=dz>0?i:p,low=dz>0?p:i
-          const slope=(.99-.32*Math.max(wet[i],wet[p]))*(this.geology?.slope[high]??1)
+          const slope=(.99-.32*Math.max(wet[i],wet[p]))*(this.geology?.slope[high]??1)*(1+.29*this.frozen[high]-.16*this.slush[high])
           const limit=Math.max(Math.abs(original[i]-original[p]),slope*S*(m<2?1:Math.SQRT2))
           const excess=Math.abs(dz)-limit
           if (excess<.0005) continue

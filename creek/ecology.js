@@ -409,15 +409,15 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
     // Keep a single continuous camera target through every delivery.
     const w=colony.workers[0],{x,y,z}=pair[0].position
     const source=timberSim?.byId.get(w.tree)
-    const labels={idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
+    const labels={feed:'Feeding from the winter cache',idle:'Resting',rest:'Resting',browse:'Browsing the bank',roam:hydro.depth(x,z)>.11?'Swimming':'Exploring the bank',
       forage:'Seeking a tree',gnaw:'Gnawing bark',wait:source?.state==='rooted'?'Waiting for the cut':'Tree falling',
       gather:'Gathering wood',trim:'Trimming a limb',
-      carry:w.log?'Carrying brush to a log dam':colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches',
+      carry:w.storing?'Storing winter food':w.log?'Carrying brush to a log dam':colony.dams[w.task]?.repairs?'Repairing breach':'Carrying branches',
       weave:'Weaving branches into a gap',fetchMud:'Swimming upstream for mud',scoopMud:'Gathering wet sediment',
       carryMud:'Carrying mud to the log dam',pack:'Packing mud into the leak'}
     const progress=source?.state==='loose'&&['gather','trim','carry'].includes(w.phase)?
       ' · '+Math.round(source.harvest*source.yield)+'/'+source.yield+' loads':''
-    return {x,y,z,activity:labels[w.leisure||w.phase]+progress,dams:colony.dams.filter(d=>d.loads>0).length}
+    return {x,y,z,activity:labels[w.leisure||w.phase]+progress+(colony.food?' · '+colony.food+' stored':''),dams:colony.dams.filter(d=>d.loads>0).length}
   }
 
   function beaverHabitat(area){
@@ -471,7 +471,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null) {
       const press=working?.5+.5*cos(t*10+i):0
       const bite=chewing?.5+.5*sin(t*24):working?press:browse*(.5+.5*sin(t*13))
       const depth=hydro.depth(x,z)
-      const y=hydro.ground(x,z)+max(.196,depth+.025)
+      const y=hydro.ground(x,z)+max(.196,depth+.025)-(hydro.iced?.(x,z)&&depth>.28?.22:0)
       const tilt=chewing?Math.asin(T.MathUtils.clamp((biteY-y)/.505,-.61,.64)):
         working?-.12-.31*press:.03*cos(t*5)-.28*browse
       const step=w.walking?.5+.5*sin(t*15+i):0

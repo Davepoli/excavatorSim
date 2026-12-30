@@ -179,3 +179,15 @@ test('a beaver keeps trimming while following a drifting crown within reach',()=
   assert.equal(worker.phase,'carry')
   assert.equal(source.harvest,1/source.yield)
 })
+
+test('autumn stores survive a reload and feed winter workers',()=>{
+  const {h,colony,until}=valley()
+  h.climate={season:'Autumn'}
+  until(()=>colony.food>0)
+  const save=colony.state()
+  assert.ok(h.depth(save.cache.x,save.cache.z)>.1)
+  colony.restore(save)
+  h.climate.season='Winter'
+  until(()=>colony.food<save.cache.loads)
+  assert.equal(save.cache.loads,1)
+})

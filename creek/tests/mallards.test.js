@@ -78,3 +78,14 @@ test('a saved flight and subsequent feeding decisions resume deterministically',
   assert.deepEqual(birds.state(),other.state())
   assert.deepEqual(birds.watch(),other.watch())
 })
+
+test('mallards relocate when ice closes their pool',()=>{
+  const {birds,pond}=pools()
+  for(let j=0;j<10;j++)birds.update(.9,1)
+  pond.iced=(x,z)=>z<0
+  for(let j=0;j<22;j++)birds.update(.9,1)
+  assert.ok(birds.state().flock.every(b=>!swimming(b)||b.z>=0))
+  pond.iced=()=>true
+  for(let j=0;j<16;j++)birds.update(.9,1)
+  assert.equal(birds.settled,0)
+})
