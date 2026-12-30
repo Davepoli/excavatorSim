@@ -164,6 +164,8 @@ export function buildWorld(scene,renderer,sim){
   land.setAttribute('snow',snow)
   river.setAttribute('sheetInfo',sheet)
   river.setAttribute('silt',silt)
+  const bloom=new T.BufferAttribute(new Float32Array(N*N),1)
+  river.setAttribute('bloom',bloom)
   land.setAttribute('soil',soil);river.setAttribute('fluid',fluid)
   const gp=land.attributes.position,wp=river.attributes.position
   for(let i=0;i<N*N;i++){
@@ -295,18 +297,18 @@ export function buildWorld(scene,renderer,sim){
   const waterMat=new T.ShaderMaterial({
     uniforms:{powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:`attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
+    vertexShader:`attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;
       void main(){
-        sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
+        algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         projected=reflection*vec4(vPos,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
-    varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
+    varying float algae;varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -368,6 +370,7 @@ export function buildWorld(scene,renderer,sim){
         plume=.79*load/(load+.0021)*(.82+min(.4,grains*2.45));
         tone=mix(tone,mix(vec3(.32,.222,.102),vec3(.235,.139,.064),deep),plume);
       }
+      tone=mix(tone,vec3(.21,.30,.087),.66*algae);
       tone=mix(tone,sky,clamp(.29+.94*fresnel,.15,.94));
       float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
@@ -396,6 +399,7 @@ export function buildWorld(scene,renderer,sim){
       // Convert suspended volume per unit area to concentration before
       // interpolation. A nearly dry vertex should not tint the whole bank.
       const concentration=sediment&&d>.003?Math.min(.02,Math.max(0,sediment[i]/d)):0
+      bloom.setX(i,sim.foodWeb?.fields.algae[i]||0)
       silt.setXYZ(i,sim.turbidity[i],concentration,sim.ice[i])
       if(updateWinter){
         sheet.setXY(i,sim.iceThickness[i],sim.iceDamage[i])
@@ -422,7 +426,7 @@ export function buildWorld(scene,renderer,sim){
     if(dirty){layer.needsUpdate=gp.needsUpdate=true;land.computeVertexNormals()}
     if(sim.logged||dirty)margin.needsUpdate=true
     if(updateWinter)sheet.needsUpdate=snow.needsUpdate=true
-    silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
+    bloom.needsUpdate=silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
   function reflect(camera,t,root,yaw,refresh,focus){

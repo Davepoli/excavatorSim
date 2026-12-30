@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {east,south} from './foodWeb.js'
 import { channel } from './hydro.js'
 
 const {sin,cos,atan2,abs,min,max,hypot,PI}=Math, TAU=2*PI
@@ -276,12 +277,19 @@ export function makeEagle(scene,hydro,timberSim) {
   }
   function hunt(dest,threats){
     const from=position.z,to=dest.end.z,span=to-from,sign=Math.sign(span)
-    if(abs(span)<12)return false
+    const web=hydro.foodWeb
+    if(abs(span)<12||web&&(s.clock<(s.nextCatch||0)||web.fish.length<9))return false
+    const shoal=web?.fish.filter(f=>{
+      const z=south(f.i),u=(z-from)/span
+      return !web.fry(f)&&u>.32&&u<.68&&abs(east(f.i)-channel(z))<1.15&&web.clarity[f.i]>.42
+    })
+    if(web&&!shoal.length)return false
     // Choose a clear, submerged approach. A new dam can invalidate an
     // otherwise good fishing run even after take-off.
     let target=null
     for(let i=0;i<16&&!target;i++){
-      const z=from+span*random(.39,.61),dx=random(-.58,.58)
+      const prey=web&&shoal[Math.floor(random(0,shoal.length))]
+      const z=prey?south(prey.i):from+span*random(.39,.61),dx=prey?east(prey.i)-channel(z):random(-.58,.58)
       const mark=over(z,.292,dx)
       if(hydro.iced?.(mark.x,z)||hydro.depth(mark.x,z)<.255||threatsNear(mark,threats,3.8))continue
       let clear=true
@@ -385,7 +393,9 @@ export function makeEagle(scene,hydro,timberSim) {
           s.hit=true
           const depth=hydro.depth(x,z)
           if(!hydro.iced?.(x,z)&&depth>.16&&abs(position.y-surface(x,z))<.55){
-            s.grip=random(0,1)<(stage>=1?.91:.75)
+            const web=hydro.foodWeb
+            s.grip=random(0,1)<(stage>=1?.91:.75)&&(!web||web.take(web.nearby(x,z,1.25,true)))
+            if(web&&s.grip)s.nextCatch=s.clock+205+random(0,145)
             s.splashTime=s.clock
             bird.splash.position.set(x,surface(x,z)+.045,z)
           }
@@ -437,7 +447,7 @@ export function makeEagle(scene,hydro,timberSim) {
       fish.position.y-=perch?.201:.244+.06*low
       fish.rotation.set(.28*sin(17*s.clock),-s.heading,.18*cos(15*s.clock))
       fish.scale.setScalar(perch?clamp((s.fishTime-s.t)*.37,.16,1):1)
-    }else if(hunt&&!s.hit&&hypot(position.x-s.strike[0],position.z-s.strike[2])<5){
+    }else if(!hydro.foodWeb&&hunt&&!s.hit&&hypot(position.x-s.strike[0],position.z-s.strike[2])<5){
       const [x,,z]=s.strike
       fish.visible=true
       fish.position.set(x,surface(x,z)-.069,z)

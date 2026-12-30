@@ -147,7 +147,7 @@ export function makeMallards(scene,hydro) {
     const current=hypot(hydro.flowX?.[k]||0,hydro.flowZ?.[k]||0)/max(.1,d)
     const shore=min(hydro.depth(x-.81,z),hydro.depth(x+.81,z),hydro.depth(x,z-.81),hydro.depth(x,z+.81))
     const plants=hydro.initialWater?.[k]<.02
-    return (plants?.83:0)+(shore<.19?.48:0)-abs(d-.394)*3.1-current*.51
+    return (hydro.foodWeb?.forage(x,z)??0)*1.25+(plants?.83:0)+(shore<.19?.48:0)-abs(d-.394)*3.1-current*.51
   }
   // Land in pairs. A second, wider search handles dry channels and threats
   // that block an entire pool. Reservations keep flight paths from ending
@@ -246,7 +246,7 @@ export function makeMallards(scene,hydro) {
       action(b,'look',rand(1.5,3.7));return
     }
     const depth=hydro.depth(b.x,b.z)
-    if(depth<.62 && rand()<.84){
+    if(depth<.62 && rand()<.84 && (!hydro.foodWeb||hydro.foodWeb.graze(b.x,b.z))){
       action(b,'feed',rand(2.5,4.1))
       // Face into enough water to submerge the head without burying the bill.
       b.feedAngle=b.heading

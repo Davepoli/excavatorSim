@@ -35,7 +35,25 @@
 <canvas id="view" aria-label="Blackpine Creek 3D simulation"></canvas>
 <div id="hud">
 <section class="glass" id="pondPanel" hidden aria-label="Pond monitor">
-  <div class="line"><span class="eyebrow">Pond monitor</span><button id="pondClose" aria-label="Close pond monitor" title="Close (9)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <div class="line"><span class="eyebrow">Pond monitor</span><button id="pondClose" aria-label="Close pond monitor" title="Close pond monitor"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+  <div id="pondTabs" role="group" aria-label="Inspection mode">
+    <button id="waterTab" aria-pressed="true" title="Pond monitor (9)">Water</button>
+    <button id="lifeTab" aria-pressed="false" title="Inspect ecosystem (0)">Ecosystem</button>
+  </div>
+  <div id="lifeData" hidden>
+    <h2 id="lifeStatus"></h2>
+    <div id="access" class="line"><span>Fish passage</span><strong id="lifeRoute"></strong></div>
+    <dl id="lifeWater"></dl>
+    <div class="eyebrow">Aquatic life</div>
+    <dl id="lifeFood"></dl>
+    <div id="lifeCounts">
+      <button data-kind="adult" title="Find an adult fish">Adult fish<strong></strong></button>
+      <button data-kind="young" title="Find a juvenile fish">Juveniles<strong></strong></button>
+      <button data-kind="frogs" title="Find a frog colony">Frogs<strong></strong></button>
+      <button data-kind="eggs" title="Find frogspawn">Eggs<strong></strong></button>
+      <button data-kind="tadpoles" title="Find tadpoles">Tadpoles<strong></strong></button>
+    </div>
+  </div>
   <div id="pondData" hidden>
     <div class="line pondTotal"><h2 id="pondVolume"></h2><strong id="pondArea"></strong></div>
     <div class="line"><span>Storage change</span><strong id="pondChange"></strong></div>
@@ -83,7 +101,7 @@
 <button class="glass" id="sound" title="Toggle sound (M)" aria-label="Toggle sound"><svg><use href="#muted"/></svg></button>
 <button class="glass" id="stop" title="Pause (Esc)" aria-label="Pause"><svg><use href="#pause"/></svg></button>
 </nav>
-<div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden title="Watch beavers and inspect their colony" aria-controls="colonyPanel">Beavers</button><button id="nextBeaver" hidden title="Follow the next beaver">Next beaver →</button><button id="openColony" aria-controls="colonyPanel" hidden>Colony</button></div>
+<div id="observe" class="glass"><svg><use href="#eye"/></svg><button id="Eagle" title="Watch the white-tailed eagle">Eagle</button><button id="Ducks" hidden>ducks</button><button id="Beavers" hidden title="Watch beavers and inspect their colony" aria-controls="colonyPanel">Beavers</button><button id="Heron" hidden title="Watch the grey heron">Heron</button><button id="Deer" hidden title="Watch the roe deer">Deer</button><button id="nextBeaver" hidden title="Follow the next beaver">Next beaver →</button><button id="openColony" aria-controls="colonyPanel" hidden>Colony</button></div>
 <section class="glass" id="colonyPanel" hidden aria-label="Colony inspection">
   <header class="line">
     <span class="eyebrow">Colony inspection</span>
@@ -139,7 +157,7 @@
 <div id="flow" class="glass" hidden><span>Stored <b id="storage"></b></span><i></i><span>In <b id="inflow"></b></span><span>Out <b id="outflow"></b></span></div>
 <div id="tools">
 <div id="clayKey" class="glass" hidden><span>Shallow clay</span><span>Stronger lining</span></div>
-<button id="pondMap" class="glass" aria-pressed="false" title="Monitor pond levels (9)" hidden><svg viewBox="0 0 24 24"><path d="M12 3C10 6 6 10 6 13a6 6 0 0 0 12 0C18 10 14 6 12 3ZM3 21h18M10 15l4-4"/></svg>Ponds</button>
+<button id="pondMap" class="glass" aria-pressed="false" title="Water (9) or ecosystem (0)" hidden><svg viewBox="0 0 24 24"><path d="M12 3C10 6 6 10 6 13a6 6 0 0 0 12 0C18 10 14 6 12 3ZM3 21h18M10 15l4-4"/></svg>Ponds</button>
 <button id="damMap" class="glass" aria-pressed="false" title="Inspect dam stability (7)" hidden><svg viewBox="0 0 24 24"><path d="M3 19h18L15 6H9zM3 7l4 1m10 0 4-1M2 12h4m12 0h4"/></svg>Dams</button>
 <button id="clayMap" class="glass" aria-pressed="false" title="Find shallow clay and inspect your lining (6)" hidden><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Clay</button>
 <button id="overview" class="glass" hidden title="Survey the whole creek (O)"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg><span id="overviewText">Overview</span></button>

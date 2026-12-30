@@ -1,3 +1,4 @@
+import {east,south} from './foodWeb.js'
 import {sampleCreek} from './creekAudio.js'
 import {$} from './hud.js'
 
@@ -5,6 +6,20 @@ const {min,max,sqrt,hypot,sin,random}=Math
 const clips=['creek','woods','diesel','pump','tracks','clack','dig','dump','split','crash','gnaw','splash','duck','wings']
 const clamp=x=>max(0,min(1,x))
 const variation=(n=.1)=>1+n*(random()*2-1)
+
+// A pair of throaty, unevenly pulsed calls. Spatialise at an active
+// frog pool with the same attenuation and cab filter as the other wildlife.
+function frogCall(ac){
+  const b=ac.createBuffer(1,Math.floor(ac.sampleRate*1.28),ac.sampleRate),data=b.getChannelData(0)
+  let phase=0
+  for(let i=0;i<data.length;i++){
+    const t=i/ac.sampleRate,p=t<.63?t:t-.63,f=clamp(p/.45)
+    const pulse=.23+.77*(.5+.5*sin(p*131+sin(p*30)))**2
+    phase+=2*Math.PI*(t<.63?201:184)*(1-.19*f+.034*sin(38*t))/ac.sampleRate
+    data[i]=sin(Math.PI*f)*pulse*(.32*sin(phase)+.28*sin(phase*2)+.18*sin(phase*4)+.065*(2*random()-1))
+  }
+  return b
+}
 
 // Short, irregular impacts on leaves and puddles. Bake the decays into a
 // seamless stereo loop once, without an always-on noise source or a new
@@ -99,7 +114,7 @@ export function makeSound(sim,op){
   const samples={},layers={},last={}
   const ear={x:0,z:0,rx:1,rz:0,cab:false,high:0}
   let heard=0,due=Infinity
-  let prev={},nextWater=0,nextCall=0,flow={stream:0,rapids:0,pan:0}
+  let prev={},nextWater=0,nextCall=0,nextCroak=0,flow={stream:0,rapids:0,pan:0}
   function smooth(param,value,tc){
     param.setTargetAtTime(value,ac.currentTime,tc)
   }
@@ -139,6 +154,7 @@ export function makeSound(sim,op){
     for(const id of ['diesel','tracks','pump','creek','woods','gnaw'])layer(id)
     layer('rapids','creek');layer('load','diesel');layer('swing','pump')
     if(sim.climate&&ac.createBuffer){
+      samples.frog=frogCall(ac)
       samples.shower=makeShower(ac)
       layer('shower')
       samples.thunder=thunderRoll(ac)
@@ -178,6 +194,13 @@ export function makeSound(sim,op){
   }
   function wildlife(duck,eagle,beavers){
     const t=ac.currentTime
+    if(t>nextCroak&&sim.foodWeb){
+      const sites=sim.foodWeb.callers()
+      const range=a=>hypot(east(a.i)-ear.x,south(a.i)-ear.z)
+      const site=sites.sort((a,b)=>range(a)-range(b))[0]
+      if(site)play('frog','frog',{x:east(site.i),z:south(site.i)},.17,.92+random()*.23,2)
+      nextCroak=t+3+random()*7
+    }
     let chewing=0,pan=0
     for(const b of beavers){
       const spot=spatial(b,5)

@@ -8,7 +8,7 @@ const blank=()=>({inflow:0,outflow:0,seepage:0,evaporation:0,rain:0,springs:0})
 // One gauge. A connected, nearly level surface is a useful approximation
 // to a pond even when it is on a river. Freeze its perimeter between samples
 // so each shared face is counted only once, with the solver's actual flux.
-export function makePondMonitor(h){
+export function makePondMonitor(h,register=true){
   const mask=new Uint8Array(size), cells=[], faces=[]
   const surface=i=>h.bed[i]+h.water[i]
   let data=null,revision=0
@@ -53,7 +53,7 @@ export function makePondMonitor(h){
     data.anchor=cells.reduce((b,i)=>h.water[i]>h.water[b]?i:b,a)
     map()
     data.history.push([0,data.level,data.volume])
-    h.pond=api
+    if(register)h.pond=api
     return true
   }
   function flux(dt){
@@ -96,9 +96,9 @@ export function makePondMonitor(h){
       for(const i of footprint){mask[i]=1;cells.push(i)}
       perimeter()
     }else map()
-    h.pond=api
+    if(register)h.pond=api
   }
-  const api={select,flux,sample,source,mask,faces,state,restore,
+  const api={select,remap:map,flux,sample,source,mask,faces,state,restore,
     get reading(){return data},get revision(){return revision},get location(){return data&&xy(data.anchor)}}
   return api
 }

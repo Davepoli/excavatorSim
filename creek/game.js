@@ -1,3 +1,6 @@
+import {makeFoodWeb} from './foodWeb.js'
+import {makeVisitors} from './visitors.js'
+import {makeRiverLife} from './riverLife.js'
 import {makeColonyPanel} from './colonyPanel.js'
 import {makePondSurvey} from './pondSurvey.js'
 import {forecast,weatherIcon} from './forecast.js'
@@ -51,6 +54,8 @@ const timber=new Timber(sim,(t,why)=>{
 const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
 const erosion=makeErosion(sim,timber)
 const stability=makeDamStability(sim,timber)
+const web=makeFoodWeb(sim,timber),visitors=makeVisitors(sim,web,timber)
+const drawLife=makeRiverLife(scene,sim,web,visitors)
 const ducks=makeMallards(scene,sim),eagle=makeEagle(scene,sim,timber)
 world.blocked=(x,z,r)=>timber.blocked(x,z,r)
 let toastTimer
@@ -62,9 +67,9 @@ const keys=new Set(),fleet=makeFleet(scene,sim,world,toast,keys,new URLSearchPar
 const {op}=fleet
 const wood=makeWoodTools(scene,sim,timber,op,world,toast,keys,forest)
 const survey=makeSurvey(sim,camera,op,i=>trackSpring(i,true))
-const focusWater=p=>{
+const focusWater=(p,close=false)=>{
   survey.toDam(p)
-  zoom=Math.min(zoom,17)
+  zoom=close===true?5.5:Math.min(zoom,17)
   refresh=true
 }
 const damSurvey=makeDamSurvey(sim,camera,focusWater)
@@ -94,7 +99,7 @@ const colonies=makeColonyPanel(eco,op,(target,site,leavingSite)=>{
   }
   refresh=true
 })
-const watchers={Eagle:eagle,Ducks:ducks,Beavers:colonies}
+const watchers={Eagle:eagle,Ducks:ducks,Beavers:colonies,Heron:visitors.Heron,Deer:visitors.Deer}
 function observe(name,saved){
   pondSurvey.show(false)
   damSurvey.close()
@@ -145,14 +150,14 @@ function showClay(enabled){
   $('clayMap').classList.toggle('on',enabled)
   $('clayMap').setAttribute('aria-pressed',String(enabled))
 }
-function togglePonds(){
-  if(pondSurvey.active){pondSurvey.show(false);return}
+function togglePonds(bio=false){
+  if(pondSurvey.active&&pondSurvey.bio===bio){pondSurvey.show(false);return}
   if(world.woodMode||guide||op.task){toast('Finish the stroke or exit Timber and Dam guide first');return}
   if(mode!==2||watching)view(2)
   damSurvey.close();showClay(false)
-  pondSurvey.show(true)
+  pondSurvey.show(true,bio)
 }
-$('pondMap').onclick=togglePonds
+$('pondMap').onclick=()=>togglePonds(pondSurvey.bio)
 function toggleDams(){
   pondSurvey.show(false)
   if(damSurvey.active){damSurvey.close();return}
@@ -405,7 +410,7 @@ function magnify(f){
   if(watching)watchDistance=clamp(watchDistance*f,1.35,21)
   else if(mode===2){
     if(survey.wide){if(f>=1)return;survey.leaveWide();zoom=Math.min(80,94/clamp(1.33/size(),1,2.25))}
-    zoom=clamp(zoom*f,9,80)
+    zoom=clamp(zoom*f,pondSurvey.bio?4:9,80)
   }
   else if(mode===0)radius=clamp(radius*f,5.9,31)
   else cabPitch=clamp(cabPitch+(1-f)*.5,-1.23,.54)
@@ -473,7 +478,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -614,10 +619,10 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:13,pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:14,food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
-        view:{colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
+        view:{colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
         arrays:arrays.map(k=>sim[k].slice())}
     }
   }
@@ -665,7 +670,9 @@ async function restoreOnStart(){
     wood.thumb?.restore(data.thumb)
     erosion.restore(data.erosion)
     stability.restore(data.stability)
-    pondSurvey.restore(data.pond)
+    web.restore(data.food)
+    visitors.restore(data.visitors)
+    pondSurvey.restore(data.pond,data.view?.lifeSite)
     sawCatch=timber.lodged>0;sawRepair=timber.packed>0
     changeRate(data.rate)
     material=data.material||'auto'
@@ -680,7 +687,7 @@ async function restoreOnStart(){
     if(data.guide&&!world.woodMode&&!op.compact){guide=true;$('guide').classList.add('on')}
     if(data.view?.dam&&mode===2&&!watching&&!guide&&!world.woodMode)
       damSurvey.open(survey.focus,data.view.dam)
-    else if(data.view?.pond&&mode===2&&!watching&&!guide&&!world.woodMode)pondSurvey.show(true)
+    else if(data.view?.pond&&mode===2&&!watching&&!guide&&!world.woodMode)pondSurvey.show(true,!!data.view.bio)
     area=sim.flooded()
     score=measureScore()
     world.sync(true);saves.loaded(id);toast('Valley loaded')
@@ -709,6 +716,7 @@ addEventListener('keydown',e=>{
     case 'Minus':case 'NumpadSubtract':shiftRate(-1);break
     case 'Equal':case 'NumpadAdd':case 'KeyX':shiftRate(1);break
     case 'Digit1':changeRate(1);break
+    case 'Digit0':case 'Numpad0':togglePonds(true);break
     case 'Digit9':case 'Numpad9':togglePonds();break
     case 'Digit7':toggleDams();break
     case 'Digit6':toggleClay();break
@@ -781,7 +789,9 @@ function hud(){
   $('Eagle').hidden=!eagle.watch()
   $('Ducks').hidden=!ducks.watch()
   $('Beavers').hidden=eco.stage<2
-  $('observe').hidden=$('Eagle').hidden&&$('Ducks').hidden&&$('Beavers').hidden
+  $('Heron').hidden=!visitors.Heron.watch()
+  $('Deer').hidden=!visitors.Deer.watch()
+  $('observe').hidden=Object.keys(watchers).every(name=>$(name).hidden)
   if(watching){
     const target=watchers[watching].watch()
     if(watching==='Beavers')colonies.draw()
@@ -852,6 +862,8 @@ function step(now){
       threats.push({x:base.x,z:base.z,radius:7.5*op.scale},{x:tip.x,z:tip.z,radius:4.5*op.scale})
     }
     dirty=eco.update(elapsed,area,measureScore().percent,threats)||dirty
+    web.advance(elapsed)
+    visitors.advance(elapsed,threats)
     eagle.update(elapsed,eco.stage,threats)
     const raptor=eagle.watch()
     if(raptor&&raptor.y-sim.ground(raptor.x,raptor.z)<4)threats.push({x:raptor.x,z:raptor.z,radius:5.4})
@@ -863,6 +875,7 @@ function step(now){
     else if(eco.growing&&!growing)toast('Reeds and bank flowers are returning',4200)
     stage=eco.stage
   }
+  if(elapsed||dirty||!ready)drawLife()
   if(elapsed||dirty)world.sync(dirty)
   setCamera();refreshAim()
   if(sound.active)sound.update(camera,mode,watching?watchFocus:null,ducks.watch(),eagle.watch(),eco.workers)

@@ -52,6 +52,17 @@ Press **9** or select **Ponds** in survey view. Tap water. The pale outline show
 - Storage change also includes changes to the measured area and your bucket work. The gauge approximates a pond using connected water within 6.5 cm of the gauge elevation. A flowing reach may show just part of a stream. Joined pools may become one reading. A dry gauge resumes when that point refills.
 - Try watching a lined pond through a hot summer, then compare the drawdown in a similar unlined cut. A shrinking outline is easiest to see from **Overview**.
 
+### Inspecting the ecosystem
+
+Press **0** or open **Ponds → Ecosystem** and tap a pool or creek. The outline follows the selected water. Press **9** for the separate water budget. Exploring different habitats leaves your gauge and level history in place.
+
+- The upper readings average conditions inside the outline. Plant, algae and insect bars show relative abundance. Fish and amphibian numbers count the simulated animals and eggs in this water. Select a highlighted count to zoom in and select it again to cycle through sightings. Ice, vegetation or murky water can hide animals.
+- **Both ways**, **To inlet** and **To outlet** show where a fish can travel from the pool. **Local reach** connects to some of the original creek but neither valley boundary. **Isolated** means there is no passable route to the creek. Watch for shallow riffles, ice, sharp drops, strong currents and timber dams. A bypass can restore passage. A pool without fish can be an excellent frog nursery.
+- At **1×**, allow several minutes of stable water for insects and vegetation to develop. In a warm, calm pool the earliest frog arrivals are around 5½ minutes. Eggs need at least another 4⅓ minutes to hatch and the earliest new adults take about 16 minutes from laying. Cold slows development. Evening calls depend on the clock, temperature and nearby active frogs.
+- Fish swim between connected cells, move upstream in staggered spring runs and seek deeper water in winter or heat. Spring spawning starts only after at least 7 minutes of play with the food chain and requires suitable food, temperature, oxygen and a mate. Juveniles mature in 27 minutes. The default 0.5× rate doubles these real-time waits.
+- Ducks graze local plants and insects. Eagles and herons remove fish when they catch one. Watch for **Heron** and **Deer** beside the other wildlife cameras during visits. Quiet, unfrozen banks give them a chance to stay.
+- Try keeping a sunny shallow pool and a shaded, flowing one through summer. Compare oxygen, algae, insects and visitors after several minutes. These are simplified gameplay estimates. Restoration scoring uses the same criteria as before.
+
 ### Following groundwater
 
 Press **V** and hover over the bank. **Water table** measures depth below the local bed or height above it. **Below ground** shows the net lateral movement into or out of this cell. **Groundwater inflow** is the part that actually reaches the surface. Rates are in millimetres per simulated hour, sampled about every four simulated seconds.
@@ -87,6 +98,7 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | 7 | Inspect stressed sections of earth and timber dams, or close inspection |
 | 8 | Enter manual thumb mode or switch back to assisted timber |
 | 9 | Monitor a pond or hide the gauge panel |
+| 0 | Inspect an ecosystem or hide the habitat panel |
 | Space in thumb mode | Close or open the jaws |
 | W / S, A / D | Drive and turn the tracks |
 | U | Open the weather forecast |
@@ -203,6 +215,8 @@ You can select a different file with `npm start -- --database "/absolute/path/to
 
 #### Save compatibility
 
+Version 14 adds the food web, population ages, spawning and visitor timers, plus the selected habitat. Earlier versions start with a small resident population in suitable stretches of the original creek. Newly flooded ground begins with no established aquatic plants or insects. The upgrade never simulates past seasons. You can save the upgraded valley under a new name to retain the old snapshot.
+
 Version 13 stores colony projects, family relationships, ages, lodge construction, abandoned structures and the pond gauge with its level history. Earlier saves keep their existing workers, projects, stores, terrain and weather. Habitat surveys begin on resuming play. No births or construction are applied for time before the upgrade or while the game is closed.
 
 Version 12 adds local snow distribution, soil frost and thaw, beaver food stores, thumb loads, placed rocks and mobile groundwater. Older saves distribute their existing snow evenly and start with no extra frost, food or groundwater reserves. Recharge begins as you play. No old excavation or flooding is replayed. Saved trees retain their current stress. Deep flooding now takes about 12% longer to topple intact trees, while gradual scour has a slightly smaller effect on their support.
@@ -282,7 +296,7 @@ The sediment model moves one class of fine soil with the same currents as the wa
 
 The dam simulation searches local ridges of deposited material along four axes. It samples up to 3.5 m along a grid axis on either side, or roughly 5 m diagonally. Very broad embankments, dry banks or a vanished difference in water level can leave no active marker. Saturation is a local response to exposure. Seepage transfers water between opposite sides of a loaded ridge. Internal erosion lowers the surface and adds sediment at the outlet. Subsurface cavities and individual timber joints are outside this model.
 
-The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Its centre can travel up to 36 m east or west and 45 m north or south of the map centre. Assisted targets must stay at least 2 m inside the map edge. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. Trunks use rigid segments. Loose forks slide, drift and lodge as individual pieces. The smaller twigs still attached to a crown share the trunk’s motion. Fish are shown during fishing without simulating a population. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
+The excavator uses kinematic linkages and an assisted inverse-kinematics path. The dirt particles are visual. The tracked chassis samples ground height, slope and wetness. Its centre can travel up to 36 m east or west and 45 m north or south of the map centre. Assisted targets must stay at least 2 m inside the map edge. Contact, machinery, forest ecology, dam stability and time are simplified for play. Wildlife uses habitat thresholds and individual behavior rules. Tree stress, growth and construction are accelerated. Trunks use rigid segments. Loose forks slide, drift and lodge as individual pieces. The smaller twigs still attached to a crown share the trunk’s motion. Fish are individual agents. Plant and insect abundance, oxygen and temperature are local estimates. The food web is bounded for performance, with up to 96 fish and 16 frog colonies. Bucket volume is tracked as a single material, with a visual surface and particles. This model cannot predict safe or effective real-world water retention projects.
 
 ## Development
 

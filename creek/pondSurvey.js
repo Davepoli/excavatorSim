@@ -28,19 +28,60 @@ function chart(d){
     Math.abs(cm)<1?sign+(cm*10).toFixed(1)+' mm':sign+cm.toFixed(1)+' cm'
 }
 
+const percent=x=>Math.round(x*100)+'%'
+const rows=pairs=>pairs.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')
+function habitat(r){
+  $('lifeStatus').textContent=r.condition
+  $('lifeRoute').textContent=[r.local?'Local reach':'Isolated','To inlet','To outlet','Both ways'][r.access]
+  $('lifeWater').innerHTML=rows([
+    ['Temperature',r.temperature.toFixed(1)+' °C'],['Oxygen',r.oxygen.toFixed(1)+' mg/L'],
+    ['Clarity',percent(r.clarity)],['Mean depth',r.depth.toFixed(2)+' m']])
+  $('lifeFood').innerHTML=[['Plants',r.plants],['Algae',r.algae],['Insect larvae',r.larvae],
+    ['Mosquitoes',r.mosquitoes],['Dragonflies',r.dragonflies]].map(([label,f])=>
+    '<div><dt>'+label+'</dt><dd><i aria-hidden="true" style="--level:'+percent(f)+'"></i>'+percent(f)+'</dd></div>').join('')
+  for(const key of ['adult','young','frogs','eggs','tadpoles']){
+    const button=$('lifeCounts').querySelector('[data-kind="'+key+'"]')
+    button.disabled=!r[key]
+    button.querySelector('strong').textContent=r[key]
+  }
+  $('pondHint').textContent=r.hint
+}
+
 export function makePondSurvey(h,scene,focus,toast){
-  const gauge=makePondMonitor(h),panel=$('pondPanel'),button=$('pondMap')
+  // A second footprint is read-only. Browsing the valley never displaces
+  // the flux meter or interrupts its running water balance.
+  const meter=makePondMonitor(h),site=makePondMonitor(h,false)
+  let gauge=meter,lastLife=-1
+  const panel=$('pondPanel'),button=$('pondMap')
   const border=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({
     color:0x9bf6ff,depthTest:false,transparent:true,opacity:.88,depthWrite:false}))
   border.renderOrder=10;border.frustumCulled=false;border.visible=false
   scene.add(border)
   let active=false,last=-1
   function update(){
-    if(last===gauge.revision)return
+    const bio=gauge===site
+    const changed=bio&&lastLife!==h.foodWeb.revision
+    if(!changed&&last===gauge.revision)return
+    if(changed&&site.reading)site.remap()
+    if(bio)lastLife=h.foodWeb.revision
     last=gauge.revision
     const d=gauge.reading
-    $('pondData').hidden=!d
+    $('pondData').hidden=bio||!d
     $('pondFocus').hidden=!d
+    $('pondFocus').textContent=bio?'Find habitat':'Find gauge'
+    $('lifeData').hidden=true
+    if(bio){
+      const r=d&&h.foodWeb.report(site.mask)
+      if(r){$('lifeData').hidden=false;habitat(r)}
+      else $('pondHint').textContent=d?'No established water here. Readings resume when the pool refills.':
+        'Tap a pond or creek to inspect life inside its outline. Your water gauge stays in place.'
+    }else{
+      waterData(d)
+    }
+    if(!d)return
+    outline()
+  }
+  function waterData(d){
     $('pondHint').textContent=!d?'Tap water to start measuring. Drag to pan and scroll to zoom.':
       !d.area?'The gauge is dry. Monitoring continues here if water returns.':
       !d.rates?'Measuring flow for 12 seconds at 1×. Keep working while the gauge records.':
@@ -52,6 +93,8 @@ export function makePondSurvey(h,scene,focus,toast){
     $('pondChange').textContent=(d.rates?.change>0?'+':'')+flow(d.rates?.change)
     $('pondRates').innerHTML=keys.map((k,i)=>'<div><dt>'+names[i]+'</dt><dd>'+flow(d.rates?.[k])+'</dd></div>').join('')
     chart(d)
+  }
+  function outline(){
     const points=[]
     for(const {i,dir} of gauge.faces){
       const x=(i%N-(N-1)/2)*S,z=(Math.floor(i/N)-(N-1)/2)*S
@@ -64,18 +107,51 @@ export function makePondSurvey(h,scene,focus,toast){
     border.geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
     border.visible=active&&points.length>0
   }
-  function show(on){
+  function show(on,bio=false){
+    gauge=bio?site:meter
+    if(on&&bio){
+      const p=meter.location
+      if(!site.reading&&p)site.select(p.x,p.z)
+      lastLife=-1
+    }
+    $('waterTab').setAttribute('aria-pressed',String(!bio))
+    $('lifeTab').setAttribute('aria-pressed',String(bio))
     active=on;panel.hidden=!on;button.classList.toggle('on',on)
     button.setAttribute('aria-pressed',String(on))
     $('hud').classList.toggle('monitoring',on)
     border.visible=false
     if(on){last=-1;update()}
   }
+  $('waterTab').onclick=()=>show(true)
+  $('lifeTab').onclick=()=>show(true,true)
+  let previous=null
+  $('lifeCounts').onclick=e=>{
+    const button=e.target.closest('button[data-kind]')
+    if(!button||button.disabled)return
+    const {kind}=button.dataset,web=h.foodWeb
+    const pool=kind==='adult'||kind==='young'?web.fish.filter(f=>web.fry(f)===(kind==='young')):
+      web.colonies.filter(a=>a[kind==='frogs'?'adults':kind])
+    const here=pool.filter(a=>site.mask[a.i]&&h.water[a.i]>.012)
+    if(!here.length){toast('No recent sighting in this pool');return}
+    const a=here[(here.indexOf(previous)+1)%here.length]
+    previous=a
+    const p={x:(a.i%N-(N-1)/2)*S,z:(Math.floor(a.i/N)-(N-1)/2)*S}
+    focus(p,true)
+    if(h.iced(p.x,p.z))toast('Under the ice · check again after thaw')
+  }
   $('pondClose').onclick=()=>show(false)
   $('pondFocus').onclick=()=>focus(gauge.location)
-  return {show,update,get active(){return active},state:gauge.state,restore:gauge.restore,
+  return {show,update,get active(){return active},get bio(){return gauge===site},
+    get site(){return site.location},state:meter.state,
+    restore(saved,p){
+      meter.restore(saved)
+      if(p&&!site.select(p.x,p.z)){
+        const anchor=Math.round(p.x/S)+(N-1)/2+N*(Math.round(p.z/S)+(N-1)/2)
+        site.restore({anchor})
+      }
+    },
     pick(p){
-      if(!p||!gauge.select(p.x,p.z))toast('Select open water to place the gauge')
+      if(!p||!gauge.select(p.x,p.z))toast(gauge===site?'Select water to inspect habitat':'Select open water to place the gauge')
       else update()
     }}
 }

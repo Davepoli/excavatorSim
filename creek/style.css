@@ -487,3 +487,29 @@ nav{scale:.66}
   #hud.colonies #activity{max-width:calc(100vw - 265px)}
 }
 @media(max-width:455px){#observe #openColony{padding-inline:7px}#observe:has(#openColony:not([hidden])) button{padding-inline:7px}}
+
+/* Water budget and the independent ecosystem survey */
+#pondTabs{display:flex;padding:3px;gap:3px;margin:12px 0 10px;background:#060f0db0;border:var(--rim);border-radius:10px}
+#pondTabs button{flex:1;padding:7px;border-radius:7px;font-size:13px;font-weight:650;color:#d9e7df}
+#pondTabs button[aria-pressed=true]{color:var(--amber);background:#ffbf392b}
+#pondTabs button:hover,#pondFocus:hover{background:#ffffff17}
+#pondPanel #lifeStatus{font-size:25px;line-height:1.04;letter-spacing:.01em;color:#bae597}
+#lifeRoute{color:#99e6f4}
+#pondPanel #lifeWater{gap:7px 12px;margin:10px 0;padding:9px 0}
+#lifeData .eyebrow{font-size:10px;color:var(--amber)}
+#pondPanel #lifeFood{display:block;border-top:none;padding:0 0 8px;margin:3px 0 7px}
+#lifeFood div,#lifeCounts button,#pondPanel #lifeFood dd{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:0;line-height:1.62}
+#lifeFood dd{width:53%;font-variant-numeric:tabular-nums}
+#lifeFood i{width:65%;height:5px;border-radius:3px;background:linear-gradient(to right,#add980 var(--level),#ffffff21 var(--level))}
+#lifeCounts{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;color:#cfdfd8}
+#lifeCounts strong{color:#fff}
+#lifeCounts button{padding:0 2px;color:var(--amber);font-weight:600;border-radius:4px}
+#lifeCounts button:disabled{opacity:.82;color:#cfdfd8;background:none;cursor:default}
+#lifeCounts button:not(:disabled) strong:after{content:" ↗";color:var(--amber)}
+#lifeCounts button:nth-child(3){grid-column:1/-1}
+@media(max-height:870px),(max-width:640px){
+  #hud.monitoring:has(#lifeTab[aria-pressed=true]) #map{display:none}
+}
+#hud.colonies #observe :is(#Heron,#Deer){display:none}
+@media(max-height:640px){#pondPanel:has(#lifeTab[aria-pressed=true]){scale:.77;max-height:120vh}}
+@media(max-width:520px){#observe{max-width:122vw;flex-wrap:wrap}#observe button{padding-inline:7px}}

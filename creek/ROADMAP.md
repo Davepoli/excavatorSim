@@ -10,8 +10,8 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 2 | Winter wildlife and frozen ground | In main | Medium |
 | 3 | Hydraulic thumb and improved timber handling | In main | Medium |
 | 4 | Connected groundwater | Shallow layer in main | Very high |
-| 5 | Advanced beaver colonies and lodges | Three phases and pond monitor in main, colony inspection on feature branch | High |
-| 6 | Living food chain | Birds and beavers implemented | High |
+| 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
+| 6 | Living food chain | Three phases and inspection on `codex/living-food-chain` | High |
 | 7 | Multi-year forest succession | Early regrowth implemented | High |
 | 8 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 9 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
@@ -39,7 +39,7 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 - Give colonies separate homes, work areas and food stores. Let prolonged drought, loss of food or destruction of a lodge force relocation after time to repair.
 - Keep all three phases slow. Use **Next beaver** to switch between family members. Preserve ongoing work, food, families and timers in version 13. Older saves start observing conditions when played again. Keep existing restoration weights and give no automatic points for moving in or having kits.
 
-### Colony inspection on `codex/colony-inspection`
+### Colony inspection in main
 
 - Open **Beavers** to see each family member’s activity, lodge progress, entrance depth, winter stores, nearby wood, dam sites and signs of habitat stress.
 - Use **View site** during scouting and **Find lodge** after settlement begins. Mark the entrance, follow individual beavers and switch between families. Restore the view with the save while leaving the simulation and scoring unchanged.
@@ -50,12 +50,35 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 - Make the dry spell and drought visible beside the clock and in the forecast. Keep existing rain, heat and evaporation tuning.
 - Compare a lined and an unlined pond through repeated storms, a dry summer and thaw. Check a draining lodge, an abandoned dam and a restored side creek. Treat changing shorelines and merged ponds as changing measurement areas.
 
+## Living food chain on `codex/living-food-chain`
+
+### Phase 1 — Water quality and aquatic life
+
+- Track temperature, oxygen and clarity across the entire valley. Let shade, depth, current, ice, suspended sediment and seasonal heat influence conditions gradually.
+- Grow aquatic plants, algae and insect larvae. Let adult mosquitoes and dragonflies emerge near established shallows. Give warm, stagnant water and shaded, flowing pools different outcomes.
+
+### Phase 2 — Fish and amphibians
+
+- Keep fish in the water between hunts. Allow movement up and down passable channels, including bypasses around dams, and movement into deep refuges during drought and winter.
+- Allow spawning, juvenile growth and gradual losses when water quality declines. Keep newly dug, isolated ponds fishless until a route opens.
+- Breed frogs in suitable seasonal pools. Follow eggs through tadpoles to adults, with predation and drying affecting survival. Listen for evening calls.
+
+### Phase 3 — Predators and seasonal visitors
+
+- Let mallards eat local insects and aquatic plants. Have eagles take real fish and herons stalk prey along shallow edges.
+- Give wildlife time to settle, breed, retreat and return. Seasonal conditions, disturbance, food supply and ice influence visits. Let deer visit quiet drinking spots.
+
+### Ecosystem inspection
+
+- Press **0** or open **Ponds → Ecosystem**. Select a highlighted animal count to locate a sighting. Keep the water budget on **9** recording independently. Save populations, life stages, visitor activity and the selected habitat in version 14.
+- Extend the pond monitor to show temperature, oxygen, water clarity, vegetation, insects, fish, frogs, migration access and habitat condition. Let players compare a connected pool and an isolated one, and explain what limits recovery.
+- Preserve existing terrain, colony work, water histories and restoration scores. Start new ecological processes on loading an older save, without replaying missed years. Keep the pace slow and check persistence across seasons.
+
 ### Subsequent work, one feature at a time
 
-1. Living food chain, starting with insects, fish, frogs and herons.
-2. Multi-year forest succession, including timber decay and recovery after logging.
-3. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
-4. Long-term scoring for surviving drought, storms, winter and thaw.
+1. Multi-year forest succession, including timber decay and recovery after logging.
+2. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
+3. Long-term scoring for surviving drought, storms, winter and thaw.
 
 ## Recently merged into main
 
@@ -202,7 +225,7 @@ The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly
 
 ## 7. A living food chain
 
-**Partly implemented** — Mallards seek shelter and feeding sites, eagles perch and make fishing passes, and beavers forage and build. Fish currently appear during a catch. Simulate populations and food availability next.
+The three phases above connect existing wildlife to local food supplies. Nesting in dead trees, fungi and timber decay belong with the subsequent woodland work.
 
 Wildlife should depend on actual habitat quality.
 
@@ -213,8 +236,8 @@ Wildlife should depend on actual habitat quality.
 - Herons hunting in shallow water.
 - Eagles hunting fish.
 - Deer visiting quiet watering areas.
-- Dead trees providing nesting opportunities.
-- Fungi and decomposing timber enriching soil.
+
+Next in woodland succession, add nesting opportunities in dead trees and soil enrichment from fungi and decomposing timber.
 
 Some species could disappear again if you disturb their habitat.
 
