@@ -52,6 +52,11 @@ export function makeSoilWater(h,N,S,totals,aquifer){
     if(excess>0)water[i]+=amount-intake
     return max(0,intake-retained)
   }
+  // Net loss to the atmosphere and subsurface for surface-only budgets.
+  // Cumulative seepage and return flow stay separate in the full ledger.
+  function balance(){
+    h.surfaceLoss=totals.evaporated+totals.seeped-(totals.returned||0)
+  }
   // Batch tiny losses. Removing a few nanometres at every physics step
   // would round to zero for a deep pond on the Float32 water grid.
   function advance(dt,c){
@@ -113,7 +118,7 @@ export function makeSoilWater(h,N,S,totals,aquifer){
     totals.seeped+=seeped*area
     totals.percolated+=drained*area
     totals.soilDrying+=transpired*area
-    h.surfaceLoss=totals.evaporated+totals.seeped
+    balance()
   }
   return {advance,receive,state:()=>({pending,stored:Array.from(stored)}),
     restore(saved){
@@ -124,6 +129,6 @@ export function makeSoilWater(h,N,S,totals,aquifer){
         if(!Number.isFinite(wet[i]))wet[i]=water[i]>.002?1:0
         stored[i]=values?.length===stored.length&&Number.isFinite(values[i])?values[i]:initialStore(i)
       }
-      h.surfaceLoss=totals.evaporated+totals.seeped
+      balance()
     }}
 }
