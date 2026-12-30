@@ -99,7 +99,7 @@ export function makeSurvey(sim,camera,op,track){
       for(let i=0;i<sim.water.length;i++)stored+=sim.water[i]-sim.initialWater[i]
       for(let i=N*(N-1);i<N*N;i++)out+=sim.flowZ[i]*S
       $('storage').textContent=Math.round(stored*S*S)+' m³'
-      $('inflow').textContent=(sim.inflow+sim.rainRate+sim.springRate).toFixed(2)
+      $('inflow').textContent=(sim.inflow+sim.rainRate+sim.springRate+(sim.seepRate||0)).toFixed(2)
       $('outflow').textContent=out.toFixed(2)+' m³/s'
     }
     const mission=on&&wide?$('mission').getBoundingClientRect():null
@@ -168,6 +168,11 @@ export function makeSurvey(sim,camera,op,track){
       else if(sim.slush[i]>.06)details.add('Surface','Thawing mud')
       else if(sim.moisture(x,z)>.53)details.add('Surface','Damp soil')
     }
+    const toWater=sim.bed[i]-sim.aquifer.table(i)
+    const gain=sim.aquifer.returnRate[i],lateral=sim.aquifer.rechargeRate[i]
+    details.add('Water table',toWater>0?toWater.toFixed(2)+' m down':(-toWater).toFixed(2)+' m above bed','water')
+    if(gain>.01)details.add('Groundwater inflow',gain.toFixed(2)+' mm/h','water')
+    if(Math.abs(lateral)>.05)details.add(lateral>0?'Below ground · in':'Below ground · out',Math.abs(lateral).toFixed(1)+' mm/h')
     const change=sample(sim.erosion.change,x,z)*100
     const rate=sample(sim.erosion.rate,x,z)*60000
     if(water||Math.abs(change)>=.05||Math.abs(rate)>=.05){

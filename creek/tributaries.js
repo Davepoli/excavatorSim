@@ -1,3 +1,4 @@
+import {makeGroundwater} from './groundwater.js'
 import {makeWinterGround} from './winterGround.js'
 import {makeIce} from './ice.js'
 import {makeSoilWater} from './soilWater.js'
@@ -84,9 +85,10 @@ export function makeWatershed(h,N,S){
   const sky=makeClimate(h),climate=h.climate
   let soil=0
   const totals={rain:0,springs:0,infiltration:0,absorbed:0,evaporated:0,snow:0,melt:0,
-    sublimated:0,seeped:0,percolated:0,soilDrying:0}
+    sublimated:0,seeped:0,percolated:0,soilDrying:0,recharged:0,returned:0,deepLoss:0,captured:0}
   h.surfaceLoss=0
-  const ground=makeSoilWater(h,N,S,totals),ice=makeIce(h,N,S)
+  const aquifer=makeGroundwater(h,N,S,totals)
+  const ground=makeSoilWater(h,N,S,totals,aquifer),ice=makeIce(h,N,S)
   const winter=makeWinterGround(h,N,S)
   function rainfall(dt){
     const total=sky.advance(dt)
@@ -109,7 +111,12 @@ export function makeWatershed(h,N,S){
         }else{
           const direct=amount*smooth(.002,.02,before)
           if(direct)water[i]=before+direct
-          drip+=ground.receive(i,amount-direct,climate.storm)
+          const percolation=ground.receive(i,amount-direct,climate.storm)
+          // Reserve the existing pair of spring catchments (at most
+          // 40.5% each). Route the remainder under its actual rain cell.
+          const local=sites.length?.19:1
+          aquifer.recharge(i,percolation*local)
+          drip+=percolation*(1-local)
           infiltrated+=amount-(water[i]-before)
         }
         runoff+=water[i]-before
@@ -171,7 +178,7 @@ export function makeWatershed(h,N,S){
     const habitat=s.conductance,roots=s.treeCover
     const damp=smooth(.08,1.3,s.pondWater)
     const capture=.075+.12*habitat+.09*s.bankGrowth+.12*roots
-    s.reserve+=drainage*capture
+    s.reserve+=drainage*capture/.81
     s.reserve*=Math.exp(-dt*(1+climate.drought)/(175+245*habitat+180*s.bankGrowth+420*roots))
     const recharge=smooth(.05,5,s.reserve)
     const target=Math.min(1,damp*(.31+.25*habitat+.27*roots)+.57*recharge)
@@ -266,7 +273,7 @@ export function makeWatershed(h,N,S){
     }
   }
   function state(){
-    return {...sky.state(),winter:winter.state(),soil,ground:ground.state(),ice:ice.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
+    return {...sky.state(),aquifer:aquifer.state(),winter:winter.state(),soil,ground:ground.state(),ice:ice.state(),totals:{...totals},rain:h.rain,rainRate:h.rainRate,springRate:h.springRate,
       moist:beds.map(b=>Array.from(b.moist)),sites:sites.map(({spots,...site})=>structuredClone(site))}
   }
   function restore(saved,tick){
@@ -275,6 +282,7 @@ export function makeWatershed(h,N,S){
       const value=saved?.totals?.[k]
       totals[k]=Number.isFinite(value)?value:0
     }
+    aquifer.restore(saved?.aquifer)
     ground.restore(saved?.ground)
     ice.restore(saved?.ice)
     winter.restore(saved?.winter)

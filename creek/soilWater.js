@@ -5,7 +5,7 @@ export const capacity=.014
 // per 20-minute season at full head, before compaction and frost.
 const saturatedSeepage=2.2e-7
 const {min,max,exp}=Math
-export function makeSoilWater(h,N,S,totals){
+export function makeSoilWater(h,N,S,totals,aquifer){
   const area=S*S
   const {bed,water,initialWater,wet,rutDepth}=h
   const stored=h.soilWater=new Float32Array(bed.length)
@@ -72,19 +72,20 @@ export function makeSoilWater(h,N,S,totals){
       // A river cell already touches the water table. Saturated banks and
       // exposed spring eyes offer little further empty pore space.
       const lens=lenses.get(i)
-      const table=lens?.table??(h.soilHead?h.soilHead[i]:h.reference[Math.floor(i/N)])
-      const head=initialWater[i]>.012?0:min(1,max(0,(bed[i]-table+.04)/.32))
+      const table=aquifer?.table(i)??lens?.table??(h.soilHead?h.soilHead[i]:h.reference[Math.floor(i/N)])
+      const difference=bed[i]+(aquifer?d:0)-table
+      const head=initialWater[i]>.012?0:min(1,max(0,(difference+(aquifer?0:.04))/.32))
       const compact=min(1,rutDepth[i]*9)
       const wind=1-.59*trees
       let deep=0
       if(d>0){
         const air=elapsed*.00000076*drying*wind*(1-.91*(h.ice?.[i]||0))
-        const exposure=elapsed*head*(1-.64*compact)*(1-.65*c.winter)*(1-.5*(c.frost||0))
+        const exposure=elapsed*head*(1-.54*(h.frozen?.[i]||0))*(1-.64*compact)*(1-.65*c.winter)*(1-.5*(c.frost||0))
         const seep=min(max(0,pores-s),exposure*.00000245*(1-sat)**2*perm)
         // Wet pores transmit some water below the root zone even when
         // there is no room to store more. A thin puddle has little pressure.
         const conductance=h.geology?.drainage?.[i]??perm
-        const through=bed[i]>table?exposure*saturatedSeepage*conductance*sat*d/(d+.10):0
+        const through=difference>0?exposure*saturatedSeepage*conductance*sat*d/(d+.10):0
         const loss=air+seep+through
         if(loss>0){
           water[i]=max(0,d-loss)
@@ -102,10 +103,12 @@ export function makeSoilWater(h,N,S,totals){
       const air=d>0?0:min(stored[i]-underground,elapsed*.0000017*drying*wind*sat)
       stored[i]=max(0,stored[i]-underground-air)
       if(lens)lens.reserve+=(underground+deep)*area
+      else aquifer?.recharge(i,underground+deep)
       drained+=underground+deep
       transpired+=air
       wet[i]=max(wet[i],min(.74,stored[i]/pores*.74))
     }
+    aquifer?.advance(elapsed,c)
     totals.evaporated+=evaporated*area
     totals.seeped+=seeped*area
     totals.percolated+=drained*area
