@@ -1,4 +1,4 @@
-import {frontName,seasonSeconds} from './weather.js'
+import {frontName} from './weather.js'
 
 export function weatherIcon(c){
   if(c.active)return c.snow?'snowIcon':c.storm?'stormIcon':'showers'
@@ -53,6 +53,7 @@ export function forecast(sim,rate){
         time(front.duration-(active?c.time-front.start:0))+(active?' left':' long')+'</span></div>'
     }).join('')+'</section><div class="records">'+rows.map(([name,value])=>
       '<div class="line"><strong>'+name+'</strong><span>'+value+'</span></div>').join('')+
-    '</div><p>'+note+'</p><p class="weatherHint">Each season lasts '+time(seasonSeconds)+
-    ' at this speed. Times show active play. The valley pauses while this panel is open.</p>'
+    '</div><p>'+note+'</p><p class="weatherHint">'+c.season+' lasts '+time(c.seasonDuration)+
+    ' at this speed. '+(c.time<c.longSummerFrom?'Longer summers begin next year. ':'')+
+    'The valley pauses while this panel is open.</p>'
 }

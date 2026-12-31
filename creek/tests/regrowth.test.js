@@ -132,11 +132,11 @@ test('saplings mature gradually, with spacing and a limit shared by both species
   assert.equal(timber.byId.size,0)
   advance(90)
   const sites=trees()
-  assert.ok(sites.length>=5&&sites.length<=9)
+  assert.equal(sites.length,7)
   assert.equal(sites.length,timber.byId.size)
   for(const [i,s] of sites.entries()){
     assert.ok(s.woodScale>0)
-    for(const q of sites.slice(i+1))assert.ok(Math.hypot(s.x-q.x,s.z-q.z)>=4.5)
+    for(const q of sites.slice(i+1))assert.ok(Math.hypot(s.x-q.x,s.z-q.z)>=5)
   }
 })
 
@@ -155,7 +155,7 @@ test('a fallen tree loses its habitat credit and a different site can regrow aft
   const a=shoreline(),b=shoreline()
   a.advance(300)
   const mature=a.eco.habitat().trees
-  assert.equal(mature,9)
+  assert.equal(mature,7)
   const log=a.timber.byId.values().next().value
   a.timber.fell(log,log.a.clone().set(1,0,0),'Beaver cut')
   assert.equal(a.eco.habitat().trees,mature-1)
@@ -196,6 +196,10 @@ test('legacy mature sites retain scale and body IDs even above the new limit',()
   restored.advance(20)
   assert.equal(restored.trees().length,12)
   assert.equal(restored.timber.byId.size,12)
+  restored.h.flood=0
+  restored.advance(100)
+  assert.equal(restored.trees().length,12)
+  assert.deepEqual(restored.eco.state().seeds,[])
   for(const [i,s] of restored.trees().entries()){
     assert.equal(s.woodScale,i%2?.7:.8)
     assert.ok(restored.timber.byId.has('sapling463_'+i*200))
@@ -289,13 +293,17 @@ test('global habitat follows live plants and timber through establishment and sa
   const {flowers,reeds,trees}=b.eco.habitat()
   assert.ok(flowers&&reeds&&!trees)
   b.advance(300)
-  assert.equal(b.eco.habitat().trees,9)
+  assert.equal(b.eco.habitat().trees,7)
+  const sites=b.trees()
+  for(const [i,s] of sites.entries()){
+    for(const q of sites.slice(i+1))assert.ok(Math.hypot(s.x-q.x,s.z-q.z)>=7)
+  }
   const tree=b.timber.byId.values().next().value
   b.timber.fell(tree,tree.a.clone().set(1,0,0),'Bucket push')
-  assert.equal(b.eco.habitat().trees,8)
+  assert.equal(b.eco.habitat().trees,6)
   b.h.recoveryAt=()=>0
   b.advance(45)
-  assert.deepEqual(b.eco.habitat(),{...empty,trees:8})
+  assert.deepEqual(b.eco.habitat(),{...empty,trees:6})
 })
 
 test('far apart inlets share plant growth without a per-pond requirement',()=>{

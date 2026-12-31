@@ -79,7 +79,7 @@ test('strong summer drought is visible, and the warning ends when rain starts',(
   for(let seed=1;seed<=30;seed++){
     const h={inflow:1,tributaries:[]},w=makeClimate(h,seed*7919),c=h.climate
     let drought=0,recovered=false
-    for(let i=1;i<2400;i++){
+    for(let i=1;i<42*60;i++){
       w.advance(1)
       if(c.condition==='Drought'||c.condition==='Dry spell'){
         assert.equal(h.rain,0)

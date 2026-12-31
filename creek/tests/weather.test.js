@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {makeClimate,seasonSeconds} from '../weather.js'
+import {makeClimate} from '../weather.js'
+import {yearSeconds,seasonAt,yearPhase} from '../calendar.js'
 import {Hydro,N,S,channel} from '../hydro.js'
 import {Timber} from '../timber.js'
 import {encodeSave,decodeSave} from '../saveCodec.js'
@@ -12,13 +13,65 @@ function valley(seed=47){
   return {sim,weather,c:sim.climate}
 }
 
+test('the 80-minute year has a 24-minute summer and a speed-aware forecast',()=>{
+  const {weather,c,sim}=valley()
+  sim.tributaries=[]
+  assert.equal(yearSeconds,4800)
+  for(const [index,name,seconds] of [[0,'Spring',1080],[1,'Summer',1440],[2,'Autumn',1080],[3,'Winter',1200]]){
+    assert.equal(c.season,name)
+    assert.equal(c.untilSeason,seconds)
+    assert.equal(yearPhase(c.time),index)
+    assert.ok(forecast(sim,.5).includes(name+' lasts '+seconds/30+'m 00s'))
+    for(let i=0;i<seconds/2;i++)weather.advance(1)
+    assert.equal(yearPhase(c.time),index+.5)
+    assert.equal(c.untilSeason,seconds/2)
+    for(let i=0;i<seconds/2;i++)weather.advance(1)
+  }
+  assert.equal(c.time,yearSeconds)
+  assert.equal(c.season,'Spring')
+  assert.equal(c.untilSeason,1080)
+})
+
+test('old saves keep the current season and forecast, switching just once at the next spring',()=>{
+  const a=valley(),b=valley(482)
+  const old=a.weather.state()
+  delete old.longSummerFrom
+  old.time=yearSeconds+2445
+  old.showers=[{kind:'rain',start:old.time-10,duration:130,intensity:.000035},
+    {kind:'rain',start:old.time+400,duration:110,intensity:.00003}]
+  a.weather.restore(old)
+  assert.equal(a.c.season,'Autumn')
+  assert.equal(a.c.untilSeason,1155)
+  assert.equal(a.c.longSummerFrom,2*yearSeconds)
+  assert.deepEqual(a.c.forecast(),old.showers)
+  assert.ok(a.c.active)
+  while(a.c.time<2*yearSeconds-30)a.weather.advance(1)
+  const queued=a.c.forecast()
+  assert.ok(queued.every(f=>f.start>=2*yearSeconds))
+  b.weather.restore(decodeSave(encodeSave(a.weather.state())))
+  for(let i=0;i<1110;i++){
+    assert.equal(a.weather.advance(1),b.weather.advance(1))
+    if(i===29){
+      assert.deepEqual(b.c.forecast(),queued)
+      assert.equal(b.c.season,'Spring')
+      assert.equal(b.c.untilSeason,1080)
+    }
+  }
+  assert.equal(a.c.season,'Summer')
+  assert.equal(b.c.untilSeason,1440)
+  const hot=b.weather.state()
+  b.weather.restore(decodeSave(encodeSave(hot)))
+  assert.deepEqual(b.weather.state(),a.weather.state())
+  assert.equal(b.c.season,'Summer')
+})
+
 test('forecasts recur over many years with bounded state, seasons, droughts and rare floods',()=>{
   // This sequence includes both a summer downpour and an autumn flood.
   const {weather,c,sim}=valley(2)
   const counts={},seasons=new Set()
   let low=1,high=1,summerHigh=0
   assert.notDeepEqual(c.forecast(),valley(48).c.forecast())
-  for(let i=0;i<4*seasonSeconds*20;i++){
+  for(let i=0;i<yearSeconds*20;i++){
     const current=c.front
     weather.advance(1)
     if(current!==c.front){
@@ -26,6 +79,7 @@ test('forecasts recur over many years with bounded state, seasons, droughts and 
       const [a,b]=c.forecast()
       assert.equal(c.forecast().length,2)
       assert.ok(b.start>a.start+a.duration)
+      for(const f of [a,b])assert.equal(seasonAt(f.start),seasonAt(f.start+f.duration))
     }
     seasons.add(c.season)
     assert.ok(c.pack>=0&&sim.rain>=0&&sim.rain<=1)
@@ -150,16 +204,16 @@ test('forecast uses active play time and resumes without changing the saved time
 test('spring blossoms follow the calendar, snowpack and saved time without consuming weather events',()=>{
   const {weather,c}=valley()
   const state=weather.state()
-  function bloom(phase,pack=0){
-    weather.restore({...state,time:phase*seasonSeconds,climate:{...state.climate,pack}})
+  function bloom(time,pack=0){
+    weather.restore({...state,time,climate:{...state.climate,pack}})
     assert.deepEqual(c.forecast(),state.showers)
     return c.bloom
   }
-  assert.ok(bloom(0)>0&&bloom(.35)>bloom(0))
-  assert.ok(bloom(.85)<bloom(.45))
-  for(const season of [1,2,3,4])assert.equal(bloom(season),0)
-  assert.equal(bloom(4.32,.02),0)
-  assert.equal(bloom(4.32),1)
+  assert.ok(bloom(0)>0&&bloom(378)>bloom(0))
+  assert.ok(bloom(918)<bloom(486))
+  for(const start of [1080,2520,3600,4800])assert.equal(bloom(start),0)
+  assert.equal(bloom(yearSeconds+346,.02),0)
+  assert.equal(bloom(yearSeconds+346),1)
 })
 
 test('summer bursts leave a hot dry interval, autumn clears, winter brings snow',()=>{
@@ -167,7 +221,7 @@ test('summer bursts leave a hot dry interval, autumn clears, winter brings snow'
   for(let seed=1;seed<=60;seed++){
     const {weather,c}=valley(seed*2654435761)
     let dry=0,hot=0,sun=0,snow=0,autumnRain=0,streak=0,longest=0,drought=0
-    for(let i=0;i<4*seasonSeconds;i++){
+    for(let i=0;i<yearSeconds;i++){
       weather.advance(1)
       if(c.season==='Summer'){
         if(c.drought>.2&&!c.active)dry++
@@ -194,7 +248,7 @@ test('summer bursts leave a hot dry interval, autumn clears, winter brings snow'
       }
     }
     assert.ok(dry>400&&hot>160)
-    assert.ok(longest>=700&&drought>420)
+    assert.ok(longest>=945&&drought>650)
     assert.ok(autumnRain>200&&sun>500)
     assert.ok(snow>200&&c.pack>0)
   }

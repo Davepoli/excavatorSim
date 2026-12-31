@@ -1,8 +1,8 @@
 import {N,S} from './hydro.js'
 import {treeThreshold} from './restoration.js'
-import {seasonSeconds} from './weather.js'
+import {yearSeconds as year} from './calendar.js'
 
-export const year=seasonSeconds*4
+export {year}
 const {min,max,abs,hypot,round,floor}=Math
 const mid=(N-1)/2,edge=mid*S
 const unit=v=>max(0,min(1,v))

@@ -3,13 +3,15 @@ import assert from 'node:assert/strict'
 import { Object3D, Scene } from 'three'
 import { Hydro, N, S } from '../hydro.js'
 import { presets } from '../graphics.js'
+import { loggingLayout } from '../saves.js'
 import { Timber } from '../timber.js'
 import { makeForest, forestCover } from '../forest.js'
 import { tributaryZ } from '../tributaries.js'
 
-function valley(level,openCut=false){
+function valley(level,layout=0){
   const scene=new Scene(),hydro=new Hydro(level),timber=new Timber(hydro)
-  hydro.openCut=openCut
+  hydro.loggingLayout=layout
+  hydro.openCut=layout>0
   let east=0,time=0
   hydro.recoveryAt=x=>x>0?east:0
   // Only geometry and placement are tested. The canvas normally paints the atlas.
@@ -36,15 +38,40 @@ function valley(level,openCut=false){
 
 test('new cuts thin the working valley while legacy trees and stream forage stay addressable',()=>{
   const trees=layout=>layout.bodies.filter(t=>t.kind==='tree')
-  const old=trees(valley('expert')),fresh=trees(valley('expert',true))
+  const old=trees(valley('expert')),fresh=trees(valley('expert',1))
   assert.equal(old.length,906)
   assert.ok(fresh.length<old.length*.96&&fresh.length>old.length*.89)
   const middle=stand=>stand.filter(t=>Math.abs(t.a.x)<32&&Math.abs(t.a.z)<34).length
   assert.ok(middle(fresh)<middle(old)*.91&&middle(fresh)>middle(old)*.75)
   const forage=stand=>stand.filter(t=>t.species==='forage').map(t=>[t.a.x,t.a.z])
   assert.deepEqual(forage(fresh),forage(old))
-  const reloaded=trees(valley('expert',true))
+  const reloaded=trees(valley('expert',1))
   assert.deepEqual(reloaded.map(t=>[t.id,t.a]),fresh.map(t=>[t.id,t.a]))
+})
+
+test('new cuts leave fewer riverside alders and loose logs without moving other trees or saved wood',()=>{
+  assert.equal(loggingLayout('classic',null),0)
+  assert.equal(loggingLayout('logged-v1',null),0)
+  assert.equal(loggingLayout('expert',{}),0)
+  assert.equal(loggingLayout('logged',null),2)
+  const previous=valley('expert',loggingLayout('expert',{openCut:true}))
+  const layout=loggingLayout('expert',null)
+  const fresh=valley('expert',layout)
+  const reload=valley('expert',loggingLayout('expert',{loggingLayout:layout,openCut:true}))
+  const wood=v=>v.bodies.map(t=>[t.id,t.a,t.b])
+  assert.deepEqual(wood(reload),wood(fresh))
+  const forest=v=>v.bodies.filter(t=>t.kind==='tree'&&t.species!=='forage').map(t=>t.a)
+  assert.deepEqual(forest(fresh),forest(previous))
+  const logs=v=>v.bodies.filter(t=>t.kind==='log')
+  assert.equal(logs(previous).length,26)
+  assert.equal(logs(fresh).length,20)
+  for(const s of fresh.hydro.tributaries){
+    assert.ok(logs(fresh).some(t=>Math.hypot(s.x-t.a.x,s.z-t.a.z)<15))
+  }
+  const alders=fresh.bodies.filter(t=>t.species==='forage')
+  assert.equal(alders.length,11)
+  assert.ok(alders.reduce((sum,t)=>sum+t.yield,0)>=40)
+  for(const side of [-1,1])assert.ok(alders.some(t=>t.a.z*side>8&&Math.abs(t.a.z)<17))
 })
 
 test('the logged cut keeps timber interactive, spare forage and sheltered islands',()=>{

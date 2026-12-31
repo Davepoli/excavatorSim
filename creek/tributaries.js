@@ -2,7 +2,8 @@ import {makeGroundwater} from './groundwater.js'
 import {makeWinterGround} from './winterGround.js'
 import {makeIce} from './ice.js'
 import {makeSoilWater} from './soilWater.js'
-import {makeClimate,seasonSeconds} from './weather.js'
+import {makeClimate} from './weather.js'
+import {winterStartSeconds} from './calendar.js'
 // Old watercourses run east from two perched aquifers. Both the buried
 // gravel and the obstructed spillways are ordinary excavatable bed cells.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi))
@@ -316,7 +317,7 @@ export function makeWatershed(h,N,S){
   // Optional fresh start before the blizzard. Precondition only the
   // weather and ice over the initial creek, without fast-forwarding life.
   function winterStart(){
-    sky.restore({time:3*seasonSeconds,showers:[]})
+    sky.restore({time:winterStartSeconds,longSummerFrom:0,showers:[]})
     const start=climate.forecast()[1].start-20
     while(climate.time<start){
       const dt=Math.min(1,start-climate.time)

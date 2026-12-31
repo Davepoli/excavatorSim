@@ -121,6 +121,13 @@ export function startingLevel(query){
 export function saveLevel(data){
   return data.level==='logged'&&data.version<5?'logged-v1':data.level||'classic'
 }
+// Timber IDs are positional. Rebuild the saved starting stand before
+// applying any felled trees, moved logs, brush bundles or beaver dams.
+export function loggingLayout(level,saved){
+  if(level!=='logged'&&level!=='expert')return 0
+  if(saved===null)return 2
+  return saved?.loggingLayout??(saved?.openCut===true?1:0)
+}
 export function startLevel(level){
   if(startingLevel(location.search)===level)return location.reload()
   const target=new URL(location.href)

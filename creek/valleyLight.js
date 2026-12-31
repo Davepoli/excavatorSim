@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {seasonSeconds} from './weather.js'
+import {yearPhase} from './calendar.js'
 import {N,S} from './hydro.js'
 
 const {smoothstep,clamp,lerp}=T.MathUtils
@@ -7,10 +7,10 @@ const vec=()=>({value:new T.Vector3()})
 
 // There are several seasons in one dashboard day. Vary the height of the
 // arc continuously, keeping dawn and dusk stable as the calendar turns.
-export function daylightAt(tick,calendar,daylightOnly=false){
+export function daylightAt(tick,calendar,daylightOnly=false,longSummerFrom=0){
   const hour=(9+tick/1800)%24
   const angle=(hour-6)*Math.PI/12
-  const altitude=(42+21*Math.cos((calendar/seasonSeconds-1.5)*Math.PI/2))*Math.PI/180
+  const altitude=(42+21*Math.cos((yearPhase(calendar,longSummerFrom)-1.5)*Math.PI/2))*Math.PI/180
   const elevation=Math.sin(angle)
   // Fold the night back over the lit half of the sky when requested.
   const path=daylightOnly?Math.max(.39,Math.abs(elevation)):elevation
@@ -165,7 +165,7 @@ export function valleyLight(scene,sim,sun,ambient){
   const air=new T.Color(),reflected=new T.Color(),wind=new T.Vector2()
   let previous=0
   function update(t,tick,op,timber,stones,surveying){
-    const c=sim.climate,sky=daylightAt(tick,c.time,light.daylight)
+    const c=sim.climate,sky=daylightAt(tick,c.time,light.daylight,c.longSummerFrom)
     const {day,warmth,power,moon}=sky
     light.night=day<.5
     const dt=Math.max(0,Math.min(.1,t-previous))

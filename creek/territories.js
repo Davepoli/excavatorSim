@@ -1,12 +1,12 @@
 import {N,S} from './hydro.js'
-import {seasonSeconds} from './weather.js'
+import {quarterYear,yearSeconds} from './calendar.js'
 
 const {abs,min,max,hypot,round}=Math
 const cell=(x,z)=>round(x/S)+(N-1)/2+N*(round(z/S)+(N-1)/2)
 const distance=(p,q)=>hypot((p.mid??p.x)-q.x,p.z-q.z)
 const family=id=>({id,home:null,candidate:null,cache:null,nextMeal:0,nextCut:0,work:-1,
   ready:0,shortage:0,lastBirth:-1,relocating:false})
-export const lodgeLoads=12, helperAge=seasonSeconds*2,adultAge=seasonSeconds*4
+export const lodgeLoads=12, helperAge=yearSeconds/2,adultAge=yearSeconds
 export const populationLimit=10,cacheLimit=10,entranceMinimum=.24,scoutTime=108,woodForGrowth=12
 
 // All timers use played seconds. A family retains its identity when its
@@ -201,7 +201,7 @@ export function makeTerritories(h,timber,workers,dams,sticks){
   function grow(f,trees){
     const p=f.home,adults=members(f)
     const season=h.climate?.season,year=Math.floor((h.climate?.time??elapsed)/adultAge)
-    if(season==='Spring'&&year!==f.lastBirth&&f.ready>=seasonSeconds&&
+    if(season==='Spring'&&year!==f.lastBirth&&f.ready>=quarterYear&&
        adults.filter(w=>w.age==null||w.age>=adultAge).length>=2&&
        adults.length<min(5,2+Math.floor(p.food/18))&&workers.length<populationLimit){
       workers.push({family:f.id,age:0,side:adults.length%2?-1:1,x:p.ex,z:p.ez,

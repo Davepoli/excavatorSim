@@ -1,5 +1,5 @@
 import {N,S} from './hydro.js'
-import {seasonSeconds} from './weather.js'
+import {quarterYear,yearPhase,yearSeconds} from './calendar.js'
 
 const {min,max,abs,hypot,floor,round}=Math
 const n=N*N,half=(N-1)/2,step=8,dirs=[-N,-1,1,N]
@@ -23,7 +23,7 @@ export function makeFoodWeb(h,timber){
   const ice=i=>h.ice?.[i]||0
   const liquid=i=>water[i]-(h.iceThickness?.[i]||0)
   const season=()=>h.climate?.season||'Spring'
-  const year=()=>floor((h.climate?.time??time)/(4*seasonSeconds))
+  const year=()=>floor((h.climate?.time??time)/yearSeconds)
   const air=()=>h.climate?.temperature??14
   const native=i=>(h.initialWater?.[i]??water[i])>.095
   const velocity=i=>hypot(h.flowX[i],h.flowZ[i])/max(.04,water[i])
@@ -153,10 +153,10 @@ export function makeFoodWeb(h,timber){
     }
   }
   function stock(i,young=false){
-    fish.push({id:++serial,i,from:i,age:young?0:seasonSeconds*2,stress:0,spawned:-1,
+    fish.push({id:++serial,i,from:i,age:young?0:quarterYear*2,stress:0,spawned:-1,
       heading:random()*Math.PI*2})
   }
-  const fry=f=>f.age<seasonSeconds*1.35
+  const fry=f=>f.age<quarterYear*1.35
   function nearby(x,z,reach,adult=false){
     let best=null,dist=reach**2
     for(const f of fish){
@@ -189,7 +189,7 @@ export function makeFoodWeb(h,timber){
     crowded.fill(0)
     for(const f of fish)crowded[f.i]++
     const spring=season()==='Spring',cold=season()==='Winter'
-    const phase=(h.climate?.time??time)%seasonSeconds,summer=season()==='Summer'
+    const phase=(yearPhase(h.climate?.time??time,h.climate?.longSummerFrom)%1)*quarterYear,summer=season()==='Summer'
     for(let k=fish.length-1;k>=0;k--){
       const f=fish[k],i=f.i
       f.from=i;f.turn=f.heading;f.age+=2

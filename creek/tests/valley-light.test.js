@@ -3,22 +3,22 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {daylightAt,valleyLight,makeContacts} from '../valleyLight.js'
 import {atmosphere,surfaceAir} from '../atmosphere.js'
-import {seasonSeconds} from '../weather.js'
 import {presets} from '../graphics.js'
 import {Hydro,N} from '../hydro.js'
 
 const tick=hour=>((hour+15)%24)*1800
 test('light follows the saved dashboard clock, with a lower winter sun and continuous dusk',()=>{
-  const arc=(hour,season=1.5,override=false)=>daylightAt(tick(hour),season*seasonSeconds,override)
+  const midsummer=30*60,midwinter=70*60
+  const arc=(hour,time=midsummer,override=false)=>daylightAt(tick(hour),time,override)
   assert.equal(arc(9).hour,9)
   assert.ok(arc(7).warmth>arc(12).warmth)
   assert.ok(arc(8).x>0&&arc(16).x<0)
-  assert.ok(arc(12,3.5).y<arc(12,1.5).y)
+  assert.ok(arc(12,midwinter).y<arc(12,midsummer).y)
   assert.ok(Math.abs(arc(17.999).day-arc(18.001).day)<.002)
   assert.ok(arc(18).power<.001)
-  assert.ok(arc(1).moon&&!arc(1,1.5,true).moon)
-  assert.equal(arc(1,1.5,true).hour,1)
-  assert.equal(arc(1,1.5,true).day,1)
+  assert.ok(arc(1).moon&&!arc(1,midsummer,true).moon)
+  assert.equal(arc(1,midsummer,true).hour,1)
+  assert.equal(arc(1,midsummer,true).day,1)
 })
 
 test('localized contacts follow loose timber and release the ground when lifted',()=>{

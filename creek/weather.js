@@ -1,13 +1,11 @@
 // The valley calendar is accelerated separately from the dashboard clock.
 // It advances only on the water solver's clock, including in fast forward.
-export const seasonSeconds=1200
-const seasons=['Spring','Summer','Autumn','Winter']
+import {seasonAt,yearPhase,yearSeconds,quarterYear} from './calendar.js'
 const clamp=x=>Math.min(1,Math.max(0,x))
 function smooth(x){
   x=clamp(x)
   return x*x*(3-2*x)
 }
-const seasonAt=t=>Math.floor(t/seasonSeconds)%4
 // Liquid depth (mm) over the whole valley per short summer event.
 const summerDepth={rain:[.9,1.6],storm:[3,5],flood:[6,9]}
 const peakRate=(mm,duration)=>mm*.001*Math.PI/(2*duration)
@@ -19,6 +17,8 @@ export const frontNames={rain:'Light rain',storm:'Thunderstorm',flood:'Heavy sto
 export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   const c=h.climate={time:0,event:0,pack:0,surge:0,dryFor:0,flash:0,thunder:0,
     gust:0,windAngle:0,seals:new Map(),leafClock:0}
+  c.longSummerFrom=0
+  const seasonFor=t=>seasonAt(t,c.longSummerFrom)
   const base=h.inflow
   function random(){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
@@ -40,8 +40,10 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   // Upgrade the middle snowfall in place. Keep its slot, wind direction
   // and random draw so a forecast is stable across saves.
   function midwinter(front){
-    if(front.kind!=='snow'||front.blizzard||seasonAt(front.start)!==3)return front
-    const age=front.start%seasonSeconds
+    if(front.kind!=='snow'||front.blizzard)return front
+    const season=seasonFor(front.start)
+    if(season.index!==3)return front
+    const age=front.start%yearSeconds-season.start
     if(age>=438&&age<=590){
       front.blizzard=true
       front.intensity=peakRate(10+4*(front.force??.8),front.duration)
@@ -54,20 +56,26 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
       start=after+60+60*random()
       duration=90+random()*54
     }else{
-      let part=Math.floor(after/seasonSeconds)
-      for(;;part++){
-        const origin=part*seasonSeconds
-        const window=windows[part%4].find(([lo,,,,,,skip])=>
-          origin+lo>after+12&&(!skip||random()>=skip))
-        if(!window)continue
-        const [lo,hi,short,long,thunder,heavy]=window
-        start=origin+lo+(hi-lo)*random()
-        duration=short+(long-short)*random()
-        storm=thunder;flood=heavy
-        break
+      let origin=after-after%yearSeconds+seasonFor(after).start
+      search: for(;;){
+        const {index,duration:length}=seasonFor(origin)
+        for(const [lo,hi,short,long,thunder,heavy,skip] of windows[index]){
+          // Fit spring and autumn fronts into their shorter seasons with
+          // the same event totals. Summer keeps its original storm lengths
+          // and gets the extra four minutes between its two main bursts.
+          const scale=Math.min(1,length/quarterYear)
+          const shift=index===1&&lo>quarterYear/2?length-quarterYear:0
+          const earliest=origin+shift+lo*scale
+          if(earliest<=after+12||(skip&&random()<skip))continue
+          start=earliest+(hi-lo)*scale*random()
+          duration=(short+(long-short)*random())*scale
+          storm=thunder;flood=heavy
+          break search
+        }
+        origin+=length
       }
     }
-    const season=seasonAt(start),odds=random()
+    const season=seasonFor(start).index,odds=random()
     const kind=season===3?'snow':first?'rain':odds<flood?'flood':odds<storm?'storm':'rain'
     // Storms concentrate a large share of summer rain into short events.
     // These are scaled game depths, in mm of liquid water equivalent.
@@ -90,13 +98,15 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   c.forecast=()=>structuredClone(showers)
 
   function describe(){
-    const t=c.time,front=showers[0],phase=t/seasonSeconds%4,season=Math.floor(phase)
+    const t=c.time,front=showers[0],slot=seasonFor(t),season=slot.index
+    const phase=yearPhase(t,c.longSummerFrom)
     const age=t-front.start,kind=front.kind||'rain'
     const wet=age>=0&&age<front.duration
     const wave=wet?Math.sin(Math.PI*age/front.duration):0
-    c.season=seasons[season]
-    c.nextSeason=seasons[(season+1)%4]
-    c.untilSeason=(1-(phase-season))*seasonSeconds
+    c.season=slot.name
+    c.nextSeason=slot.next
+    c.seasonDuration=slot.duration
+    c.untilSeason=slot.start+slot.duration-t%yearSeconds
     c.front=front
     c.active=wet
     c.storm=kind==='storm'||kind==='flood'?wave:0
@@ -110,7 +120,8 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.cloud+=.40*c.blizzard
     c.autumn=smooth((phase-1.88)/.43)*(1-smooth((phase-2.85)/.32))
     c.leafFall=season===2?smooth((phase-2)/.4)*smooth((3-phase)/.23):0
-    c.winter=t<seasonSeconds?0:season===3?smooth((phase-3)*6):1-smooth(phase*6)
+    const firstSpring=t<yearSeconds&&season===0
+    c.winter=firstSpring?0:season===3?smooth((phase-3)*6):1-smooth(phase*6)
     const part=phase-season
     const summer=season===1?smooth(part*6)*smooth((1-part)*6):0
     c.drought=smooth((c.dryFor-440+summer*270)/(220-summer*80))*(1-c.winter)
@@ -128,7 +139,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.snowCover=clamp(c.pack/.014)
     // Buds open through the thaw, peak mid-spring and fade before summer.
     // This is derived from the calendar so loading never rerolls the forecast.
-    const buds=t<seasonSeconds?.46+.54*smooth(phase/.27):smooth(phase/.28)
+    const buds=firstSpring?.46+.54*smooth(phase/.27):smooth(phase/.28)
     c.bloom=season===0?buds*(1-smooth((phase-.55)/.4))*(1-c.snowCover):0
     c.precipitation=wave*front.intensity
     const hour=(9+t/1800)%24
@@ -145,6 +156,9 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
       refill()
     }
     const front=showers[0],age=c.time-front.start
+    // Beyond 440 + 220 seconds the drought response is fully saturated.
+    // Extra hot days should not hide the next storm's entire runoff pulse.
+    if(age>=0&&c.time>=c.longSummerFrom&&c.season==='Summer')c.dryFor=Math.min(c.dryFor,660)
     c.dryFor=age>=0?Math.max(0,c.dryFor-dt*12):c.dryFor+dt
     describe()
     // An event has exactly one peak gust. The next lightning time is
@@ -177,7 +191,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     // A short summer storm only wets part of the upstream catchment.
     // Scale its response with peak rain rate so longer, weaker bursts
     // (including old forecasts) cannot sustain the same flood pulse.
-    const rise=seasonAt(front.start)===1?Math.min(.4,1800*front.intensity):
+    const rise=seasonFor(front.start).index===1?Math.min(.4,1800*front.intensity):
       front.kind==='flood'?2.15:.72
     const pulse=rise*c.storm+c.melt*8700
     c.surge+=(pulse-c.surge)*(1-Math.exp(-dt/(pulse>c.surge?32:104)))
@@ -209,11 +223,14 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   }
   function state(){
     const {time,event,pack,surge,dryFor,flash,thunder,gust,leafClock,seals}=c
-    return {time,event,showers:structuredClone(showers),
+    return {time,event,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
       climate:{seed,pack,surge,dryFor,flash,thunder,gust,leafClock,seals:[...seals]}}
   }
   function restore(saved={},tick=0){
     c.time=saved.time??tick
+    // Keep an old valley on its original calendar until the next thaw.
+    // Store the exact boundary so saving again cannot defer the change.
+    c.longSummerFrom=saved.longSummerFrom??Math.ceil(c.time/yearSeconds)*yearSeconds
     c.event=saved.event??0
     if(saved.climate){
       const {seals,seed:resume,...values}=saved.climate
@@ -235,7 +252,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     for(const front of showers){
       if(front.start>c.time)midwinter(front)
       const range=summerDepth[front.kind??'rain']
-      if(range&&seasonAt(front.start)===1)
+      if(range&&seasonFor(front.start).index===1)
         front.intensity=Math.min(front.intensity,peakRate(range[1],front.duration))
     }
     refill()

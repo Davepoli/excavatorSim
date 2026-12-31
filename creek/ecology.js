@@ -9,7 +9,9 @@ const { PI, sin, cos, abs, min, max } = Math
 const TAU=PI*2, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex)
 const saplingHeight=2.95, saplingRadius=.102
 const regrowthArea=90, sproutingArea=60
-const treeLimit=9
+// Both banks share this allowance. Older, denser stands keep their trees
+// and pending seeds. Only the next recruitment waits for a vacant site.
+const treeLimit=7
 const shoreOffsets=[[1,0],[-1,0],[0,1],[0,-1],[.74,.74],[.74,-.74],[-.74,.74],[-.74,-.74]]
 const saturate=t=>max(0,min(1,t))
 function ease(t) { t=saturate(t); return t*t*(3-2*t) }
@@ -134,7 +136,7 @@ function brushwood(rand) {
 export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null,light=null) {
   const logged=hydro.logged
   const projects=logged&&hydro.projects
-  const treeSpacing=logged?6:4.5
+  const treeSpacing=logged?7:5
   const coverLimit=logged?150:180,fringe=(N-1)*S*.5-1.6
   const regrowthTime=logged?105:32, grassTime=logged?78:14
   const germinationTime=logged?36:12, treeTime=logged?260:98

@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene} from 'three'
-import {makeClimate,seasonSeconds} from '../weather.js'
+import {makeClimate} from '../weather.js'
+import {yearSeconds} from '../calendar.js'
 import {winterPreview} from '../winterPreview.js'
 import {makeIce} from '../ice.js'
 import {floeLimit} from '../floes.js'
@@ -15,7 +16,7 @@ test('one midwinter blizzard every year, snow only, including after reload at pe
   const weather=makeClimate(h,61),c=h.climate
   let alerts=0,peak=0,total=0
   for(let year=1;year<=6;year++){
-    while(c.time<year*4*seasonSeconds-1){
+    while(c.time<year*yearSeconds-1){
       const old=c.front,depth=weather.advance(1)
       if(old!==c.front&&old.blizzard)alerts++
       if(!c.blizzard)continue

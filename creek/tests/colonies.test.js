@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {seasonAt} from '../calendar.js'
 import {Scene} from 'three'
 import {makeEcology} from '../ecology.js'
 import {lodgeLoads,helperAge,populationLimit} from '../territories.js'
@@ -38,7 +39,7 @@ function valley(){
   function run(t,threats=[]){
     for(let i=0;i<t;i++){
       h.climate.time++
-      h.climate.season=['Spring','Summer','Autumn','Winter'][Math.floor(h.climate.time/1200)%4]
+      h.climate.season=seasonAt(h.climate.time).name
       colony.advance(1,threats)
     }
   }

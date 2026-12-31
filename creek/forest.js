@@ -417,10 +417,10 @@ function makeTrees(hydro) {
     for(const stub of stubs)near.wood(...stub);
     return {...foot(),limbs};
   }
-  function alder(p,h,tint){
+  function alder(batch,p,h,tint){
     const bark=col(0xf1eddd,rand(.77,1.62));
     const top=p.clone().add(rad(rand(0,TAU),h*.08,h*.78));
-    const foot=stem(near,p,top,h*.019,h*.005,bark);
+    const foot=stem(batch,p,top,h*.019,h*.005,bark);
     // Keep the broken ends independent of the distal wood and its leaves.
     // Store index boundaries from the foot to the top of the crown.
     const limbs=[], stubs=[];
@@ -430,8 +430,8 @@ function makeTrees(hydro) {
       const fork=trunk.clone().add(rad(a,h*rand(.12,.25)*(1-f*.52),h*rand(.12,.2)));
       const stub=trunk.clone().lerp(fork,.16+.05*sin(i*7.1));
       stubs.push([trunk,stub,h*.007,h*.0059,bark,4,true]);
-      limbs.push(near.indices.length);
-      near.wood(stub,fork,h*.0059,h*.001,bark,4);
+      limbs.push(batch.indices.length);
+      batch.wood(stub,fork,h*.0059,h*.001,bark,4);
       for(let j=0;j<5;j++){
         const r=a+rand(-1.3,1.3),size=h*rand(.12,.27);
         // Anchor the painted twig inside the fork. The gap between separate
@@ -440,11 +440,11 @@ function makeTrees(hydro) {
         const origin=fork.clone().addScaledVector(rise,-.11);
         const side=rad(r+PI/2,size*.58,size*rand(-.24,.24));
         const c=tint.clone().multiplyScalar(rand(.68,1.1)*(.64+.58*f));
-        near.card(2+j%2,origin,side,rise,rad(r,.95,.55+f*.42),c,.06);
+        batch.card(2+j%2,origin,side,rise,rad(r,.95,.55+f*.42),c,.06);
       }
     }
-    limbs.push(near.indices.length);
-    for(const stub of stubs)near.wood(...stub);
+    limbs.push(batch.indices.length);
+    for(const stub of stubs)batch.wood(...stub);
     return {...foot(),limbs};
   }
   // A low pyramidal whorl catches light from above and keeps the distant
@@ -459,15 +459,20 @@ function makeTrees(hydro) {
       far.indices.push(tip,tip+(i+1)%4+1,tip+i+1);
     }
   }
-  function tree(x,z,h,pine,tint,close,species=pine?'pine':'alder'){
+  function tree(x,z,h,pine,tint,close,species=pine?'pine':'alder',omit=false){
     const a=V(x,hydro.ground(x,z),z), b=a.clone().add(V(0,h,0));
     const origin=a.clone().add(V(0,-.23,0));
     const radius=h*(pine?.015:.019);
     const batch=close?near:far, start=batch.wind.length;
     let cut;
     if(close){
-      cut=pine?spruce(origin,h,tint):alder(origin,h,tint);
-      roots(batch,a,radius,rootRand);
+      // These young alders share the seeded crown and root streams with
+      // the outer forest. Discard only their geometry, leaving later trees
+      // in place and creating no timber bodies for the omitted stems.
+      const target=omit?new Batch():batch;
+      cut=pine?spruce(origin,h,tint):alder(target,origin,h,tint);
+      roots(target,a,radius,rootRand);
+      if(omit)return;
     }else{
       const foot=stem(far,origin,origin.clone().add(V(0,h*(pine?1:.78),0)),radius,h*.004,col(0xebe0cb));
       const canopy=a.clone().add(V(0,.54,0));
@@ -551,7 +556,9 @@ function makeTrees(hydro) {
   ];
   for(const [z,d,h] of forage){
     if(hydro.logged===true && [-15,-10,-9.8,-19,15,19.5].includes(z))continue;
-    tree(channel(z)+d,z,h,false,col(0xeff4cf,1+.11*sin(z)),true,'forage');
+    // Thin the two tightest groups and open a sightline from the west track.
+    const omit=hydro.loggingLayout===2&&[-14.5,-23,17].includes(z);
+    tree(channel(z)+d,z,h,false,col(0xeff4cf,1+.11*sin(z)),true,'forage',omit);
   }
   // The added terrain is appended last. Even the original forage trees
   // remain addressable by their saved IDs and their old timber transforms.
@@ -1393,7 +1400,11 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   stumps.forEach((s,i)=>bodies.bind('stump',i,stumpsMesh.geometry,s));
   add(stumpsMesh,'Stumps');
   const logs=new Batch(),downed=[];
-  for(const [x,z,a,l,r] of decks){
+  // Loggers hauled away one stem from each double stack, plus one by
+  // the lower bend. Keep skid sites clear of stumps even after pickup.
+  const hauled=hydro.loggingLayout===2?new Set([7,9,12,14,21,25]):null;
+  for(const [index,[x,z,a,l,r]] of decks.entries()){
+    if(hauled?.has(index))continue;
     const start=logs.wind.length;
     const p=V(x,original.ground(x,z)+r*.53,z);
     const q=p.clone().add(rad(a,l));

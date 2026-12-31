@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {seasonAt} from '../calendar.js'
 import {Scene} from 'three'
 import {Hydro,N,S,channel} from '../hydro.js'
 import {makeFoodWeb,cell,east,south} from '../foodWeb.js'
@@ -190,7 +191,7 @@ test('spring fry mature, herons and deer leave on disturbance, and eagle catches
   h.climate.temperature=16
   for(let t=0;t<3200;t++){
     h.climate.time=t
-    h.climate.season=t<1200?'Spring':t<2400?'Summer':'Autumn'
+    h.climate.season=seasonAt(t).name
     w.advance(1)
     if(t<400)assert.ok(!w.fish.some(w.fry))
     fry??=w.fish.find(w.fry)

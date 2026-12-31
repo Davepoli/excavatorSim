@@ -2,7 +2,7 @@
 // and of the instantaneous wetness used by tracks. All rates in m/s.
 export const capacity=.014
 // Saturated topsoil in m/s. Even gravel (3.6x) adds less than 1 mm
-// per 20-minute season at full head, before compaction and frost.
+// per 20 minutes at full head, before compaction and frost.
 const saturatedSeepage=2.2e-7
 const {min,max,exp}=Math
 export function makeSoilWater(h,N,S,totals,aquifer){

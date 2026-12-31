@@ -53,7 +53,7 @@ Restoration should change the feel of the valley. New pools catch the evening li
 
 **Dry clearings and summer contrast on the same branch**
 
-New logged starts have a modestly thinner stand and less ground cover, while earlier saves retain the original layout. Dry crusts crack, the tracks lift dust and passing wind carries loose fines. Moist banks and returning vegetation suppress dust and support mist. Two main rain groups leave a longer mid-summer dry interval. Existing forecasts finish as queued. The day still takes 12 hours of active play at 1×.
+New logged starts have a thinner stand, 11 young riverside alders and 20 loose logs. Earlier saves retain their timber layouts. New bank willows and alders share seven living sites, with wider spacing between them. Dry crusts crack, the tracks lift dust and passing wind carries loose fines. Moist banks and returning vegetation suppress dust and support mist. Two main rain groups leave a longer mid-summer dry interval. Existing forecasts finish as queued. The day still takes 12 hours of active play at 1×.
 
 **Next, one at a time**
 
@@ -298,7 +298,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
 
-**Calendar option for later.** Consider 18 minutes of spring, 24 of summer, 18 of autumn and 20 of winter at 1×, preserving the 80-minute year. Centralize the seasonal boundaries for weather, light, spawning and the forecast. Preserve elapsed years and queued weather in older saves. Switch at a spring boundary, with tests around rain, thaw, breeding and tree growth.
+**Longer summer on the atmosphere branch.** At 1×, spring lasts 18 minutes, summer 24, autumn 18 and winter 20. Weather, sun angle, spawning and the forecast share a calendar. The extra four summer minutes extend the dry interval between rain events. Older saves retain their current season and forecast, then change calendars at the start of spring. The year, animal maturation and tree growth clocks keep their previous lengths.
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 
