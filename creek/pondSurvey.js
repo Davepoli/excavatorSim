@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import * as T from 'three'
 import {N,S} from './hydro.js'
 import {$} from './hud.js'
@@ -55,6 +56,7 @@ export function makePondSurvey(h,scene,focus,toast){
   const panel=$('pondPanel'),button=$('pondMap')
   const border=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({
     color:0x9bf6ff,depthTest:false,transparent:true,opacity:.88,depthWrite:false}))
+  border.layers.set(surfaceLayer)
   border.renderOrder=10;border.frustumCulled=false;border.visible=false
   scene.add(border)
   let active=false,last=-1

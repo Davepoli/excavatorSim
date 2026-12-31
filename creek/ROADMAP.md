@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–5, smoother foliage fade and waterline clipping in main. Living vegetation on its feature branch | High |
+| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, smoother foliage fade and waterline clipping in main. Water and excavation visuals on their feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -81,7 +81,7 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 
 5. **Sunbeams through trees** · 9/10 · GPU cost varies by preset. Trace morning and post-rain light through the existing directional shadow map. High takes 16 samples per ray and Cinematic takes 40 with distance attenuation. Soften both at reduced resolution and use scene depth to hide shafts behind nearby objects. Skip the effect on Performance, at night, in severe weather and during survey. Keep the optional switch local to this browser. Check actual frame times on the Lenovo before revisiting the default.
 
-**Living vegetation on `codex/living-vegetation`**
+**Living vegetation in main**
 
 6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Keep the existing camera fade and anchored stems. Use the same air movement in the foreground, distant trees, new growth and reflections.
 
@@ -96,7 +96,7 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 
 **Still open**
 
-The next visual pass after living vegetation is water and excavation (phase 4), then seasonal detail, surface materials and optics. Follow these with machine traction and recovery, then long-term scoring.
+After the water and excavation work in phase 4, continue with seasonal detail, surface materials and optics. Follow these with machine traction and recovery, then long-term scoring.
 
 7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
 8. **Cinematic optics** · 7/10 · medium to high. Add restrained glare, rain on cab windows, working wipers, lens droplets, colour grading, optional depth of field and exposure adaptation when entering forest shade.
@@ -106,15 +106,17 @@ The next visual pass after living vegetation is water and excavation (phase 4), 
 - Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
 - Follow atmospheric improvements 1 and 3 with HDR environment lighting and natural colour grading.
 
-### Phase 4 — Water and excavation realism (partly in main)
+### Phase 4 — Water and excavation realism (on `codex/water-realism`)
 
-- In main, reflections clip at each local waterline. Rain impacts, ripples, bucket splashes and residual drips also work. The water still uses a rock normal map.
-- Next, give still ponds smoother reflections, add water-specific ripples, and show directional currents, wakes and small eddies near obstacles. Keep survey markers and the aiming ring out of reflections. Check sunset glare and broken reflection edges on calm water.
-- Carry foam downstream from drops, add localized waterfall spray and improve muddy plumes, fine soil and wet clods around the bucket. Use existing flow and sediment data for these effects.
+- **Calm water.** Water-specific ripples blend wind and current. Sheltered pools keep clearer reflections at dawn and dusk. Reproject the shared mirror for changes in water level along slopes. Local waterline clipping remains in place. The aiming ring, survey overlays, camera foliage fade and wildlife ripple overlays stay out of the mirror.
+- **Moving water.** Follow the existing discharge field. Surface obstacles shed small opposing swirls. Tracks, bucket movement and moving logs leave short wakes. Downhill flow over a drop produces spray and foam that travels downstream and fades. Dry banks and frozen cells clear the trail.
+- **Earthworks.** Use measured suspended sediment and local disturbance for muddy plumes. Draw irregular wet clods and smaller loose grains using the bucket’s existing particle pool.
+- **Performance and persistence.** Update foam and wakes up to 6, 10 or 14 times per second on Performance, High and Cinematic. Limit spray to nearby drops. Rebuild transient effects on load. The simulation, physics and save format stay independent of these effects.
+- **Field checks.** Compare calm ponds against a flowing breach, survey overlays, winter ice, old saves and the view from the cab. The single mirror approximates reflections when multiple ponds sit at different heights. Validate frame time on the Lenovo before raising the Performance budget.
 
 ### Phase 5 — Living forest atmosphere (in progress)
 
-- Morning mist, drifting dust, sunbeams and camera foliage fading are in main. Living vegetation follows above. Seasonal particles should extend the existing mosquito and dragonfly displays with pollen, seed drift, airborne autumn leaves and falling clumps of snow.
+- Morning mist, drifting dust, sunbeams, camera foliage fading and living vegetation are in main. Seasonal particles should extend the existing mosquito and dragonfly displays with pollen, seed drift, airborne autumn leaves and falling clumps of snow.
 - Vary atmospheric effects with the weather and season.
 
 ## Multi-year forest succession in main

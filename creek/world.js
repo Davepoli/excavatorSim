@@ -3,7 +3,9 @@ import {makeSunbeams} from './sunbeams.js'
 import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
-import {makeWaterlineClip} from './waterline.js'
+import {makeWaterlineClip,surfaceLayer} from './waterline.js'
+import {makeWaterMotion} from './waterMotion.js'
+import {rippleMap,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -370,22 +372,31 @@ export function buildWorld(scene,renderer,sim){
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
   const prepareWaterline=makeWaterlineClip(renderer,rt,river)
   const mirror=new T.PerspectiveCamera()
-  const matrix=new T.Matrix4()
+  const matrix=new T.Matrix4(),mirrorLevel={value:0}
   const splash={value:new T.Vector3(0,0,-10)}
   function disturb(x,z){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
   }
   const syncIce=makeFloatingIce(scene,sim)
+  const motion=makeWaterMotion(scene,river,sim,clock,light)
+  const waterDetail={value:0}
   const waterMat=new T.ShaderMaterial({
-    uniforms:{powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
+    uniforms:{mirrorLevel,waterDetail,rippleTex:{value:rippleMap()},wind:{value:light.wind},
+      powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    vertexShader:`attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
+    vertexShader:`attribute vec3 activity;varying vec3 movement;
+      attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
-      uniform mat4 reflection;uniform float time;
+      uniform mat4 reflection;uniform float time,mirrorLevel;
       void main(){
-        algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
+        movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
-        projected=reflection*vec4(vPos,1.);
+        // Reproject toward the local level on sloping reaches. The exact
+        // far-field ray passes through 2*mirrorLevel - vPos.y. Keep some
+        // parallax for trees and banks closer to the reflection point.
+        vec3 lookup=vPos;
+        lookup.y+=1.55*(mirrorLevel-vPos.y);
+        projected=reflection*vec4(lookup,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:`
@@ -394,6 +405,11 @@ export function buildWorld(scene,renderer,sim){
     uniform sampler2D cloudNoise;
     varying float algae;varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
+    uniform vec2 cloudDrift,wind;
+    uniform vec3 horizon;
+    uniform sampler2D rippleTex;
+    uniform float waterDetail;
+    varying vec3 movement;
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
       p+=dot(p,p.yzx+33.33);
@@ -402,22 +418,7 @@ export function buildWorld(scene,renderer,sim){
     void main(){
       if(f.x<.003)discard;
       vec3 V=normalize(cameraPosition-vPos);
-      float speed=clamp(length(f.yz),0.,1.4);
-      vec2 flow=f.yz;
-      vec2 uv=vPos.xz;
-      float phase=fract(time*.35),other=fract(time*.35+.5);
-      vec2 a=texture2D(normalTex,uv*.137-flow*phase*.16).xy;
-      vec2 b=texture2D(normalTex,uv*.137-flow*other*.16).xy;
-      vec2 n=(mix(b,a,1.-abs(2.*phase-1.))-.5)*.49;
-      n+=(texture2D(normalTex,uv.yx*vec2(.23,.095)-time*.018).rg-.5)*.21;
-      n+=.018*vec2(sin(uv.x*9.+uv.y*5.-time*2.),sin(uv.y*13.+uv.x*4.-time*3.4));
-      // Current-driven distortion recedes as an impoundment broadens.
-      n*=.28+.85*smoothstep(.04,1.15,speed);
-      vec2 offset=uv-splash.xy;
-      float age=time-splash.z;
-      float radial=length(offset)-age*1.72;
-      float wake=exp(-abs(radial)*3.-age*1.57);
-      n+=.48*cos(radial*19.)*wake*offset/(.03+length(offset));
+      ${surfaceWaves}
       // Each impact produces a short travelling ring, fading before the
       // edge of its cell and beyond the range of visible surface detail.
       float glint=0.;
@@ -438,37 +439,7 @@ export function buildWorld(scene,renderer,sim){
         glint+=rain*light*(1.-smoothstep(.0,.061,r))*(1.-smoothstep(.1,.32,life));
         n+=(.049+.062*rain)*glint*d/(.015+r);
       }
-      vec3 N=normalize(vec3(n.x,1.,n.y));
-      float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
-      vec2 ref=projected.xy/projected.w*.5+.5;
-      vec3 sky=texture2D(env,clamp(ref+n*.23,.001,.999)).rgb;
-      float s=pow(max(0.,dot(normalize(sun+V),N)),380.);
-      float deep=1.-exp(-f.x*3.1);
-      vec3 tone=mix(vec3(.16,.315,.235),vec3(.012,.114,.135),deep);
-      // Suspended fines scatter light below the surface. Keep the inlet
-      // clear at background concentration and advect detail with the flow.
-      float plume=0.;
-      float load=max(0.,turbidity.y-.00016);
-      if(load>0.){
-        vec2 drift=uv*.16+n*.085;
-        float grains=mix(texture2D(siltTex,drift-flow*other*.39).r,
-                         texture2D(siltTex,drift-flow*phase*.39).r,1.-abs(2.*phase-1.));
-        plume=.79*load/(load+.0021)*(.82+min(.4,grains*2.45));
-        tone=mix(tone,mix(vec3(.32,.222,.102),vec3(.235,.139,.064),deep),plume);
-      }
-      tone=mix(tone,vec3(.21,.30,.087),.66*algae);
-
-      float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
-      float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
-      tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
-      tone+=vec3(.7,.86,.92)*(.32*crest+foam+(.082+.12*rain)*glint);
-      float shade=1.-cloudPath.z*smoothstep(.47,.81,texture2D(cloudNoise,uv/128.+cloudPath.xy).r);
-      float beam=lamp.z*(1.-smoothstep(.25,4.8,distance(uv,lamp.xy)));
-      vec3 radiance=skyLight*(.73+.27*shade)+vec3(.84,.72,.44)*beam;
-      tone*=radiance;
-      tone=mix(tone,sky,clamp(.29+.94*fresnel,.15,.94));
-      tone+=s*shade*(1.-.72*rain)*directTint;
-      float alpha=clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98);
+      ${reflectedWater}
       ${iceSurface}
       gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*alpha);
       #include <tonemapping_fragment>
@@ -516,8 +487,11 @@ export function buildWorld(scene,renderer,sim){
         y=num?s/num:bed[i]-.07;depth=Math.min(y-bed[i],0)
       }
       wp.setY(i,y+.009)
-      const u=flowX[i]/Math.max(.1,d),v=flowZ[i]/Math.max(.1,d)
-      fluid.setXYZW(i,depth,u,v,Math.abs((flowX[i]-flowX[i-1]||0)+(flowZ[i]-flowZ[i-N]||0))/Math.max(.1,d))
+      // Interpolate the solver's staggered face discharges to cell centres.
+      const west=i%N?flowX[i-1]:flowX[i],north=i>=N?flowZ[i-N]:flowZ[i]
+      const inv=d>.006?1/Math.max(.075,d):0
+      fluid.setXYZW(i,depth,.5*(flowX[i]+west)*inv,.5*(flowZ[i]+north)*inv,
+        Math.abs(flowX[i]-west+flowZ[i]-north)*inv)
     }
     if(dirty){layer.needsUpdate=gp.needsUpdate=true;land.computeVertexNormals()}
     if(sim.logged||dirty)margin.needsUpdate=true
@@ -527,6 +501,8 @@ export function buildWorld(scene,renderer,sim){
   sync()
   function setGraphics(preset){
     light.configure(preset)
+    motion.configure(preset)
+    waterDetail.value=preset.waterDetail
     showHeat=preset.particles>.5
     air.setGraphics(preset)
     setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
@@ -539,6 +515,7 @@ export function buildWorld(scene,renderer,sim){
     season.value.set(c.autumn,c.winter,c.drought,c.snowCover)
     if(t>=nextShade){canopy.needsUpdate=true;nextShade=t+.75}
     light.update(t,op,timber,stones,surveying)
+    motion.update(t,camera,surveying,op,timber,stones)
     air.update(camera,surveying)
     uniform.heatHaze.value=surveying||!showHeat?0:c.shimmer
     uniform.rainSheen.value=c.film
@@ -561,7 +538,8 @@ export function buildWorld(scene,renderer,sim){
       const x=focus.x+i,y=z+j,depth=sim.depth(x,y)
       if(depth>.045){h=sim.ground(x,y)+depth;nearest=d}
     }
-    mirror.copy(camera);mirror.position.y=2*h-camera.position.y
+    mirrorLevel.value=h
+    mirror.copy(camera);mirror.layers.disable(surfaceLayer);mirror.position.y=2*h-camera.position.y
     const dir=camera.getWorldDirection(new V());dir.y*=-1
     mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld()
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)

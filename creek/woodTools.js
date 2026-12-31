@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import {makeThumb} from './thumb.js'
 import * as T from 'three'
 import {nearest} from './timber.js'
@@ -9,9 +10,11 @@ export function makeWoodTools(scene,sim,timber,op,world,toast,keys,forest){
   const thumb=makeThumb(op,sim,timber,forest,toast)
   const flags=new T.InstancedMesh(new T.RingGeometry(.88,1,44).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({transparent:true,opacity:.87,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide}),100)
+  flags.layers.set(surfaceLayer)
   flags.count=0;flags.frustumCulled=false;flags.renderOrder=10;scene.add(flags)
   const preview=new T.Mesh(new T.CylinderGeometry(1,1,1,16).rotateZ(Math.PI/2),
     new T.MeshBasicMaterial({transparent:true,opacity:.43,depthWrite:false,toneMapped:false}))
+  preview.layers.set(surfaceLayer)
   preview.visible=false;preview.renderOrder=9;scene.add(preview)
   const gold=new T.Color(0xffc248),green=new T.Color(0x82ffdb),white=new T.Color(0xffffff)
   const transform=new T.Object3D(),prev=new V(),tip=new V(),contacts=[]

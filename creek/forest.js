@@ -950,7 +950,8 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
     shader.uniforms.seasonal={get value(){
       return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0);
     }};
-    if(focus){
+    // The operator's cutaway must never open a hole in the reflected canopy.
+    if(focus&&shader.outputColorSpace!==THREE.LinearSRGBColorSpace){
       // Dither only the intervening canopy when orbiting through the woods.
       shader.uniforms.focusDepth=focus;
       shader.vertexShader='varying vec3 viewPoint;\n'+shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nviewPoint=mvPosition.xyz;');

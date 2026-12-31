@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import * as T from 'three'
 import {east,south} from './foodWeb.js'
 import { channel } from './hydro.js'
@@ -187,6 +188,7 @@ function makeBird(scene) {
   const splash=new T.Mesh(new T.RingGeometry(.9,1,32),new T.MeshBasicMaterial({
     transparent:true,depthWrite:false,opacity:0,color:0xdaefef,side:T.DoubleSide
   }))
+  splash.layers.set(surfaceLayer)
   splash.rotation.x=-PI/2;splash.renderOrder=5;scene.add(splash)
   return {root,body,head,tail,wings,feet,fish,splash}
 }

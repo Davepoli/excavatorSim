@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {N} from '../hydro.js'
+import {presets} from '../graphics.js'
+import {surfaceLayer} from '../waterline.js'
+import {makeWaterMotion,spillPower,surfaceTrails} from '../waterMotion.js'
+import {rippleMap} from '../waterSurface.js'
+
+const count=N*N,center=(count-1)/2
+const field=()=>new Float32Array(count)
+function channel(){
+  const sim={bed:field(),water:field().fill(.3),flowX:field(),flowZ:field(),ice:field(),iceActive:false}
+  const fluid=new Float32Array(count*4)
+  for(let i=0;i<count;i++)fluid[4*i+2]=1
+  return {sim,fluid}
+}
+
+test('the water texture uploads repeatable, mipmapped slopes and foam',()=>{
+  const map=rippleMap()
+  assert.ok(map.version>0)
+  assert.ok(map.generateMipmaps)
+  assert.equal(map.wrapS,T.RepeatWrapping)
+  assert.equal(map.wrapT,T.RepeatWrapping)
+  assert.deepEqual(map.image.data,rippleMap().image.data)
+  for(let j=0;j<4;j++){
+    const bins=new Set()
+    for(let i=j;i<map.image.data.length;i+=4)bins.add(map.image.data[i])
+    assert.ok(bins.size>150)
+  }
+})
+
+test('only incoming discharges down a free surface drop generate spray',()=>{
+  for(const [offset,key,sign] of [[-1,'flowX',1],[1,'flowX',-1],[-N,'flowZ',1],[N,'flowZ',-1]]){
+    const {sim}=channel(),face=offset<0?center+offset:center
+    sim.bed[center+offset]=.2
+    assert.equal(spillPower(sim,center),0)
+    sim[key][face]=-sign*.5
+    assert.equal(spillPower(sim,center),0)
+    sim[key][face]=sign*.5
+    assert.ok(spillPower(sim,center)>.08)
+    sim.water[center]=.5
+    assert.equal(spillPower(sim,center),0)
+  }
+})
+
+test('foam moves with flow, dissipates and clears on dried or frozen cells',()=>{
+  const {sim,fluid}=channel()
+  sim.bed[center-N]=.25
+  sim.flowZ[center-N]=.43
+  const trails=surfaceTrails(sim,fluid),hits=[]
+  const advance=()=>trails.step(.15,i=>hits.push(i))
+  const initial=advance()[center*3]
+  assert.deepEqual(hits,[center])
+  sim.flowZ.fill(0)
+  const foam=advance()
+  assert.ok(foam[center*3]<initial)
+  assert.ok(foam[(center+N)*3]>0)
+  assert.equal(foam[(center-N)*3],0)
+  sim.iceActive=true
+  sim.ice[center]=1
+  sim.water[center+N]=0
+  const clear=advance()
+  assert.equal(clear[center*3],0)
+  assert.equal(clear[(center+N)*3],0)
+  for(let n=0;n<36;n++)advance()
+  assert.ok(advance().every(q=>Math.abs(q)<.003))
+})
+
+test('surface contacts produce opposite eddies and moving wakes without changing water',()=>{
+  const {sim,fluid}=channel()
+  const before=structuredClone(sim),trails=surfaceTrails(sim,fluid)
+  const current=trails.step(.1,()=>{})
+  trails.contact(0,1,0,.2,1)
+  trails.contact(0,0,0,.15,1)
+  assert.ok(current.every(q=>q===0))
+  trails.contact(0,.3,0,.25,1)
+  assert.ok(current[center*3+2]>0)
+  const left=current[(center+N-1)*3+1],right=current[(center+N+1)*3+1]
+  assert.ok(left>0&&right===-left)
+  assert.deepEqual(sim,before)
+})
+
+test('a single spray pool follows presets, stays out of mirrors and stops in survey and ice',()=>{
+  const {sim,fluid}=channel()
+  sim.flowZ[center-N]=.5;sim.bed[center-N]=.2
+  const river=new T.BufferGeometry(),scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  camera.layers.enable(surfaceLayer)
+  const mirror=camera.clone()
+  mirror.layers.disable(surfaceLayer)
+  river.setAttribute('fluid',new T.BufferAttribute(fluid,4))
+  const motion=makeWaterMotion(scene,river,sim,{value:0},{uniforms:{skyLight:{value:new T.Vector3()}}})
+  const spray=scene.getObjectByName('Spill spray')
+  assert.ok(spray.layers.test(camera.layers))
+  assert.ok(!spray.layers.test(mirror.layers))
+  let t=0
+  const draw=survey=>motion.update(t+=.3,camera,survey,{motion:{}},{byId:new Map()},[])
+  const counts=[]
+  for(const preset of Object.values(presets)){
+    motion.configure(preset)
+    draw(false)
+    assert.equal(scene.children.length,1)
+    assert.ok(spray.visible)
+    counts.push(spray.geometry.drawRange.count)
+  }
+  assert.ok(counts[0]<counts[1]&&counts[1]<counts[2])
+  draw(true)
+  assert.ok(!spray.visible)
+  sim.iceActive=true
+  sim.ice.fill(1)
+  draw(false)
+  assert.ok(!spray.visible)
+  assert.ok(river.attributes.activity.array.every(v=>v===0))
+})

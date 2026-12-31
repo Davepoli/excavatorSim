@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import * as T from 'three'
 import { channel, N, S } from './hydro.js'
 import { Batch, foliageMaterial, roots } from './forest.js'
@@ -164,6 +165,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null,light=null)
   const ringMat=new T.MeshBasicMaterial({color:0xb1decc,opacity:.35,transparent:true,side:T.DoubleSide,depthWrite:false})
   const ringGeo=new T.RingGeometry(.938,1,24).rotateX(-PI/2)
   const ripples=batch(ringGeo,ringMat,populationLimit*3,'Swimming wakes')
+  ripples.layers.set(surfaceLayer)
   ripples.renderOrder=4
   const surface=(x,z)=>hydro.ground(x,z)+hydro.depth(x,z)
   function wake(x,z,a,t) {

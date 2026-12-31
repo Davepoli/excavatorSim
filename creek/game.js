@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import {makeFoodWeb} from './foodWeb.js'
 import {makeVisitors} from './visitors.js'
 import {makeRiverLife} from './riverLife.js'
@@ -34,6 +35,7 @@ import {makeSound} from './sound.js'
 
 const V=T.Vector3, clamp=T.MathUtils.clamp
 const canvas=$('view'),scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.065,340)
+camera.layers.enable(surfaceLayer)
 const ctx=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'})
 if(!ctx){
   $('loading').querySelector('span').textContent='WebGL 2 is unavailable. Open in a browser with hardware acceleration.'
@@ -324,7 +326,7 @@ function hit(x,y){
 }
 function ring(r,color,width=.044){
   const g=new T.Mesh(new T.RingGeometry(r-width,r,72),new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,opacity:.91,depthWrite:false,depthTest:false,side:T.DoubleSide}))
-  g.rotation.x=-Math.PI*.5;g.visible=false;g.renderOrder=10;scene.add(g);return g
+  g.rotation.x=-Math.PI*.5;g.visible=false;g.renderOrder=10;g.layers.set(surfaceLayer);scene.add(g);return g
 }
 const aim=ring(.69,0xffd26b),markers=channelSites.map(()=>ring(.43,0xffc042)),borrow=ring(.87,0x93f1c8)
 const springs=makeHeadwaters(sim,op,ring,toast)

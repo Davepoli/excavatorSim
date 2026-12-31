@@ -1,3 +1,4 @@
+import {surfaceLayer} from './waterline.js'
 import * as T from 'three'
 import { N, S } from './hydro.js'
 
@@ -121,6 +122,7 @@ export function makeMallards(scene,hydro) {
   })
   const ripple=new T.InstancedMesh(new T.RingGeometry(.938,1,28).rotateX(-PI/2),
     new T.MeshBasicMaterial({transparent:true,opacity:.46,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}),30)
+  ripple.layers.set(surfaceLayer)
   ripple.name='Mallard ripples';ripple.frustumCulled=false;ripple.count=0;ripple.renderOrder=4
   ripple.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const pose=new T.Object3D(), tint=new T.Color()

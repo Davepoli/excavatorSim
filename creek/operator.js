@@ -197,11 +197,29 @@ export function operator(scene,sim,world,message,keys){
         tmp.quaternion.setFromUnitVectors(up,velocity.normalize())
         tint.setHex(0xbde9ef).lerp(silting,Math.sqrt(a.tint))
       }else{
-        tmp.rotation.set(a.y+a.age*3,a.x,a.vy)
-        tmp.scale.set(a.s,a.s*.76,a.s)
-        tint.setHex(a.color).lerp(clay,a.tint*.64).multiplyScalar(.69+a.s*2.7)
+        // Cohesive wet parcels stay chunky. Loose material breaks into
+        // smaller, more angular crumbs. Keep transfer amounts untouched.
+        const lump=.5+.5*Math.sin(134*a.s+3*a.vx)
+        const size=a.s*(.55+.36*lump+.21*a.tint)
+        tmp.rotation.set(a.y+a.age*(5-3*a.tint),a.x,a.vy)
+        tmp.scale.set(size*(.8+.46*lump),size*(.58+.29*a.tint),size*(1.17-.37*lump))
+        tint.setHex(a.color??0x765033).lerp(clay,a.tint*.68).multiplyScalar(.64+.37*lump+.68*a.s)
       }
       tmp.updateMatrix();mesh.setColorAt(mesh.count,tint);mesh.setMatrixAt(mesh.count++,tmp.matrix)
+    }
+    // Spend unused slots in the same instanced draw on a trailing
+    // scatter of fines. Debris never enters the terrain or sediment grid.
+    for(const a of parts){
+      if(soil.count>=soil.instanceMatrix.count)break
+      if(a.liquid||a.bounced||a.age<.045||a.s<.04*scale)continue
+      const spread=Math.sin(a.vx*27+a.vz*13)
+      if(Math.abs(spread)<.34+.48*a.tint)continue
+      const t=Math.min(a.age,.35),s=a.s*(.11+.12*Math.abs(spread))
+      tmp.position.set(a.x+t*spread,a.y+.36*t,a.z-.58*t*spread)
+      tmp.rotation.set(t*9,a.x,a.z);tmp.scale.set(s,.7*s,s*1.14)
+      tmp.updateMatrix()
+      tint.setHex(a.color??0x765033).lerp(clay,a.tint*.65)
+      soil.setColorAt(soil.count,tint);soil.setMatrixAt(soil.count++,tmp.matrix)
     }
     for(const mesh of [soil,spray])if(mesh.count){
       mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true

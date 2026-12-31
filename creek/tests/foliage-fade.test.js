@@ -41,6 +41,10 @@ test('camera fade follows live switches, reflection targets and cloned timber ma
       const version=mat.version
       mat.onBeforeRender(mirror)
       assert.equal(fadeSamples.value,1)
+      const reflection={...T.ShaderLib.lambert,uniforms:{},outputColorSpace:T.LinearSRGBColorSpace}
+      mat.onBeforeCompile(reflection)
+      assert.doesNotMatch(reflection.fragmentShader,/float hide=/)
+      assert.match(shader.fragmentShader,/float hide=/)
       focus.value=-3 // wildlife camera
       mat.onBeforeRender(screen)
       assert.equal(fadeSamples.value,4)

@@ -1,6 +1,10 @@
 import * as T from 'three'
 import {N,S} from './hydro.js'
 
+// HUD geometry and effects already drawn on the water belong only to
+// the player's view. The reflected camera disables this one layer.
+export const surfaceLayer=1
+
 // The mirror still uses one camera, but the valley has many different
 // water levels. Sample the same two triangles per cell as PlaneGeometry,
 // including the signed depth that cuts out dry ground along the banks.
