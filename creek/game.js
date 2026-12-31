@@ -682,7 +682,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:16,reducedFlow:sim.reducedFlow,loggingLayout:sim.loggingLayout,openCut:sim.openCut,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:17,reducedFlow:sim.reducedFlow,loggingLayout:sim.loggingLayout,openCut:sim.openCut,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{forest:forestPanel.state(),colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
@@ -803,7 +803,7 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 function clockText(){
-  const minutes=540+Math.floor(tick/30)
+  const minutes=Math.floor(sim.climate.solar.hour*60+1e-8)
   return String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
 }
 function hud(){
@@ -962,7 +962,7 @@ function step(now){
   // Stagger the two extra render passes on integrated graphics.
   if(quality.shadowFrames>1&&frame%quality.shadowFrames===1)world.sun.shadow.needsUpdate=true
   const surveying=mode===2&&!watching
-  world.reflect(camera,time,tick,op,timber,forest.stones,surveying,
+  world.reflect(camera,time,op,timber,forest.stones,surveying,
     refresh||frame%quality.reflectionFrames===0,surveying?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)

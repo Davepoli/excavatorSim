@@ -1,23 +1,17 @@
 import * as T from 'three'
-import {yearPhase} from './calendar.js'
 import {N,S} from './hydro.js'
 
 const {smoothstep,clamp,lerp}=T.MathUtils
 const vec=()=>({value:new T.Vector3()})
 
-// There are several seasons in one dashboard day. Vary the height of the
-// arc continuously, keeping dawn and dusk stable as the calendar turns.
-export function daylightAt(tick,calendar,daylightOnly=false,longSummerFrom=0){
-  const hour=(9+tick/1800)%24
-  const angle=(hour-6)*Math.PI/12
-  const altitude=(42+21*Math.cos((yearPhase(calendar,longSummerFrom)-1.5)*Math.PI/2))*Math.PI/180
-  const elevation=Math.sin(angle)
-  // Fold the night back over the lit half of the sky when requested.
-  const path=daylightOnly?Math.max(.39,Math.abs(elevation)):elevation
-  const day=smoothstep(path,-.19,.23)
-  const warmth=(1-smoothstep(path,.03,.64))*smoothstep(path,-.18,.05)
+// Daylight only is a rendering preference. Wildlife always sees the real sky.
+export function daylightAt(solar,daylightOnly=false){
+  const {hour,elevation,east,altitude}=solar
+  const path=daylightOnly?Math.max(.45,Math.abs(elevation)):elevation
+  const day=daylightOnly?1:solar.day
+  const warmth=(1-smoothstep(path,.03,.64))*smoothstep(path,-.40,.05)
   const moon=path<0
-  const x=Math.cos(angle)*(moon?-1:1)
+  const x=east*(moon?-1:1)
   const y=Math.max(.105,Math.abs(path)*Math.sin(altitude))
   const z=Math.cos(altitude)*Math.abs(path)
   return {hour,day,warmth,x,y,z,moon,power:smoothstep(Math.abs(path),0,.41)}
@@ -164,8 +158,8 @@ export function valleyLight(scene,sim,sun,ambient){
   const {sun:direction,zenith,horizon,directTint,skyLight,cloudPath,cloudDrift,tooth}=uniforms
   const air=new T.Color(),reflected=new T.Color(),wind=new T.Vector2()
   let previous=0
-  function update(t,tick,op,timber,stones,surveying){
-    const c=sim.climate,sky=daylightAt(tick,c.time,light.daylight,c.longSummerFrom)
+  function update(t,op,timber,stones,surveying){
+    const c=sim.climate,sky=daylightAt(c.solar,light.daylight)
     const {day,warmth,power,moon}=sky
     light.night=day<.5
     const dt=Math.max(0,Math.min(.1,t-previous))

@@ -153,7 +153,7 @@ export function atmosphere(scene,sim,time,light){
     travelled.value+=dt*c.wind
     // Strong wind disperses fog. Fine dry soil needs a breeze before it
     // lifts, with the strongest response during a hot summer dry spell.
-    mist.value=c.morning*(1-.5*smoothstep(c.temperature,10,30))*(1-smoothstep(c.wind,.17,.64))*(1-c.blizzard)
+    mist.value=c.morning*(1.28-.62*smoothstep(c.temperature,10,30))*(1-smoothstep(c.wind,.17,.64))*(1-c.blizzard)
     dust.value=sim.logged&&!c.active&&!c.snow?(1-c.snowCover)*(.56+.31*c.drought+.21*c.heat)*
       smoothstep(c.wind,.092,.225):0
     gust.value.x=(gust.value.x+travel*Math.cos(c.windAngle))%27

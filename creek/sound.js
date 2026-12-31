@@ -193,13 +193,14 @@ export function makeSound(sim,op){
     v.pan.value=spot.pan;v.src.start(0,offset)
   }
   function wildlife(duck,eagle,beavers){
-    const t=ac.currentTime
+    const t=ac.currentTime,sky=sim.climate?.solar
+    const peak=sky?sky.dawn+sky.dusk:0
     if(t>nextCroak&&sim.foodWeb){
       const sites=sim.foodWeb.callers()
       const range=a=>hypot(east(a.i)-ear.x,south(a.i)-ear.z)
       const site=sites.sort((a,b)=>range(a)-range(b))[0]
       if(site)play('frog','frog',{x:east(site.i),z:south(site.i)},.17,.92+random()*.23,2)
-      nextCroak=t+3+random()*7
+      nextCroak=t+(3+random()*7)*(1-.32*(sky?.dusk??0))
     }
     let chewing=0,pan=0
     for(const b of beavers){
@@ -213,9 +214,9 @@ export function makeSound(sim,op){
         if(duck.alarm)play('duck','duck',duck,.18,1.04,6,.05)
       }
       if(!duck.airborne&&prev.flight)play('landing','splash',duck,.16,1.3,1,.29)
-      if(!duck.airborne&&t>nextCall){
+      if(!duck.airborne&&t>nextCall&&(!sky||sky.day>.1||peak>.25)){
         play('duck','duck',duck,.112,.99,7)
-        nextCall=t+12+random()*19
+        nextCall=t+(12+random()*19)*(1-.42*peak)
       }
     }
     if(eagle && prev.perch&&!eagle.perched)play('takeoff','wings',eagle,.33,.79,2)
@@ -255,7 +256,9 @@ export function makeSound(sim,op){
     // Keep distant woodland calls out of the barren starting valley. The
     // stream, individual animals and machine keep their own sound sources.
     const woodland=sim.logged?clamp(((sim.habitatRecovery??0)-.12)/.73):1
-    mix('woods',outside*(watch?.063:.043)*woodland,.93+.025*sin(t*.17),0,.38)
+    const sun=sim.climate?.solar
+    const chorus=sun ? .18+.82*sun.day+1.15*sun.dawn+.62*sun.dusk : 1
+    mix('woods',outside*(watch?.063:.043)*woodland*chorus,.93+.025*sin(t*.17),0,.38)
     mix('creek',outside*.226*sqrt(flow.stream),.76+.15*flow.stream+.024*sin(t*.78),flow.pan*.73,.34)
     mix('rapids',outside*.14*flow.rapids,.56+.093*flow.rapids,flow.pan*.91,.42)
     const source=spatial(base,7),engine=(watch?source.gain*.57:cab?.93:1)*(op.compact?.75:1)

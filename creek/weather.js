@@ -1,6 +1,7 @@
 // The valley calendar is accelerated separately from the dashboard clock.
 // It advances only on the water solver's clock, including in fast forward.
 import {seasonAt,yearPhase,yearSeconds,quarterYear} from './calendar.js'
+import {solarAt,dialSeconds,legacyOffset} from './daylight.js'
 const clamp=x=>Math.min(1,Math.max(0,x))
 function smooth(x){
   x=clamp(x)
@@ -17,6 +18,7 @@ export const frontNames={rain:'Light rain',storm:'Thunderstorm',flood:'Heavy sto
 export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   const c=h.climate={time:0,event:0,pack:0,surge:0,dryFor:0,flash:0,thunder:0,
     gust:0,windAngle:0,seals:new Map(),leafClock:0}
+  let dayOffset=dialSeconds(9)
   c.longSummerFrom=0
   c.summerExposure=0
   const seasonFor=t=>seasonAt(t,c.longSummerFrom)
@@ -149,8 +151,8 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     const buds=firstSpring?.46+.54*smooth(phase/.27):smooth(phase/.28)
     c.bloom=season===0?buds*(1-smooth((phase-.55)/.4))*(1-c.snowCover):0
     c.precipitation=wave*front.intensity
-    const hour=(9+t/1800)%24
-    c.morning=smooth((hour-4.5)/1.8)*smooth((10.7-hour)/2.3)*(1-wave)*(1-c.drought)
+    c.solar=solarAt(t,dayOffset,c.longSummerFrom)
+    c.morning=c.solar.morning*(1-wave)*(1-.83*c.drought)
     c.condition=wet?frontName(front):c.thaw?'Snowmelt':c.surge>.56?'High water':
       c.frost>.08?'Frost':c.season==='Summer'&&c.drought>=.8?'Drought':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
   }
@@ -230,11 +232,12 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   }
   function state(){
     const {time,event,pack,surge,dryFor,flash,thunder,gust,leafClock,seals}=c
-    return {time,event,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
+    return {time,event,dayOffset,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
       climate:{seed,pack,surge,dryFor,flash,thunder,gust,leafClock,summerExposure:c.summerExposure,seals:[...seals]}}
   }
   function restore(saved={},tick=0){
     c.time=saved.time??tick
+    dayOffset=Number.isFinite(saved.dayOffset)?saved.dayOffset:legacyOffset(tick,c.time)
     // Keep an old valley on its original calendar until the next thaw.
     // Store the exact boundary so saving again cannot defer the change.
     c.longSummerFrom=saved.longSummerFrom??Math.ceil(c.time/yearSeconds)*yearSeconds
@@ -268,5 +271,9 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     describe()
     h.inflow=discharge()
   }
-  return {advance,leaves,state,restore}
+  function startMorning(){
+    dayOffset=dialSeconds(9)-c.time
+    describe()
+  }
+  return {advance,leaves,state,restore,startMorning}
 }

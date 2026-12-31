@@ -104,7 +104,7 @@ test('frog nursery is valuable without fish, develops slowly, calls at dusk and 
   assert.deepEqual([...stages],['eggs','tadpoles','adults'])
   assert.ok(w.report(site.mask).dragonflies>.15)
   assert.equal(w.callers().length,0)
-  h.climate.time=18000
+  h.climate.solar={day:.5,dusk:1,dawn:0}
   assert.ok(w.callers().length)
   const food=w.forage(east(i),0)
   assert.ok(w.graze(east(i),0)&&w.forage(east(i),0)<food)

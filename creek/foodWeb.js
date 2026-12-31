@@ -287,8 +287,8 @@ export function makeFoodWeb(h,timber){
     if(best>=0)colonies.push({i:best,adults:2,eggs:0,tadpoles:0,year:-1,stress:0,growth:0})
   }
   function callers(){
-    const hour=(9+(h.climate?.time??time)/1800)%24
-    return hour>=17&&hour<23&&season()!=='Winter'&&air()>7?
+    const sky=h.climate?.solar
+    return sky&&(sky.dusk>.16||sky.day<.08)&&season()!=='Winter'&&air()>7?
       colonies.filter(a=>a.adults&&a.stress<40&&water[a.i]>.035&&ice(a.i)<.22):[]
   }
 

@@ -232,7 +232,15 @@ export function makeMallards(scene,hydro) {
   function decide(b,alerts){
     const mate=flock[b.id^1]
     const far=mate && afloatHere(mate) && distance(b,mate)>2.7
-    if(b.mode!=='swim' && (far || b.mode==='feed' || rand()<.41)){
+    // Change the next choice, never the speed of a stroke or escape.
+    const sky=hydro.climate?.solar
+    const peak=sky?sky.dawn+sky.dusk:0
+    const dark=sky?(1-sky.day)*(1-peak):0
+    if(!far&&dark>0&&rand()<.66*dark){
+      action(b,'rest',rand(6,14))
+      return
+    }
+    if(b.mode!=='swim' && (far || b.mode==='feed' || rand()<.41+.34*peak)){
       const p=destination(b,alerts,false)
       if(p){
         b.tx=p.x;b.tz=p.z
@@ -246,7 +254,7 @@ export function makeMallards(scene,hydro) {
       action(b,'look',rand(1.5,3.7));return
     }
     const depth=hydro.depth(b.x,b.z)
-    if(depth<.62 && rand()<.84 && (!hydro.foodWeb||hydro.foodWeb.graze(b.x,b.z))){
+    if(depth<.62 && rand()<.84+.15*peak && (!hydro.foodWeb||hydro.foodWeb.graze(b.x,b.z))){
       action(b,'feed',rand(2.5,4.1))
       // Face into enough water to submerge the head without burying the bill.
       b.feedAngle=b.heading

@@ -50,6 +50,7 @@ export function forecast(sim,rate){
     rows.splice(3,0,['Spring discharge',(sim.springRate*1000).toFixed(1)+' L/s'],
       ['Connected outlets ('+outlets.length+'/'+sim.tributaries.length+')',(flow*1000).toFixed(1)+' L/s'])
   }
+  if(c.solar)rows.splice(1,0,[c.solar.name,c.solar.next+' in '+time(c.solar.until)])
   return '<section class="outlook"><div class="forecastHead"><span>Valley forecast</span><span>At '+rate+'× speed</span></div>'+
     fronts.map((front,i)=>{
       const active=!i&&c.active

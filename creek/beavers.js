@@ -748,12 +748,12 @@ export function makeColony(hydro,timber,sticks) {
     for(let j=0;j<n;j++){
       scan-=step;if(territory.tick(step))dirty=true
       if(scan<=0){scan=5;chooseWork()}
-      const hour=(9+(hydro.climate?.time??0)/1800)%24
-      const twilight=abs(hour-6)<1.8||abs(hour-19)<1.8
+      const sky=hydro.climate?.solar
+      const twilight=sky?sky.dawn+sky.dusk:0
       for(const w of workers){
         const f=territory.get(w)
         const other=workers.find(a=>a!==w&&territory.get(a)===f)??w
-        const speed=winter()?(f.cache?.loads?.55:.32):f.home?(twilight?1:.76):1
+        const speed=winter()?(f.cache?.loads?.55:.32):f.home ? .76+.24*twilight : 1
         if(next(w,other,step*speed,threats))dirty=true
       }
     }

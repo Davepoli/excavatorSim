@@ -89,3 +89,26 @@ test('mallards relocate when ice closes their pool',()=>{
   for(let j=0;j<16;j++)birds.update(.9,1)
   assert.equal(birds.settled,0)
 })
+
+test('mallards forage and paddle more at twilight and still flush from a night roost',()=>{
+  function observe(day,dawn,dusk){
+    const {birds,pond}=pools()
+    pond.climate={solar:{day,dawn,dusk}}
+    let active=0,rest=0
+    for(let i=0;i<1200;i++){
+      birds.update(.1,1)
+      for(const b of birds.state().flock){
+        if(b.mode==='swim'||b.mode==='feed')active++
+        if(b.mode==='rest')rest++
+      }
+    }
+    const p=birds.watch()
+    birds.update(.1,1,[{x:p.x,z:p.z,radius:3}])
+    assert.ok(birds.state().flock.some(b=>b.alarm))
+    return {active,rest}
+  }
+  const dawn=observe(.5,1,0),dusk=observe(.5,0,1)
+  const noon=observe(1,0,0),night=observe(0,0,0)
+  assert.ok(dawn.active>noon.active&&dusk.active>noon.active)
+  assert.ok(night.rest>noon.rest&&night.active<noon.active)
+})

@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2 in main, atmosphere 1–3 on `codex/valley-atmosphere` | High |
+| 8 | Visual realism and performance | Phases 1 and 2 and atmosphere improvements 1–3 in main | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -21,7 +21,7 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 
 ## Creek flow and restoration difficulty
 
-The first three changes are implemented on `codex/creek-resilience`. Playtest them through summer before changing scores or terrain. Keep both hillside springs optional.
+The first three changes are in main. Playtest them through summer before changing scores or terrain. Keep both hillside springs optional.
 
 1. **Smaller starting creek.** For new games use 1.65 m³/s in Forest Creek, 1.05 in Logged Valley and 0.86 in High Valley. Keep earlier saves on their original supply, including the initial water depths used for wetland credit. A smaller supply slows filling. The outlet and surrounding ridges still determine how much a pond can hold.
 2. **Summer drought.** Let peak drought reduce upstream supply by 30%, 35% and 40% respectively. Ease into these reductions and retain previous rain, evaporation, erosion and storm settings. Show the effect on creek flow in the forecast.
@@ -57,15 +57,21 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 
 Restoration should change the feel of the valley. New pools catch the evening light, mist gathers over recovered wetlands and a returning canopy shades the banks. This sequence draws on phases 3–5. The impact ratings are estimates of what players will notice. The cost ratings describe expected rendering work.
 
-**First release together on `codex/valley-atmosphere`**
+**First three improvements in main**
 
 1. **Dynamic sunlight and day cycle** · 10/10 impact · low to medium cost. Follow the saved clock from warm sunrise through bright midday to orange reflections at dusk. Move shadows with the sun, lengthen them in winter and let clouds shade the valley gradually as storms approach. Keep nights playable with moonlight, automatic excavator work lights and an option to skip night lighting without advancing the simulation.
 2. **Atmospheric fog and morning mist** · 9.5/10 · low to medium. Layer distance haze and drifting low mist. Collect cool morning vapour above the creek, damp hollows and new ponds. Make it stronger around healthy wetlands and let sunlight, warmth and wind disperse it. Keep survey tools clear.
 3. **Ambient light and contact shadows** · 9/10 · medium to high. Ground logs, stones, tree trunks, tracks and the bucket with local occlusion. Let canopy shade and reflected colours from water and vegetation soften the light in the cab and the forest. Use a small shared ground map and a single shadow-casting light on integrated graphics.
 
-**Dry clearings and summer contrast on the same branch**
+**Dry clearings and summer contrast in main**
 
-New logged starts have a thinner stand, 11 young riverside alders and 20 loose logs. Earlier saves retain their timber layouts. New bank willows and alders share seven living sites, with wider spacing between them. Dry crusts crack, the tracks lift dust and passing wind carries loose fines. Moist banks and returning vegetation suppress dust and support mist. Two main rain groups leave a longer mid-summer dry interval. Existing forecasts finish as queued. The day still takes 12 hours of active play at 1×.
+New logged starts have a thinner stand, 11 young riverside alders and 20 loose logs. Earlier saves retain their timber layouts. New bank willows and alders share seven living sites, with wider spacing between them. Dry crusts crack, the tracks lift dust and passing wind carries loose fines. Moist banks and returning vegetation suppress dust and support mist. Two main rain groups leave a longer mid-summer dry interval. Existing forecasts finish as queued.
+
+**Seasonal light and wildlife**
+
+- At 1× the 80-minute year contains two 40-minute light cycles. The reference cycle has 25 minutes of daylight, three of dusk, nine of darkness and three of dawn. Sample the season at each horizon crossing to lengthen summer evenings and winter nights. Keep excavator and water timing independent of the dashboard dial.
+- Time the existing wetland mist to local sunrise and let warmth, wind and dry weather disperse it. Use the same light cycle for animal activity and calls. Graphics preferences stay local to the display.
+- Preserve the old clock reading and queued weather on first load. The forecast shows time to the next light change at the current speed.
 
 **Next, one at a time**
 
@@ -240,7 +246,7 @@ Real beavers also reinforce dams using differently oriented branches and concent
 
 **In main** — Pools lose water gradually through evaporation and infiltration. Each cell has a shallow moisture store. A wet lining slows further seepage. Compacted tracks shed more storm runoff, while exposed pools lose more to evaporation. Some deeper drainage near the two spring sites can replenish their reserves. The existing tributary gravel can still absorb a weak stream.
 
-**On the creek branch** — Each restored bank can hold up to 18 m³ of that drainage and contribute up to 18 L/s to its spring during summer drought. Compare actual spring and outlet readings with **U**. Watch bank storage with **I**. Test a dry year before adjusting the limits.
+**Bank reserves in main** — Each restored bank can hold up to 18 m³ of that drainage and contribute up to 18 L/s to its spring during summer drought. Compare actual spring and outlet readings with **U**. Watch bank storage with **I**. Test a dry year before adjusting the limits.
 
 **Next steps**
 
@@ -312,7 +318,7 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
 
-**Longer summer on the atmosphere branch.** At 1×, spring lasts 18 minutes, summer 24, autumn 18 and winter 20. Weather, sun angle, spawning and the forecast share a calendar. The extra four summer minutes extend the dry interval between rain events. Older saves retain their current season and forecast, then change calendars at the start of spring. The year, animal maturation and tree growth clocks keep their previous lengths.
+**Longer summer in main.** At 1×, spring lasts 18 minutes, summer 24, autumn 18 and winter 20. Weather, sun angle, spawning and the forecast share a calendar. The extra four summer minutes extend the dry interval between rain events. Older saves retain their current season and forecast, then change calendars at the start of spring. The year, animal maturation and tree growth clocks keep their previous lengths.
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 

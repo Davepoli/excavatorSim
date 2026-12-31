@@ -38,7 +38,7 @@ Press **U** to compare **Spring discharge** at the sources with **Connected outl
 
 ### Weather, seasons and drying ponds
 
-Click the clock or press **U** to see air temperature, the next two events and their totals in millimetres, creek and spring flows, snow storage and ice cover. Snow totals show the water released on melting. The forecast gives time remaining at the selected speed. Opening the panel pauses the simulation. At 1×, spring lasts 18 minutes, summer 24, autumn 18 and winter 20. At the default 0.5× these times double. Older saves finish the current year with 20-minute seasons at 1×, then switch to the new calendar at the next spring thaw. The dashboard time of day runs separately.
+Click the clock or press **U** to see air temperature, the next two events and their totals in millimetres, creek and spring flows, snow storage and ice cover. Snow totals show the water released on melting. The forecast gives time remaining at the selected speed. Opening the panel pauses the simulation. At 1×, spring lasts 18 minutes, summer 24, autumn 18 and winter 20. At the default 0.5× these times double. Older saves finish the current year with 20-minute seasons at 1×, then switch to the new calendar at the next spring thaw. The daylight clock makes two complete cycles in one seasonal year. **U** also shows how long until the next change of light.
 
 - **Spring** starts with snowmelt after the first winter. New valleys get their first light rain after about 4–6 minutes at 1×.
 - **Summer** has brief showers (0.9–1.6 mm), thunderstorms (3–5 mm) and rare heavy downpours (6–9 mm). Summer storms raise the creek according to their intensity, with a smaller upstream surge than in spring or autumn. A hot interval around mid-summer tests how well ponds hold water. Evaporation increases and stream inflow weakens. At 1× the two main bursts leave roughly 16–19 minutes without rain in the middle of summer. A brief shower may also pass at the start or end of the season. Loaded games keep the two fronts already in their forecast. After several dry minutes the clock shows **Dry spell**, then **Drought** at 80% intensity. Press **U** for the intensity and time until rain. The alert ends when rain starts. Soil and creek supply take longer to recover.
@@ -142,7 +142,11 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 
 Open **Pause → Graphics**, pick a preset and choose **Resume**. You can switch while digging or carrying timber. The same choice applies to new and existing valleys in this browser. Graphics preferences use local browser storage and stay separate from the save files. If storage is blocked, the choice lasts until you reload.
 
-The clock starts at 09:00. At 1×, an hour on the dial takes 30 minutes of active play. Sunlight, moving shadows, clouds and reflections follow the light through the day. A lower winter sun lengthens shadows. Both excavators automatically light the work area as dusk falls. Turn on **Daylight only** for a brighter view at night. The clock, weather and wildlife continue at the selected speed.
+The clock starts at 09:00. A full cycle takes **40 minutes at 1×**, 80 minutes at the default 0.5× or 10 minutes at 4×. The dial moves more slowly from 08:00 to 16:00 to give you more working light. A dashboard hour takes three minutes during that interval and one minute outside it at 1×. The water and weather simulations run at the selected speed throughout.
+
+At 1× the average cycle gives you 25 minutes of full daylight, three minutes of dusk, nine minutes of darkness and three minutes of dawn. Summer brings earlier sunrises and later sunsets. Winter brings longer nights and a lower sun. Press **U** for the countdown to the next change. Both machines light the work area at dusk. **Daylight only** keeps the valley lit without changing the clock or animal behaviour.
+
+Watch from ground level as calm mornings bring mist to wet ground and open water. Dawn and dusk favour visits from deer and herons, feeding mallards and active beaver colonies. A perched eagle roosts overnight unless disturbed. Listen for frogs around inhabited ponds on warm evenings.
 
 | Preset | 3D pixel budget | Shadow map | Water reflection | Ground cover and weather |
 |---|---|---|---|---|
@@ -256,6 +260,8 @@ The launcher prints the database location on startup. To back up all disk saves,
 You can select a different file with `npm start -- --database "/absolute/path/to/saves.sqlite"`. Keep it outside the repository. A fresh clone uses the existing per-user database on that computer.
 
 #### Save compatibility
+
+Version 17 keeps the time of day aligned with the faster light cycle. Earlier saves resume at the same hour and minute, even in a winter preview. Saving and loading again retains the new timing. The seasonal calendar, forecast and elapsed simulation time are preserved.
 
 Version 16 stores the original creek setting, drought response and bank reserves. Loading and resaving an older valley keeps its inlet and its original flood reference. The stronger summer response eases in over at least 90 simulated seconds at peak drought. Banks begin without extra water and accumulate reserves as you play.
 

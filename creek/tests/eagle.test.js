@@ -67,3 +67,17 @@ test('eagle avoids frozen fishing lanes',()=>{
     assert.notEqual(eagle.state().mode,'hunt')
   }
 })
+
+test('night keeps an eagle on a safe perch, with escape and dawn departure intact',()=>{
+  const {hydro,eagle}=valley()
+  hydro.climate.solar.day=0
+  eagle.update(60,2)
+  const p=eagle.watch(),sleeping=eagle.state()
+  assert.equal(p.activity,'Roosting')
+  eagle.update(.1,2,[{x:p.x,z:p.z,radius:2}])
+  assert.equal(eagle.watch().activity,'Flying to safety')
+  eagle.restore(sleeping)
+  hydro.climate.solar.day=.55
+  eagle.update(1,2)
+  assert.ok(!eagle.watch().perched)
+})

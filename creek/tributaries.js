@@ -350,6 +350,7 @@ export function makeWatershed(h,N,S){
       totals.sublimated+=climate.sublimation*area*h.water.length
       ice.advance(dt)
     }
+    sky.startMorning()
   }
   return {advance,state,restore,winterStart}
 }

@@ -478,13 +478,13 @@ export function buildWorld(scene,renderer,sim){
     air.setGraphics(preset)
     setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
   }
-  function reflect(camera,t,tick,op,timber,stones,surveying,refresh,focus){
+  function reflect(camera,t,op,timber,stones,surveying,refresh,focus){
     const {root,yaw}=op
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
     const c=sim.climate
     season.value.set(c.autumn,c.winter,c.drought,c.snowCover)
     if(t>=nextShade){canopy.needsUpdate=true;nextShade=t+.75}
-    light.update(t,tick,op,timber,stones,surveying)
+    light.update(t,op,timber,stones,surveying)
     air.update(camera,surveying)
     rain.value=sim.rain*(c.storm?.98:.64)
     overcast.value=c.cloud

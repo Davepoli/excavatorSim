@@ -6,16 +6,19 @@ import {atmosphere,surfaceAir} from '../atmosphere.js'
 import {presets} from '../graphics.js'
 import {Hydro,N} from '../hydro.js'
 
-const tick=hour=>((hour+15)%24)*1800
+import {solarAt,dialSeconds} from '../daylight.js'
+
+const sky=(hour,time)=>solarAt(time,dialSeconds(hour)-time)
 test('light follows the saved dashboard clock, with a lower winter sun and continuous dusk',()=>{
   const midsummer=30*60,midwinter=70*60
-  const arc=(hour,time=midsummer,override=false)=>daylightAt(tick(hour),time,override)
+  const arc=(hour,time=midsummer,override=false)=>daylightAt(sky(hour,time),override)
   assert.equal(arc(9).hour,9)
   assert.ok(arc(7).warmth>arc(12).warmth)
   assert.ok(arc(8).x>0&&arc(16).x<0)
   assert.ok(arc(12,midwinter).y<arc(12,midsummer).y)
-  assert.ok(Math.abs(arc(17.999).day-arc(18.001).day)<.002)
-  assert.ok(arc(18).power<.001)
+  const at=t=>daylightAt(solarAt(midsummer+t,dialSeconds(18)-midsummer))
+  assert.ok(Math.abs(at(89.98).day-at(90.02).day)<.002)
+  assert.ok(at(90).power<.001)
   assert.ok(arc(1).moon&&!arc(1,midsummer,true).moon)
   assert.equal(arc(1,midsummer,true).hour,1)
   assert.equal(arc(1,midsummer,true).day,1)
@@ -79,7 +82,9 @@ test('lighting, work lamps and mist switch live without touching the saved simul
   function frame(hour,survey=false){
     clock.value+=.5
     scene.fog.density=.015
-    light.update(clock.value,tick(hour),op,timber,[],survey)
+    sim.climate.solar=sky(hour,sim.climate.time)
+    sim.climate.morning=sim.climate.solar.morning
+    light.update(clock.value,op,timber,[],survey)
     air.update(camera,survey)
     for(const v of [sun.color,ambient.color,scene.fog.color,light.uniforms.horizon.value,light.uniforms.zenith.value]){
       assert.ok(v.toArray().every(n=>Number.isFinite(n)&&n>=0))
@@ -89,6 +94,11 @@ test('lighting, work lamps and mist switch live without touching the saved simul
     light.configure(p);air.setGraphics(p)
     frame(9)
     assert.ok(!lamp.visible&&air.fog.visible)
+    const mist=air.fog.material.uniforms.mist
+    assert.ok(mist.value>0)
+    frame(13)
+    assert.equal(mist.value,0)
+    frame(9)
     const count=air.fog.geometry.instanceCount
     assert.ok(count>0&&count<=air.fog.geometry.attributes.source.count)
     frame(9,true)

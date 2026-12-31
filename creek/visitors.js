@@ -53,8 +53,9 @@ export function makeVisitors(h,web,timber){
   }
   function heron(a,dt,threats,winter){
     if(a.mode==='away'){
-      a.wait-=dt
-      if(a.wait<=0&&!winter&&!land(a,threats))a.wait=52+random()*62
+      const sky=h.climate?.solar
+      a.wait-=dt*(sky?sky.day+.95*sky.dawn+.65*sky.dusk:1)
+      if(a.wait<=0&&!winter&&(!sky||sky.day>.18)&&!land(a,threats))a.wait=52+random()*62
       return
     }
     a.t+=dt
@@ -125,7 +126,10 @@ export function makeVisitors(h,web,timber){
   }
   function deer(a,dt,threats,winter){
     if(a.mode==='away'){
-      a.wait-=dt
+      // Favour quiet visits at first and last light. Keep the existing
+      // habitat checks, safe approach, drinking and flight timings.
+      const sky=h.climate?.solar
+      a.wait-=dt*(sky ? .67+1.9*(sky.dawn+sky.dusk) : 1)
       if(a.wait<=0&&!winter&&!path(a,threats))a.wait=77+random()*52
       return
     }

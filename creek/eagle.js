@@ -353,6 +353,7 @@ export function makeEagle(scene,hydro,timberSim) {
       else ascend(true)
     }
   }
+  const roosting=()=>hydro.climate?.solar?.day<.38
   function step(dt,stage,threats){
     s.t+=dt;s.clock+=dt
     const site=lookup(s.perch)
@@ -362,6 +363,9 @@ export function makeEagle(scene,hydro,timberSim) {
         return
       }
       if(s.t>=s.fishTime)s.grip=false
+      // Finish the current flight or meal. Rest on a live perch until
+      // first light, but still flee a machine or a falling tree.
+      if(roosting()&&!s.grip)s.t=min(s.t,s.duration-.65)
       const face=site.side>0?PI:0
       s.heading+=diff(face,s.heading)*min(1,dt*1.65)
       s.roll*=Math.exp(-5*dt);s.pitch*=Math.exp(-5*dt)
@@ -458,7 +462,7 @@ export function makeEagle(scene,hydro,timberSim) {
     splash.visible=age>=0&&age<1.6
     splash.scale.setScalar(.12+age*.64)
     splash.material.opacity=.66*(1-age/1.6)
-    s.activity=perch?(s.grip?'Feeding on fish':'Watching the creek'):
+    s.activity=perch?(s.grip?'Feeding on fish':roosting()?'Roosting':'Watching the creek'):
       s.mode==='arrive'?'Flying into the valley':
       s.mode==='escape'?'Flying to safety':s.mode==='soar'?'Soaring above the valley':
       s.mode==='return'?'Returning to perch':s.mode==='climb'?'Climbing':
@@ -466,7 +470,7 @@ export function makeEagle(scene,hydro,timberSim) {
   }
   function update(dt,stage=0,threats=[]){
     if(s.mode==='away'){
-      if(stage<2 || !(hydro.habitatRecovery>=.35)){
+      if(roosting() || stage<2 || !(hydro.habitatRecovery>=.35)){
         bird.root.visible=bird.fish.visible=bird.splash.visible=false
         return
       }
