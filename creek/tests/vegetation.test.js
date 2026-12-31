@@ -93,6 +93,33 @@ test('calm, storm, wind direction, snow and night follow weather across live pre
   }
 })
 
+test('passing gusts favour crowns in a light breeze and preserve storm and snow limits',()=>{
+  const sim=valley(),plants=makeVegetation(sim)
+  const shader={...T.ShaderLib.lambert,uniforms:{}}
+  plants.apply(shader)
+  const {plantGust:{value:gust},plantWind:{value:wind}}=shader.uniforms
+  for(const preset of Object.values(presets)){
+    plants.configure(preset)
+    const update=(speed,light=sky)=>plants.update(0,0,new T.Vector2(speed,0),light)
+    sim.climate.snowCover=0
+    update(0)
+    assert.equal(wind.z,0)
+    assert.equal(gust.z,0)
+    update(.16)
+    assert.ok(gust.y>gust.x && gust.x>0)
+    assert.ok(gust.z>0 && gust.z*.625<.12)
+    const daylight=gust.z
+    update(.16,{moon:true,day:.15})
+    assert.equal(gust.z,0)
+    update(1)
+    assert.equal(gust.x+gust.y,0)
+    sim.climate.snowCover=1
+    update(.16)
+    assert.equal(gust.x+gust.y,0)
+    assert.ok(gust.z<daylight)
+  }
+})
+
 test('the canopy and shadow share one wind field after the timber pose',()=>{
   const plants=makeVegetation(valley())
   const material=new T.MeshLambertMaterial()
@@ -103,7 +130,7 @@ test('the canopy and shadow share one wind field after the timber pose',()=>{
   const leaf={...T.ShaderLib.lambert,uniforms:{}},depth={...T.ShaderLib.depth,uniforms:{}}
   tree.material.onBeforeCompile(leaf)
   tree.customDepthMaterial.onBeforeCompile(depth)
-  for(const key of ['plantWind','plantAir','timberPoses']){
+  for(const key of ['plantWind','plantAir','plantGust','timberPoses']){
     assert.ok(leaf.uniforms[key])
     assert.equal(leaf.uniforms[key].value,depth.uniforms[key].value)
   }

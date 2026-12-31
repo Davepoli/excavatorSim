@@ -80,7 +80,16 @@ const bending=`
     if(plantAir.w>.5)phase+=.83*sin(.39*dot(locationXZ,crosswind)+t*.51);
     float crest=.5+.5*sin(phase);
     float flutter=sin(t*(lowPlant?4.7:(broadleaf?3.15:1.75))+localPhase);
-    float gust=.43+.94*crest*crest;
+    // The mean of crest² is 3/8. Deepen the lull and lift the peak
+    // without adding a permanent lean or speeding up the wave.
+    float wave=crest*crest;
+    float contrast=lowPlant?plantGust.x:plantGust.y;
+    float gust=.43+.94*wave+contrast*(wave-.375);
+    #if defined(LAMBERT) && defined(USE_COLOR)
+      // A turning leaf catches a little more daylight. Reuse its vertex
+      // colour so the travelling front reads even at subpixel tip travel.
+      vColor.rgb*=1.+plantGust.z*(wave-.375);
+    #endif
     vec2 sway=downwind*(gust+.15*flutter)+crosswind*(.16*flutter);
     if(plantAir.w>.5){
       float trace=sin(t*1.22-dot(locationXZ,downwind)*.87+localPhase*.11);
@@ -119,6 +128,7 @@ const throughLeaves=`
 
 export function makeVegetation(sim){
   const plantWind={value:new T.Vector4(1,0,0,0)},plantAir={value:new T.Vector4(0,0,0,0)}
+  const plantGust={value:new T.Vector3()}
   const banks=[],depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   const shadows=new WeakSet()
   let detail=0,phase=0
@@ -130,12 +140,17 @@ export function makeVegetation(sim){
     const dir=plantWind.value
     if(speed>.0001)dir.set(wind.x/speed,wind.y/speed,amplitude,phase)
     else dir.set(1,0,0,phase)
-    plantAir.value.set(time,snow,sky.moon?0:sky.day*(1-.89*snow),detail)
+    const daylight=sky.moon?0:sky.day*(1-.89*snow)
+    plantAir.value.set(time,snow,daylight,detail)
+    // Give crowns a little more contrast than grass in a breeze. Leave
+    // storm deflection alone and fade the daylight cue in calm air or snow.
+    const extra=(1-smoothstep(pressure,.18,.85))*(1-snow)
+    plantGust.value.set(.32*extra,.56*extra,.18*daylight*smoothstep(pressure,.01,.16))
     for(const bank of banks)bank(time,dt,detail===0?.25:detail===1?.125:1/12)
   }
   function bend(shader){
-    Object.assign(shader.uniforms,{plantWind,plantAir})
-    shader.vertexShader='uniform vec4 plantWind,plantAir; attribute float breeze;\n'+
+    Object.assign(shader.uniforms,{plantWind,plantAir,plantGust})
+    shader.vertexShader='uniform vec4 plantWind,plantAir; uniform vec3 plantGust; attribute float breeze;\n'+
       shader.vertexShader.replace('#include <project_vertex>',bending+'\n#include <project_vertex>')
   }
   function apply(shader){
