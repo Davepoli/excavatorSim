@@ -108,8 +108,8 @@ function sprouts(kind,rand) {
       const origin=q.clone().lerp(p,.21*j)
       const direction=polar(angle,.62,willow?-.95:.84)
       const tint=C(crown).multiplyScalar(rand(.76,1.35))
-      b.card(2+(j%2),origin,polar(angle+PI/2,.52,0),direction,polar(angle,.61,.8),tint,.125)
-      if(!j)b.card(3,origin,polar(angle+PI/2,.63,0),polar(angle,.28,.91),polar(angle,.35,.92),tint,.1)
+      b.card(2+(j%2),origin,polar(angle+PI/2,.52,0),direction,polar(angle,.61,.8),tint,willow?.157:.104)
+      if(!j)b.card(3,origin,polar(angle+PI/2,.63,0),polar(angle,.28,.91),polar(angle,.35,.92),tint,willow?.13:.084)
     }
     limbs.push(b.indices.length)
   }
@@ -188,6 +188,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null,light=null)
     mesh:batch(sprouts(k,rand),plantMat,k<2?220:12,['Bank flowers','Bulrushes','Willows','Alders'][k],k>=2),
     sites:[],
   }))
+  plants.forEach(({mesh},k)=>light?.vegetation?.bind(mesh,k===1))
   const sticks=[]
   const colony=makeColony(hydro,timberSim,sticks)
   let stage=0, time=0, growth=0, beaverTime=0, wetTime=0, lastGrowth=-1
@@ -255,6 +256,7 @@ export function makeEcology(scene,hydro,timberSim,wildlifeDepth=null,light=null)
         if(!binding.stripped){
           const log=new T.Mesh(mesh.geometry.clone(),mesh.material)
           log.name='Trimmed '+body.species
+          light?.vegetation?.bind(log)
           log.castShadow=log.receiveShadow=true
           root.add(log)
           binding.stripped=log

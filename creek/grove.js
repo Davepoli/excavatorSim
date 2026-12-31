@@ -29,7 +29,7 @@ function youngTree(species){
       const tint=color(pine?0xc0e2d5:willow?0xb2d399:0xe1edb2,.76+f*.42+.11*Math.sin(k*14+i))
       const rise=pine?-.7:willow&&k<3?-1.35:1.04
       leaves.card((pine?0:2)+k%2,base,radial(b+1.57,span*.76,0),
-        radial(b,span*.81,span*rise),radial(b,.7,.74),tint,.055)
+        radial(b,span*.81,span*rise),radial(b,.7,.74),tint,willow?.026:.016)
     }
   }
   return {wood:wood.build(),leaves:leaves.build()}
@@ -83,6 +83,7 @@ export function makeGrove(scene,h,timber,forest){
   for(const name of ['alder','willow','pine']){
     const {wood,leaves}=youngTree(name)
     stands[name]={stem:batch(name+' stems',wood),crown:batch(name+' foliage',leaves)}
+    forest.light?.vegetation?.bind(stands[name].crown)
   }
   const moss=batch('Moss',detail('moss')),fungi=batch('Shelf fungi',detail('fungi')),nest=batch('Nests',detail('nest'))
   function place(mesh,x,y,z,width,height=width){

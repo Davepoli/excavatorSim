@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {N,S} from './hydro.js'
+import {makeVegetation} from './vegetation.js'
 
 const {smoothstep,clamp,lerp}=T.MathUtils
 const vec=()=>({value:new T.Vector3()})
@@ -154,7 +155,7 @@ export function valleyLight(scene,sim,sun,ambient){
   const uniforms={sun:vec(),zenith:vec(),horizon:vec(),directTint:{value:new T.Color()},skyLight:vec(),
     cloudNoise:{value:clouds()},cloudPath:vec(),cloudDrift:{value:new T.Vector2()},
     contactMap:{value:null},tooth:vec(),trackGap:{value:1.245},lamp:vec()}
-  const contacts=makeContacts(sim),illuminate=workLights(scene)
+  const contacts=makeContacts(sim),illuminate=workLights(scene),vegetation=makeVegetation(sim)
   const {sun:direction,zenith,horizon,directTint,skyLight,cloudPath,cloudDrift,tooth}=uniforms
   const air=new T.Color(),reflected=new T.Color(),wind=new T.Vector2()
   let previous=0
@@ -168,6 +169,7 @@ export function valleyLight(scene,sim,sun,ambient){
     const breeze=c.wind+.38*c.approach
     wind.x=lerp(wind.x,Math.cos(c.windAngle)*breeze,blend)
     wind.y=lerp(wind.y,Math.sin(c.windAngle)*breeze,blend)
+    vegetation.update(t,dt,wind,sky)
     cloudDrift.value.addScaledVector(wind,-dt*.018)
     direction.value.set(sky.x,sky.y,sky.z).normalize()
     const dir=direction.value,overcast=clamp(c.cloud+.16*c.approach,0,1)
@@ -216,6 +218,10 @@ export function valleyLight(scene,sim,sun,ambient){
     // The local contact fades rapidly once the teeth leave the ground.
     tip.y=1-smoothstep(tip.y-sim.ground(tip.x,tip.z),.04*op.scale,1.18*op.scale)
   }
-  const light={update,uniforms,wind,configure:contacts.configure,daylight:false,night:false}
+  function configure(preset){
+    contacts.configure(preset)
+    vegetation.configure(preset)
+  }
+  const light={update,uniforms,wind,vegetation,configure,daylight:false,night:false}
   return light
 }

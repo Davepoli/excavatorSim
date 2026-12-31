@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2 and atmosphere improvements 1–4 in main, sunbeams on the feature branch | High |
+| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–5, smoother foliage fade and waterline clipping in main. Living vegetation on its feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -77,13 +77,27 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 
 4. **Dynamic weather atmosphere** · 9/10 · medium. An approaching storm brings a low cloud bank, gusts and a distant roll of thunder. Wind drives rain across the valley, heavy rain reduces visibility and drops hit the soil, pond surface and cab roof. Wet paint, damp ground, mist and canopy drips linger after rain. Drought adds subtle ground shimmer on High and Cinematic. Blizzards retain windblown snow, with mist and drips at thaw. These visual effects do not add water to the simulation. Performance uses fewer impact points and skips the shimmer.
 
-**Implemented on `codex/forest-sunbeams`**
+**Sunbeams in main**
 
 5. **Sunbeams through trees** · 9/10 · GPU cost varies by preset. Trace morning and post-rain light through the existing directional shadow map. High takes 16 samples per ray and Cinematic takes 40 with distance attenuation. Soften both at reduced resolution and use scene depth to hide shafts behind nearby objects. Skip the effect on Performance, at night, in severe weather and during survey. Keep the optional switch local to this browser. Check actual frame times on the Lenovo before revisiting the default.
 
-**Next, one at a time**
+**Living vegetation on `codex/living-vegetation`**
 
-6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Backlight leaves and grasses, vary bending by species, move gusts across the canopy and let reeds respond to currents.
+6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Keep the existing camera fade and anchored stems. Use the same air movement in the foreground, distant trees, new growth and reflections.
+
+   1. **Directional wind.** Follow the smoothed wind that drives clouds and rain, including changes between weather fronts.
+   2. **Travelling gusts.** Sweep waves across the grass and canopy in world space. Keep the pattern in place when the camera moves.
+   3. **Species differences.** Give conifers restrained movement, willows flexible hanging tips, alders a lighter flutter and grass a quicker response. Keep roots, bark, logs and dams rigid.
+   4. **Translucency.** Let low sunlight illuminate thin leaves and grasses from behind. Respect shadows, passing clouds, snow and night.
+   5. **Current-responsive reeds.** Bend original and returning bulrushes with the local flow. Relax them when water recedes, a pool calms or ice forms.
+   6. **Weather response.** Strengthen motion ahead of storms and in gusts. Reduce movement under snow and in calm air. Leave tree failure, growth, water and saved weather unchanged.
+
+   **Checks.** Test wind reversals, high and low flows, the same stand at sunrise and at night, a blizzard and a restored bank. Switch presets during play. On Performance keep the main gust, simplify flutter, limit reed sampling and reuse the existing light and shadow passes. Validate on the target Lenovo before claiming the frame rate.
+
+**Still open**
+
+The next visual pass after living vegetation is water and excavation (phase 4), then seasonal detail, surface materials and optics. Follow these with machine traction and recovery, then long-term scoring.
+
 7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
 8. **Cinematic optics** · 7/10 · medium to high. Add restrained glare, rain on cab windows, working wipers, lens droplets, colour grading, optional depth of field and exposure adaptation when entering forest shade.
 
@@ -92,14 +106,15 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 - Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
 - Follow atmospheric improvements 1 and 3 with HDR environment lighting and natural colour grading.
 
-### Phase 4 — Water and excavation realism (planned)
+### Phase 4 — Water and excavation realism (partly in main)
 
-- Add dedicated water normal textures and improve reflections in pools and moving water.
-- Tie spray and foam to waterfalls, drips and splashes to the bucket, and finer soil and mud particles to excavation.
+- In main, reflections clip at each local waterline. Rain impacts, ripples, bucket splashes and residual drips also work. The water still uses a rock normal map.
+- Next, give still ponds smoother reflections, add water-specific ripples, and show directional currents, wakes and small eddies near obstacles. Keep survey markers and the aiming ring out of reflections. Check sunset glare and broken reflection edges on calm water.
+- Carry foam downstream from drops, add localized waterfall spray and improve muddy plumes, fine soil and wet clods around the bucket. Use existing flow and sediment data for these effects.
 
 ### Phase 5 — Living forest atmosphere (in progress)
 
-- Morning mist and drifting dust are in main. Sunbeams are on `codex/forest-sunbeams`. Translucent foliage, drifting pollen and seasonal insects remain ahead.
+- Morning mist, drifting dust, sunbeams and camera foliage fading are in main. Living vegetation follows above. Seasonal particles should extend the existing mosquito and dragonfly displays with pollen, seed drift, airborne autumn leaves and falling clumps of snow.
 - Vary atmospheric effects with the weather and season.
 
 ## Multi-year forest succession in main

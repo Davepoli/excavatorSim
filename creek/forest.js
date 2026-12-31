@@ -929,7 +929,7 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
   const mat=new THREE.MeshLambertMaterial({
     map:foliageMap(),vertexColors:true,side:THREE.DoubleSide,alphaTest:.32
   });
-  const tones=new THREE.Vector4();
+  const tones=new THREE.Vector3();
   mat.shadowSide=THREE.DoubleSide;
   const fadeSamples={value:1};
   if(focus)mat.onBeforeRender=function(renderer){
@@ -945,11 +945,10 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
   mat.customProgramCacheKey=()=>`foliage-${!!focus}-${!!plantDistance}-${!!light}`;
   mat.onBeforeCompile=shader=>{
     if(light)shadeClouds(shader,light);
-    shader.uniforms.seconds=time;
     shader.uniforms.bloom={get value(){return climate?.bloom||0}};
     shader.uniforms.springAtlas={value:blossoms()};
     shader.uniforms.seasonal={get value(){
-      return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0,(climate?.wind||0)+.38*(climate?.approach||0));
+      return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0);
     }};
     if(focus){
       // Dither only the intervening canopy when orbiting through the woods.
@@ -983,19 +982,6 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
         }
       `);
     }
-    shader.vertexShader='uniform float seconds; uniform vec4 seasonal; attribute float breeze;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', `#include <begin_vertex>
-      vec3 at = transformed;
-      #ifdef USE_INSTANCING
-        at = instanceMatrix[3].xyz;
-      #endif
-      float lean=sin(seconds*2.35+at.x*.9+at.z*.53)+.51*sin(seconds*3.25-at.z*.81);
-      #ifdef USE_INSTANCING
-        vec2 tile=floor(vec2(uv.x,1.-uv.y)*4.);
-        float herbId=tile.x+tile.y*4.;
-        if(herbId>=8.&&herbId<=12.)transformed.y*=1.-.57*seasonal.z;
-      #endif
-      transformed.xz+=vec2(.65,.31)*lean*breeze*(1.+2.45*seasonal.w);`);
     if(plantDistance){
       // Each crossed plant consists of four vertices per card. Retain the
       // first silhouette at any distance, even in the overhead survey.
@@ -1012,7 +998,7 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
     }
     // Derive species from the atlas tile. Only broadleaf crowns and
     // undergrowth turn amber. Bark and the evergreen needles stay distinct.
-    shader.fragmentShader='uniform float bloom;uniform sampler2D springAtlas;uniform vec4 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform float bloom;uniform sampler2D springAtlas;uniform vec3 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 tile=floor(vec2(vMapUv.x,1.-vMapUv.y)*4.);
       float species=tile.x+4.*tile.y;
@@ -1045,6 +1031,7 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
       }`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+    light?.vegetation?.apply(shader);
   };
   return mat;
 }
@@ -1179,7 +1166,7 @@ function pioneerCrown(willow,height,seed){
       const leaf=col(willow?0xc1ebc3:0xf4f5a1,random(.78,1.18)*(.72+.42*f));
       const droop=willow&&k<3;
       b.card(2+k%2,base,rad(angle+PI/2,length*.46),
-        rad(angle,length*.53,length*(droop?-.87:.82)),rad(angle,.7,.72),leaf,.062);
+        rad(angle,length*.53,length*(droop?-.87:.82)),rad(angle,.7,.72),leaf,willow?.099:.062);
     }
     limbs.push(b.indices.length);
   }
@@ -1232,12 +1219,13 @@ function pioneerSite(hydro,timber,pond,slot){
   return site;
 }
 
-function makePioneers(hydro,timber,material,add){
+function makePioneers(hydro,timber,material,add,vegetation){
   const trees=new WeakMap(),up=V(0,1,0),direction=V(),retry=new WeakMap();
   function bind(p,index,n){
     const willow=p.slot===0,height=willow?3.77:3.26;
     const mesh=new THREE.Mesh(pioneerCrown(willow,height,4103+index*193+n*79),material);
     add(mesh,willow?'Spring willow':'Spring alder');
+    vegetation?.bind(mesh);
     const t=timber.add({id:'spring'+index+'_'+n,kind:'tree',species:willow?'willow':'alder',
       a:[p.x,p.y,p.z],b:[p.x,p.y+height,p.z],radius:.095});
     // The foundation was sampled when the bank was first colonised. A
@@ -1361,7 +1349,10 @@ export function makeForest(scene,hydro,timberSim,light=null) {
       mesh.setColorAt(i,s.color);
     }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if(herb!==null)herbs.push({mesh,shadows});
+    if(herb!==null){
+      herbs.push({mesh,shadows});
+      light?.vegetation?.bind(mesh,herb===3);
+    }
     if(logged&&herb!==null&&sites.length){
       const update=understory(hydro,sites,mesh,herb,siteRand);
       update();growing.push(update);
@@ -1456,7 +1447,9 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   downed.forEach((s,i)=>bodies.bind('log',i,wood.geometry,s));
   add(wood,'Fallen logs');
   const updateTimber=bodies.finish([fringe,woods,stumpsMesh,wood]);
-  const syncSprings=makePioneers(hydro,timberSim,crowns,add);
+  light?.vegetation?.bind(fringe);
+  light?.vegetation?.bind(woods);
+  const syncSprings=makePioneers(hydro,timberSim,crowns,add,light?.vegetation);
   let last=-1,wide=false;
   return {wildlifeDepth,light,syncSprings,stones,placeStone,setGraphics,pushBrush:brush.pushBrush,brushState:brush.brushState,
     restoreBrush:brush.restoreBrush,update(t,distance=0,surveyHeight=0){
