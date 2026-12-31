@@ -186,7 +186,9 @@ export function buildWorld(scene,renderer,sim){
   river.setAttribute('silt',silt)
   const bloom=new T.BufferAttribute(new Float32Array(N*N),1)
   river.setAttribute('bloom',bloom)
-  land.setAttribute('soil',soil);river.setAttribute('fluid',fluid)
+  land.setAttribute('soil',soil)
+  // Matching triangles share the renderer's signed shoreline depth buffer.
+  land.setAttribute('fluid',fluid);river.setAttribute('fluid',fluid)
   const gp=land.attributes.position,wp=river.attributes.position
   for(let i=0;i<N*N;i++){
     const x=gp.getX(i),z=gp.getZ(i)
@@ -209,8 +211,25 @@ export function buildWorld(scene,renderer,sim){
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
     shadeClouds(shader,light)
-    shader.vertexShader='attribute float shelter;varying float canopyShade;attribute vec2 snow; varying vec2 snowField; attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n canopyShade=shelter;snowField=snow;transformed.y+=snow.x*.062;vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying float canopyShade;varying vec2 snowField;varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
+    const groundFields=`
+      varying float surfaceDepth,canopyShade;
+      varying vec2 snowField;
+      varying vec4 vLayer,vMargin,vSoil;
+      varying vec3 vGround;
+    `
+    shader.vertexShader=groundFields+`
+      attribute float shelter;
+      attribute vec2 snow;
+      attribute vec4 fluid,layer,margin,soil;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      surfaceDepth=fluid.x;
+      canopyShade=shelter;
+      snowField=snow;
+      transformed.y+=snow.x*.062;
+      vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;
+    `)
+    shader.fragmentShader=groundFields+`
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN,contactMap,cracks;
     uniform vec3 tooth;
     uniform float trackGap;
@@ -296,19 +315,25 @@ export function buildWorld(scene,renderer,sim){
     float cover=smoothstep(.012,.71,drift)*(1.-snowField.y*.91*stripe);
     vec3 powderColor=mix(vec3(.48,.63,.79),vec3(.91,.97,1.),clamp(.32+var1*.83+flakes*.52,0.,1.));
     c=mix(c,powderColor,cover);
-    // At an exposed lens, tiny beads collect on the cut face. Their
-    // highlights disappear as the face floods or the seep dries up.
+    // Show seepage only on exposed soil. The stream discards depths below
+    // 3 mm, so finish the fade before even transparent shallows cover a bead.
     vec4 lens=seeps[vGround.z<0.?0:1];
-    if(lens.w>.0 && distance(vGround.xz,lens.xy)<1.12 && vGround.y<lens.z+.055){
-      vec2 uv=vGround.xz*4.8;
+    if(lens.w>0. && surfaceDepth<.003 && distance(vGround.xz,lens.xy)<1.12 && vGround.y<lens.z+.055){
+      // Warp the spacing and leave gaps. Stable world-space seeds keep each
+      // bead anchored as the camera moves, with independent timing and size.
+      vec2 uv=vGround.xz*5.2;
+      uv+=.39*sin(uv.yx*vec2(.88,1.03)+vec2(.7,1.9));
       vec2 cell=floor(uv);
-      float seed=fract(sin(dot(cell,vec2(61.43,5.17)))*781.7);
-      float life=fract(creekTime*(.38+.43*seed)+seed*14.);
-      vec2 bead=fract(uv)-vec2(.27+.5*seed,.45+.21*sin(seed*18.));
+      vec4 seed=fract(cell.xyxy*vec4(.1031,.1030,.0973,.1099));
+      seed+=dot(seed,seed.wzxy+33.33);
+      seed=fract((seed.xxyz+seed.yzzw)*seed.zywx);
+      vec2 bead=fract(uv)-(.135+.73*seed.xy);
+      float life=fract(creekTime*(.32+.41*seed.z)+seed.w);
+      float size=(.025+.087*life)*(.8+.39*seed.w);
+      float shine=(1.-smoothstep(size*.22,size,length(bead)))*smoothstep(.0,.27,life)*(1.-smoothstep(.69,.96,life));
       float edge=1.-smoothstep(.65,1.12,distance(vGround.xz,lens.xy));
-      float size=.026+.11*life;
-      float shine=(1.-smoothstep(size*.22,size,length(bead)))*smoothstep(.0,.27,life)*(1.-smoothstep(.77,1.,life));
-      c+=edge*shine*lens.w*vec3(.48,.73,.77);
+      float exposed=(1.-smoothstep(0.,.003,surfaceDepth))*smoothstep(.28,.46,fract(seed.z*17.));
+      c+=edge*shine*lens.w*exposed*vec3(.48,.73,.77);
     }
     if(clayMap>.5){
       float layerDepth=clamp(vLayer.w,0.,1.);
