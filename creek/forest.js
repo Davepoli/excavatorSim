@@ -931,6 +931,17 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
   });
   const tones=new THREE.Vector4();
   mat.shadowSide=THREE.DoubleSide;
+  const fadeSamples={value:1};
+  if(focus)mat.onBeforeRender=function(renderer){
+    // Recompile only on a change of preset or available hardware coverage.
+    // The single-sample reflection target always uses the binary fade.
+    const coverage=focus.samples>1;
+    if(this.alphaToCoverage!==coverage){
+      this.alphaToCoverage=coverage;
+      this.needsUpdate=true;
+    }
+    fadeSamples.value=coverage&&!renderer.getRenderTarget()?focus.samples:1;
+  };
   mat.customProgramCacheKey=()=>`foliage-${!!focus}-${!!plantDistance}-${!!light}`;
   mat.onBeforeCompile=shader=>{
     if(light)shadeClouds(shader,light);
@@ -944,15 +955,32 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
       // Dither only the intervening canopy when orbiting through the woods.
       shader.uniforms.focusDepth=focus;
       shader.vertexShader='varying vec3 viewPoint;\n'+shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nviewPoint=mvPosition.xyz;');
-      shader.fragmentShader='uniform float focusDepth; varying vec3 viewPoint;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+      shader.uniforms.fadeSamples=fadeSamples;
+      shader.fragmentShader='uniform float focusDepth,fadeSamples; varying vec3 viewPoint;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',`
+        // Keep the original atlas cutout. Only the camera fade uses coverage.
+        if(diffuseColor.a<alphaTest)discard;
+        diffuseColor.a=1.;
         float d=-viewPoint.z;
         // Wildlife is much smaller than the excavator. Clear an aperture up
         // to the animal itself, including low leaves and shoreline grasses.
         float hide=focusDepth<0.?
           (1.-smoothstep(-focusDepth-.12,-focusDepth+.04,d))*(1.-smoothstep(.30,.64,length(viewPoint.xy)/max(1.,d))):
           (1.-smoothstep(focusDepth-5.,focusDepth-1.6,d))*(1.-smoothstep(.38,.67,length(viewPoint.xy)/max(1.,d)));
-        float dith=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
-        if(hide>dith)discard;
+        if(hide>=1.)discard;
+        if(hide>0.){
+          // A stable threshold shared by overlapping leaves keeps the view
+          // open through several trees. No time input or repeating dot rows.
+          vec3 q=fract(floor(gl_FragCoord.xyx)*vec3(.1031,.1030,.0973));
+          q+=dot(q,q.yzx+33.33);
+          float noise=fract((q.x+q.y)*q.z);
+          #ifdef ALPHA_TO_COVERAGE
+            float visible=floor((1.-hide)*fadeSamples+noise);
+            if(visible<.5)discard;
+            diffuseColor.a=visible/fadeSamples;
+          #else
+            if(hide>noise)discard;
+          #endif
+        }
       `);
     }
     shader.vertexShader='uniform float seconds; uniform vec4 seasonal; attribute float breeze;\n'+shader.vertexShader.replace(
@@ -1290,7 +1318,8 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   const items=[],growing=[],herbs=[];
   const plantDistance={value:0},coverMaterial=foliageMaterial(time,wildlifeDepth,hydro.climate,plantDistance,light);
   let fullCover=false;
-  function setGraphics(preset){
+  function setGraphics(preset,samples=1){
+    focus.samples=wildlifeDepth.samples=samples;
     plantDistance.value=preset.plantDistance;
     fullCover=preset.fullCover;
     for(const {mesh,shadows} of herbs)mesh.castShadow=shadows&&preset.plantShadows;

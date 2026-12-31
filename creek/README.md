@@ -158,6 +158,8 @@ Watch from ground level as calm mornings bring mist to wet ground and open water
 
 The three presets share a single directional shadow map and a small contact map under logs, stones and trunks. Performance updates the 256² contact map up to four times per second, High uses 384² at seven updates and Cinematic uses 512² at ten. Tracks and bucket contacts follow each frame. Mist and blowing dust share one draw call, with wider spacing on Performance.
 
+When leaves block the excavator or an animal you are watching, they fade around the subject. **High** and **Cinematic** use the browser’s existing multisample anti-aliasing for a smoother transition. **Performance** uses a lighter fade with fine grain. All presets fall back to that version when multisampling is unavailable. Switch presets during play to compare the same view.
+
 **Sunbeams** are easiest to see from low down, looking towards the sun through gaps in the trees on a misty morning or as clouds clear after rain. The effect fades in strong wind or overcast weather and switches off at night and in survey view. Performance skips the effect entirely. High and Cinematic reuse the sun’s shadow map and trace the light at up to 320 × 180 and 560 × 315 respectively on a 16∶9 screen. Cinematic takes more samples to soften the shafts. Switch **Sunbeams** off in **Pause → Graphics** to keep your other detail settings. Use **Shift + P** to compare frame times from the same viewpoint.
 
 The pixel budgets are for a 16∶9 display. The game keeps the window’s aspect ratio and respects device limits. Camera changes can trigger an earlier reflection update. Shadows and weather particles are visual only. All presets use identical terrain, water flow, snowfall, plant growth, wildlife and excavation rules.

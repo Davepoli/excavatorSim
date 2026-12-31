@@ -28,7 +28,7 @@ import {saveMenu,preview,pendingLoad,readGame,startingLevel,valleySettings,start
 import {buildWorld} from './world.js'
 import {makeFleet} from './fleet.js'
 import {makeRadar,$} from './hud.js'
-import {graphicsMenu} from './graphics.js'
+import {graphicsMenu,foliageSamples} from './graphics.js'
 import {baseRatio,makePerformancePanel} from './performance.js'
 import {makeSound} from './sound.js'
 
@@ -176,7 +176,7 @@ const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vigne
   if(quality!==preset){
     quality=preset
     world.setGraphics(preset)
-    forest.setGraphics(preset)
+    forest.setGraphics(preset,foliageSamples(ctx,preset))
   }
   perf.configure(preset,adaptive)
   layout()

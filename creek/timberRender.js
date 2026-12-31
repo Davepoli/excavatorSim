@@ -55,6 +55,7 @@ export function makeTimberRenderer(meshes,count) {
     // no timber attributes. Keep the shader change local to these batches.
     if(!materials.has(material)){
       const copy=material.clone()
+      copy.onBeforeRender=material.onBeforeRender
       copy.onBeforeCompile=material.onBeforeCompile
       copy.customProgramCacheKey=material.customProgramCacheKey
       materials.set(material,withPoses(copy,texture))

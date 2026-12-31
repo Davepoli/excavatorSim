@@ -17,6 +17,14 @@ export const presets={
   }
 }
 
+// Only query the default framebuffer at startup or a preset change.
+// Performance keeps the single-sample fade even on drivers exposing MSAA.
+export function foliageSamples(gl,preset){
+  if(preset===presets.performance)return 1
+  const samples=gl.getParameter(gl.SAMPLES)
+  return samples>=2?samples:1
+}
+
 const key='blackpine.graphics.v1'
 
 export function defaultPreset(gl){
