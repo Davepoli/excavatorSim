@@ -14,11 +14,11 @@ test('Intel UHD starts on Performance, then a local choice takes precedence',()=
   const store=new Map([['blackpine.save','untouched']])
   const host={localStorage:{getItem:key=>store.get(key),setItem:(k,v)=>store.set(k,v)}}
   const defaults=readGraphics(laptop,host)
-  assert.deepEqual(defaults,{preset:'performance',adaptive:true,vignette:false,daylight:false})
-  // Existing graphics preferences predate the optional daylight control.
+  assert.deepEqual(defaults,{preset:'performance',adaptive:true,vignette:false,daylight:false,sunbeams:true})
+  // Existing graphics preferences predate daylight and sunbeams.
   storeGraphics({preset:'high',adaptive:false,vignette:true},host)
-  assert.deepEqual(readGraphics(laptop,host),{preset:'high',adaptive:false,vignette:true,daylight:false})
-  const choice={preset:'cinematic',adaptive:false,vignette:true,daylight:true}
+  assert.deepEqual(readGraphics(laptop,host),{preset:'high',adaptive:false,vignette:true,daylight:false,sunbeams:true})
+  const choice={preset:'cinematic',adaptive:false,vignette:true,daylight:true,sunbeams:false}
   assert.equal(storeGraphics(choice,host),true)
   assert.deepEqual(readGraphics(laptop,host),choice)
   assert.equal(store.get('blackpine.save'),'untouched')

@@ -1,17 +1,17 @@
 // Display settings live on this device. They never enter a valley snapshot.
 export const presets={
   performance:{
-    name:'Performance',pixels:1280*720,dpr:1.7,lowFps:33,recoverFps:42,
+    name:'Performance',beamWidth:0,pixels:1280*720,dpr:1.7,lowFps:33,recoverFps:42,
     shadowSize:1024,shadowFrames:2,reflectionWidth:320,reflectionFrames:6,
     contacts:256,contactHz:4,mistStep:8,particles:.5,plantDistance:22,plantShadows:false,fullCover:false
   },
   high:{
-    name:'High',pixels:2350000,dpr:1.7,lowFps:48,recoverFps:56,
+    name:'High',beamWidth:320,pixels:2350000,dpr:1.7,lowFps:48,recoverFps:56,
     shadowSize:2048,shadowFrames:1,reflectionWidth:640,reflectionFrames:4,
     contacts:384,contactHz:7,mistStep:6,particles:1,plantDistance:0,plantShadows:true,fullCover:false
   },
   cinematic:{
-    name:'Cinematic',pixels:2560*1440,dpr:2,lowFps:48,recoverFps:56,
+    name:'Cinematic',beamWidth:560,pixels:2560*1440,dpr:2,lowFps:48,recoverFps:56,
     shadowSize:3072,shadowFrames:1,reflectionWidth:960,reflectionFrames:2,
     contacts:512,contactHz:10,mistStep:5,particles:1,plantDistance:0,plantShadows:true,fullCover:true
   }
@@ -35,7 +35,7 @@ export function readGraphics(gl,host=window){
   try{saved=JSON.parse(host.localStorage.getItem(key))}catch{}
   const preset=typeof saved?.preset==='string'&&Object.hasOwn(presets,saved.preset)
     ?saved.preset:defaultPreset(gl)
-  return {preset,adaptive:saved?.adaptive!==false,vignette:saved?.vignette===true,daylight:saved?.daylight===true}
+  return {preset,adaptive:saved?.adaptive!==false,vignette:saved?.vignette===true,daylight:saved?.daylight===true,sunbeams:saved?.sunbeams!==false}
 }
 
 export function storeGraphics(settings,host=window){
@@ -66,13 +66,14 @@ export function graphicsMenu(gl,root,perf,onApply){
   const adaptive=root.querySelector('#adaptive')
   const vignette=root.querySelector('#vignette')
   const daylight=root.querySelector('#daylight')
+  const sunbeams=root.querySelector('#sunbeams')
   const diagnostics=root.querySelector('#diagnostics')
   const note=root.querySelector('#graphicsNote')
   let pending=true,temporary=false
   function apply(){
     if(!pending)return
     pending=false
-    onApply(presets[selection.preset],selection.adaptive,selection.vignette,selection.daylight)
+    onApply(presets[selection.preset],selection.adaptive,selection.vignette,selection.daylight,selection.sunbeams)
   }
   function show(){
     for(const radio of radios)radio.checked=radio.value===selection.preset
@@ -80,6 +81,8 @@ export function graphicsMenu(gl,root,perf,onApply){
     adaptive.checked=!perf.fixed&&selection.adaptive
     vignette.checked=selection.vignette
     daylight.checked=selection.daylight
+    sunbeams.disabled=!presets[selection.preset].beamWidth
+    sunbeams.checked=!sunbeams.disabled&&selection.sunbeams
     diagnostics.checked=perf.visible
     note.textContent=temporary?'Browser storage is unavailable. Changes last until reload.':
       perf.fixed?'The fixed URL option locks the drawing resolution.':''
@@ -94,6 +97,7 @@ export function graphicsMenu(gl,root,perf,onApply){
     if(input===adaptive)selection.adaptive=input.checked
     if(input===vignette)selection.vignette=input.checked
     if(input===daylight)selection.daylight=input.checked
+    if(input===sunbeams)selection.sunbeams=input.checked
     pending=true
     temporary=!storeGraphics(selection)
     show()

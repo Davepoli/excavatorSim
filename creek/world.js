@@ -1,4 +1,5 @@
 import {valleyLight,shadeClouds} from './valleyLight.js'
+import {makeSunbeams} from './sunbeams.js'
 import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
@@ -67,6 +68,7 @@ export function buildWorld(scene,renderer,sim){
   scene.add(streaks)
   const sun=new T.DirectionalLight(0xffedce,3.5)
   const light=valleyLight(scene,sim,sun,ambient)
+  const beams=makeSunbeams(sun,sim.climate,light)
   const air=atmosphere(scene,sim,clock,light)
   let showHeat=true
   sun.castShadow=true
@@ -545,7 +547,7 @@ export function buildWorld(scene,renderer,sim){
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }
-  return {ground,stream,sync,light,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,light,beams,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

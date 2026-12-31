@@ -169,8 +169,9 @@ const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
 const perf=makePerformancePanel($('performance'),canvas,location.search)
 let quality
-const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette,daylight)=>{
+const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette,daylight,sunbeams)=>{
   world.light.daylight=daylight
+  world.beams.configure(sunbeams?preset.beamWidth:0)
   $('hud').classList.toggle('lensShade',vignette)
   if(quality!==preset){
     quality=preset
@@ -966,6 +967,7 @@ function step(now){
     refresh||frame%quality.reflectionFrames===0,surveying?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)
+  world.beams.draw(renderer,camera,surveying)
   if(!ready){$('loading').remove();ready=true}
   if(!won&&score.percent===100&&!op.task){won=true;hud();panel('won')}
 }

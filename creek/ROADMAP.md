@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2 and atmosphere improvements 1–3 in main | High |
+| 8 | Visual realism and performance | Phases 1 and 2 and atmosphere improvements 1–4 in main, sunbeams on the feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -73,13 +73,16 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 - Time the existing wetland mist to local sunrise and let warmth, wind and dry weather disperse it. Use the same light cycle for animal activity and calls. Graphics preferences stay local to the display.
 - Preserve the old clock reading and queued weather on first load. The forecast shows time to the next light change at the current speed.
 
-**Implemented on `codex/rain-and-bucket-effects`**
+**Weather atmosphere in main**
 
 4. **Dynamic weather atmosphere** · 9/10 · medium. An approaching storm brings a low cloud bank, gusts and a distant roll of thunder. Wind drives rain across the valley, heavy rain reduces visibility and drops hit the soil, pond surface and cab roof. Wet paint, damp ground, mist and canopy drips linger after rain. Drought adds subtle ground shimmer on High and Cinematic. Blizzards retain windblown snow, with mist and drips at thaw. These visual effects do not add water to the simulation. Performance uses fewer impact points and skips the shimmer.
 
+**Implemented on `codex/forest-sunbeams`**
+
+5. **Sunbeams through trees** · 9/10 · GPU cost varies by preset. Trace morning and post-rain light through the existing directional shadow map. High takes 16 samples per ray and Cinematic takes 40 with distance attenuation. Soften both at reduced resolution and use scene depth to hide shafts behind nearby objects. Skip the effect on Performance, at night, in severe weather and during survey. Keep the optional switch local to this browser. Check actual frame times on the Lenovo before revisiting the default.
+
 **Next, one at a time**
 
-5. **Sunbeams through trees** · 9/10 · high. Let shafts move through morning mist and appear after rain or a break in the clouds. Reserve volumetric scattering for Cinematic, approximate it on High and leave it off on Performance.
 6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Backlight leaves and grasses, vary bending by species, move gusts across the canopy and let reeds respond to currents.
 7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
 8. **Cinematic optics** · 7/10 · medium to high. Add restrained glare, rain on cab windows, working wipers, lens droplets, colour grading, optional depth of field and exposure adaptation when entering forest shade.
@@ -94,9 +97,9 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 - Add dedicated water normal textures and improve reflections in pools and moving water.
 - Tie spray and foam to waterfalls, drips and splashes to the bucket, and finer soil and mud particles to excavation.
 
-### Phase 5 — Living forest atmosphere (first mist pass in progress)
+### Phase 5 — Living forest atmosphere (in progress)
 
-- Add translucent foliage, volumetric sunbeams, better morning mist and drifting pollen and insects.
+- Morning mist and drifting dust are in main. Sunbeams are on `codex/forest-sunbeams`. Translucent foliage, drifting pollen and seasonal insects remain ahead.
 - Vary atmospheric effects with the weather and season.
 
 ## Multi-year forest succession in main

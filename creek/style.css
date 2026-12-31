@@ -599,11 +599,14 @@ nav{scale:.66}
 #graphicsOptions input[role=switch]:checked{background:var(--amber);border-color:var(--amber)}
 #graphicsOptions input[role=switch]:checked:before{background:#1b2824;transform:translateX(15px)}
 #graphicsOptions label:has(:disabled){opacity:.65;cursor:default}
+#graphicsNote:empty{display:none}
 #graphicsNote:not(:empty){display:block;color:#ffd47d;margin-top:8px;line-height:1.45}
 @media(max-height:760px),(max-width:480px){
   #panel:has(#graphicsOptions:not([hidden])){padding:16px 18px}
   #graphicsOptions div label{padding:8px 10px;gap:9px}
-  #graphicsOptions>label{padding:7px 0}
+  #panel:has(#graphicsOptions:not([hidden])) #summary{margin-bottom:10px}
+  #panel:has(#graphicsOptions:not([hidden])) #menu{margin-top:12px}
+  #graphicsOptions>label{padding:5px 0}
   #graphicsOptions [role=radiogroup]{margin-bottom:6px}
   #menu:has(#graphics:not([hidden])) button{padding:10px 4px}
 }
