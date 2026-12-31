@@ -3,7 +3,7 @@ import {makeSunbeams} from './sunbeams.js'
 import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
-import {makeWaterlineClip,surfaceLayer} from './waterline.js'
+import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
 import {makeWaterMotion} from './waterMotion.js'
 import {rippleMap,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
@@ -528,16 +528,7 @@ export function buildWorld(scene,renderer,sim){
     streaks.visible=!surveying&&rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
     if(!refresh)return
-    // Anchor the local reflection to nearby water, including perched ponds.
-    const z=T.MathUtils.clamp(focus.z,-edge,edge)
-    let h=sim.ground(channel(z),z)+sim.depth(channel(z),z)
-    let nearest=Infinity
-    for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){
-      const d=i*i+j*j
-      if(d>=nearest)continue
-      const x=focus.x+i,y=z+j,depth=sim.depth(x,y)
-      if(depth>.045){h=sim.ground(x,y)+depth;nearest=d}
-    }
+    const h=reflectionLevel(sim,focus)
     mirrorLevel.value=h
     mirror.copy(camera);mirror.layers.disable(surfaceLayer);mirror.position.y=2*h-camera.position.y
     const dir=camera.getWorldDirection(new V());dir.y*=-1

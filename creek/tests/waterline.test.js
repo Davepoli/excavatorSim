@@ -1,9 +1,73 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {N,S} from '../hydro.js'
+import {N,S,sample} from '../hydro.js'
 import {makeTimberRenderer} from '../timberRender.js'
-import {makeWaterlineClip} from '../waterline.js'
+import {makeWaterlineClip,reflectionLevel} from '../waterline.js'
+
+function valley(){
+  const bed=new Float32Array(N*N),water=new Float32Array(N*N)
+  return {bed,water,ground:(x,z)=>sample(bed,x,z),depth:(x,z)=>sample(water,x,z)}
+}
+
+test('driving across a dam blends two pond levels smoothly in either direction',()=>{
+  const sim=valley(),mid=(N-1)/2
+  for(let k=0;k<N*N;k++){
+    const x=k%N-mid
+    if(Math.abs(x)<2)continue
+    sim.water[k]=.5
+    sim.bed[k]=x<0?-.75:.25
+  }
+  const bed=sim.bed.slice(),water=sim.water.slice()
+  const at=x=>reflectionLevel(sim,{x,z:.13})
+  assert.ok(Math.abs(at(0)-.25)<1e-8)
+  const forward=Array.from({length:1201},(_,i)=>at((i-600)/100))
+  assert.ok(Math.abs(forward[0]+.25)<1e-8)
+  assert.ok(Math.abs(forward.at(-1)-.75)<1e-8)
+  for(let i=forward.length-1;i>0;i--){
+    assert.equal(at((i-600)/100),forward[i])
+    const step=forward[i]-forward[i-1]
+    assert.ok(step>=-1e-8&&step<.01)
+  }
+  assert.deepEqual(sim.bed,bed)
+  assert.deepEqual(sim.water,water)
+})
+
+test('the mirror follows a perched pond from dry ground and eases back as it drains',()=>{
+  const sim=valley(),mid=(N-1)/2
+  const focus={x:24,z:0}
+  const k=mid*N+mid+focus.x/S
+  sim.bed[k]=2
+  sim.water[k]=.5
+  assert.equal(reflectionLevel(sim,focus),2.5)
+  let previous=0
+  for(let i=0;i<=200;i++){
+    sim.water[k]=i*.001
+    const h=reflectionLevel(sim,focus)
+    assert.ok(h>=previous&&h-previous<.04)
+    if(i<=3)assert.ok(h<1e-8)
+    previous=h
+  }
+  // An isolated pond beyond the near radius still influences the mirror.
+  for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
+    sim.bed[k+j*N+i]=2
+    sim.water[k+j*N+i]=.5
+  }
+  assert.ok(Math.abs(reflectionLevel(sim,{x:30,z:0})-2.5)<1e-8)
+  assert.equal(reflectionLevel(sim,{x:40,z:0}),0)
+})
+
+test('mirror sampling stays inside the valley and ignores films on high banks',()=>{
+  const sim=valley()
+  sim.bed.fill(-1)
+  sim.water.fill(.5)
+  for(const x of [-60,60])for(const z of [-60,60])
+    assert.equal(reflectionLevel(sim,{x,z}),-.5)
+  const mid=(N*N-1)/2
+  sim.bed[mid]=6
+  sim.water[mid]=.004
+  assert.ok(Math.abs(reflectionLevel(sim,{x:0,z:0})+.5)<.0001)
+})
 
 function setup(){
   const span=(N-1)*S

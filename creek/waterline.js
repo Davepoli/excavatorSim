@@ -1,9 +1,49 @@
 import * as T from 'three'
-import {N,S} from './hydro.js'
+import {N,S,channel} from './hydro.js'
 
 // HUD geometry and effects already drawn on the water belong only to
 // the player's view. The reflected camera disables this one layer.
 export const surfaceLayer=1
+
+// Blend fixed water samples around the focus. Moving over a dam changes
+// their weights continuously, even as cells enter or leave the circle.
+const half=(N-1)/2,nearRadius=5.5/S,bankRadius=10/S
+export function reflectionLevel(sim,focus){
+  const u=T.MathUtils.clamp(focus.x/S+half,0,N-1)
+  const v=T.MathUtils.clamp(focus.z/S+half,0,N-1)
+  return sampleLevel(sim,u,v,nearRadius)
+}
+
+function sampleLevel(sim,u,v,radius){
+  const {bed,water}=sim
+  const left=Math.max(0,Math.ceil(u-radius)),right=Math.min(N-1,u+radius)
+  const top=Math.max(0,Math.ceil(v-radius)),bottom=Math.min(N-1,v+radius)
+  let sum=0,weight=0
+  for(let j=top;j<=bottom;j++){
+    const dz2=(v-j)**2
+    for(let i=left;i<=right;i++){
+      const k=j*N+i,d=water[k]
+      if(d<=.003)continue
+      const r=1-((u-i)**2+dz2)/(radius*radius)
+      if(r<=0)continue
+      // A thin film on a high bank should have little say in the mirror.
+      const w=r*r*r*T.MathUtils.smoothstep(d,.003,.18)
+      sum+=w*(bed[k]+d)
+      weight+=w
+    }
+  }
+  if(weight>=1)return sum/weight
+  // On dry banks widen the search once, then fall back to the channel.
+  // Crossfade while the last sample dries or moves out of range.
+  const z=(v-half)*S
+  const fallback=radius===nearRadius?sampleLevel(sim,u,v,bankRadius):channelLevel(sim,z)
+  return weight>0?T.MathUtils.lerp(fallback,sum/weight,T.MathUtils.smoothstep(weight,0,1)):fallback
+}
+
+function channelLevel(sim,z){
+  const x=channel(z)
+  return sim.ground(x,z)+sim.depth(x,z)
+}
 
 // The mirror still uses one camera, but the valley has many different
 // water levels. Sample the same two triangles per cell as PlaneGeometry,
