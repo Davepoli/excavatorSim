@@ -23,6 +23,7 @@
 <symbol id="time" viewBox="0 0 24 24"><path d="M2 5v14l9-7ZM12 5v14l9-7Z" stroke="none" fill="currentColor"/></symbol>
 <symbol id="digger" viewBox="0 0 42 27"><path d="M4 21h17a2.5 2.5 0 0 1 0 5H4a2.5 2.5 0 0 1 0-5M2 19v-7h9V6h7l4 6v7Zm20-6L31 2l6 3 2 14M37 18l-6 4q6 5 10 1l-2-5ZM12 12h9M4 23.5h17" stroke-width="2.1"/></symbol>
 <symbol id="bucket" viewBox="0 0 24 24"><path d="M2 18Q15 23 19 14l2-8-7-2-2 8-10 6Z"/><circle cx="16.8" cy="8" r="1.25"/></symbol>
+<symbol id="lens" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M21.54 9H10.27M19.36 18.77 13.73 9M9.82 21.76 15.46 12M2.46 15h11.27M4.64 5.23 10.27 15M14.18 2.24 8.54 12"/></symbol>
 <symbol id="speedGauge" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 15l5-7"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
 <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V4q4-3 8-1t8 0v11q-5 2-8 0t-8 0"/></symbol>
@@ -210,6 +211,17 @@
 <h2 id="heading">Simulation paused</h2>
 <p id="summary"></p>
 <div id="details"></div>
+<section id="graphicsOptions" hidden aria-label="Graphics settings">
+  <div role="radiogroup" aria-label="Quality preset">
+    <label><svg aria-hidden="true"><use href="#speedGauge"/></svg><span><strong>Performance</strong>720p · Optimized for integrated graphics</span><input type="radio" name="quality" value="performance" aria-label="Performance"></label>
+    <label><svg aria-hidden="true"><use href="#tree"/></svg><span><strong>High</strong>Detailed shadows and water reflections</span><input type="radio" name="quality" value="high" aria-label="High"></label>
+    <label><svg aria-hidden="true"><use href="#lens"/></svg><span><strong>Cinematic</strong>1440p · Full vegetation detail</span><input type="radio" name="quality" value="cinematic" aria-label="Cinematic"></label>
+  </div>
+  <label><span><strong>Automatic resolution</strong>Adjust sharpness to keep motion smooth</span><input type="checkbox" id="adaptive" role="switch" aria-label="Automatic resolution"></label>
+  <label><span><strong>Lens vignette</strong>Gently darken the edges of the view</span><input type="checkbox" id="vignette" role="switch" aria-label="Lens vignette"></label>
+  <label><span><strong>Performance readings</strong>Frame rate and timing · Shift + P</span><input type="checkbox" id="diagnostics" role="switch" aria-label="Performance readings"></label>
+  <small id="graphicsNote" role="status"></small>
+</section>
 <div id="fleet" hidden>
 <button value="compact"><svg><use href="#digger"/></svg><span><strong>CAT 308 <b>Compact</b></strong>0.35 m³ bucket · 6 m reach<small>Grade pond edges, push logs, uproot stumps and build small dams with the front blade.</small></span></button>
 <button value="standard"><svg><use href="#digger"/></svg><span><strong>CAT 330F <b>Heavy</b></strong>2.0 m³ bucket · 9.5 m reach<small>Dig deep basins, build embankments and use the five-load dam guide.</small></span></button>
@@ -220,7 +232,7 @@
   <label><input type="radio" name="level" value="logged"><span><strong>Logged Valley <b>Hard</b></strong>Reopen dry tributaries or flood low ground on either bank. Help the logged hillsides recover.</span></label>
   <label><input type="radio" name="level" value="classic"><span><strong>Forest Creek <b>Classic</b></strong>Build in the original forest with low banks, quicker growth and an eagle overhead.</span></label>
 </fieldset>
-<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">New game</button></div>
+<div id="menu"><button id="resume" class="primary">Resume</button><button id="controls">Controls</button><button id="graphics">Graphics</button><button id="save">Save</button><button id="restore">Load</button><button id="reset">New game</button></div>
 <div id="savePanel" hidden>
   <form id="saveForm">
     <label for="saveName">Save name</label>

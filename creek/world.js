@@ -1,4 +1,5 @@
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
+import {setRenderDetail} from './graphics.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -429,6 +430,9 @@ export function buildWorld(scene,renderer,sim){
     bloom.needsUpdate=silt.needsUpdate=wp.needsUpdate=fluid.needsUpdate=soil.needsUpdate=true
   }
   sync()
+  function setGraphics(preset){
+    setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
+  }
   function reflect(camera,t,root,yaw,refresh,focus){
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
     const c=sim.climate
@@ -467,7 +471,7 @@ export function buildWorld(scene,renderer,sim){
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }
-  return {ground,stream,sync,reflect,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

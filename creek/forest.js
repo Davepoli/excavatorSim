@@ -908,7 +908,7 @@ function blossoms(){
   return springAtlas;
 }
 
-export function foliageMaterial(time, focus=null, climate=null) {
+export function foliageMaterial(time, focus=null, climate=null, plantDistance=null) {
   const mat=new THREE.MeshLambertMaterial({
     map:foliageMap(),vertexColors:true,side:THREE.DoubleSide,alphaTest:.32
   });
@@ -949,6 +949,20 @@ export function foliageMaterial(time, focus=null, climate=null) {
         if(herbId>=8.&&herbId<=12.)transformed.y*=1.-.57*seasonal.z;
       #endif
       transformed.xz+=vec2(.65,.31)*lean*breeze*(1.+2.45*seasonal.w);`);
+    if(plantDistance){
+      // Each crossed plant consists of four vertices per card. Retain the
+      // first silhouette at any distance, even in the overhead survey.
+      shader.uniforms.plantDistance=plantDistance;
+      shader.vertexShader='uniform float plantDistance;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>',`
+        #ifdef USE_INSTANCING
+          if(plantDistance>0. && gl_VertexID>=4){
+            float d=distance(instanceMatrix[3].xyz,cameraPosition);
+            transformed*=1.-smoothstep(plantDistance,plantDistance+12.,d);
+          }
+        #endif
+        #include <project_vertex>`);
+    }
     // Derive species from the atlas tile. Only broadleaf crowns and
     // undergrowth turn amber. Bark and the evergreen needles stay distinct.
     shader.fragmentShader='uniform float bloom;uniform sampler2D springAtlas;uniform vec4 seasonal;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -985,7 +999,7 @@ export function foliageMaterial(time, focus=null, climate=null) {
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  mat.customProgramCacheKey=()=>focus?"treeMask":"foliage";
+  mat.customProgramCacheKey=()=>plantDistance?'groundCover':focus?"treeMask":"foliage";
   return mat;
 }
 
@@ -1256,6 +1270,13 @@ export function makeForest(scene,hydro,timberSim) {
   const logged=hydro.logged===true, siteRand=rng(62149);
   if(logged&&hydro.initialWater)original.water=hydro.initialWater;
   const items=[],growing=[],herbs=[];
+  const plantDistance={value:0},coverMaterial=foliageMaterial(time,wildlifeDepth,hydro.climate,plantDistance);
+  let fullCover=false;
+  function setGraphics(preset){
+    plantDistance.value=preset.plantDistance;
+    fullCover=preset.fullCover;
+    for(const {mesh,shadows} of herbs)mesh.castShadow=shadows&&preset.plantShadows;
+  }
   function add(mesh,name,shadows=true){
     mesh.castShadow=shadows;
     mesh.receiveShadow=true;
@@ -1293,6 +1314,7 @@ export function makeForest(scene,hydro,timberSim) {
       mesh.setColorAt(i,s.color);
     }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if(herb!==null)herbs.push({mesh,shadows});
     if(logged&&herb!==null&&sites.length){
       const update=understory(hydro,sites,mesh,herb,siteRand);
       update();growing.push(update);
@@ -1308,8 +1330,7 @@ export function makeForest(scene,hydro,timberSim) {
       batch.card(i===5?2+k%2:i+8,V(),rad(a,.5),rad(a+PI/2,.13,1),rad(a+PI/2,.35,1),col(0xffffff),.078);
     }
     const geometry=batch.build();
-    herbs.push(geometry);
-    scatter(geometry,material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
+    scatter(geometry,coverMaterial,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
   }
   const stone=new THREE.IcosahedronGeometry(1,0);
   const rockColor=[],pos=stone.attributes.position;
@@ -1386,7 +1407,7 @@ export function makeForest(scene,hydro,timberSim) {
   const updateTimber=bodies.finish([fringe,woods,stumpsMesh,wood]);
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1,wide=false;
-  return {wildlifeDepth,syncSprings,stones,placeStone,pushBrush:brush.pushBrush,brushState:brush.brushState,
+  return {wildlifeDepth,syncSprings,stones,placeStone,setGraphics,pushBrush:brush.pushBrush,brushState:brush.brushState,
     restoreBrush:brush.restoreBrush,update(t,distance=0,surveyHeight=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
@@ -1394,9 +1415,13 @@ export function makeForest(scene,hydro,timberSim) {
     updateTimber();
     // At overview scale each herb spans just a few pixels. Draw one fewer
     // crossed plane per plant, keeping every site, colour and growth update.
-    if(wide?surveyHeight<48:surveyHeight>55){
-      wide=!wide;
-      for(const g of herbs)g.setDrawRange(0,g.index.count-(wide?6:0));
+    const reduce=!fullCover&&surveyHeight>(wide?48:55);
+    if(wide!==reduce){
+      wide=reduce;
+      for(const {mesh} of herbs){
+        const g=mesh.geometry;
+        g.setDrawRange(0,g.index.count-(wide?6:0));
+      }
     }
     syncSprings();
     if(t-last<.18 && t>=last)return;

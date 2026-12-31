@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Scene } from 'three'
 import { Hydro, N, S } from '../hydro.js'
+import { presets } from '../graphics.js'
 import { Timber } from '../timber.js'
 import { makeForest, forestCover } from '../forest.js'
 import { tributaryZ } from '../tributaries.js'
@@ -295,6 +296,16 @@ test('wide survey trims crossed plant cards without dropping sites or changing t
   assert.equal(grass.geometry.drawRange.count,6)
   forest.update(1,0,40)
   assert.equal(grass.geometry.drawRange.count,12)
-  assert.equal(grass.count,sites)
-  assert.deepEqual(timber.state(),saved)
+  const ferns=scene.getObjectByName('Ferns')
+  const matrices=ferns.instanceMatrix.array.slice()
+  for(const p of [presets.performance,presets.cinematic,presets.high]){
+    forest.setGraphics(p)
+    forest.update(1,0,85)
+    assert.equal(ferns.castShadow,p!==presets.performance)
+    assert.equal(grass.castShadow,false)
+    assert.equal(grass.geometry.drawRange.count,p===presets.cinematic?12:6)
+    assert.equal(grass.count,sites)
+    assert.deepEqual(ferns.instanceMatrix.array,matrices)
+    assert.deepEqual(timber.state(),saved)
+  }
 })

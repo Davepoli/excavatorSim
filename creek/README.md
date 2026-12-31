@@ -120,13 +120,27 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | − / + or X / 1 | Slow down / speed up / normal speed |
 | M | Toggle game sound |
 | Shift + P | Toggle performance readings (hidden by default) |
-| ? / Esc or P | Controls / pause menu with save, load and difficulty selection |
+| ? / Esc or P | Controls / pause menu with graphics, saves and difficulty selection |
+
+### Choosing graphics quality
+
+Open **Pause → Graphics**, pick a preset and choose **Resume**. You can switch while digging or carrying timber. The same choice applies to new and existing valleys in this browser. Graphics preferences use local browser storage and stay separate from the save files. If storage is blocked, the choice lasts until you reload.
+
+| Preset | 3D pixel budget | Shadow map | Water reflection | Ground cover and weather |
+|---|---|---|---|---|
+| Performance | 1280 × 720 | 1024², every other frame | 320 × 192 every 6 frames | Simpler distant plants, half the rain and snow particles |
+| High | 2.35 million pixels | 2048², every frame | 640 × 384 every 4 frames | Full nearby detail and weather, lighter overview |
+| Cinematic | 2560 × 1440 | 3072², every frame | 960 × 576 every 2 frames | Full plant detail in overview and full weather |
+
+The pixel budgets are for a 16∶9 display. The game keeps the window’s aspect ratio and respects device limits. Camera changes can trigger an earlier reflection update. Shadows and weather particles are visual only. All presets use identical terrain, water flow, snowfall, plant growth, wildlife and excavation rules.
+
+For an **Intel UHD laptop with a Core i7 and 12 GB of RAM**, start with **Performance** and **Automatic resolution** enabled. The design target is 30–40 FPS at 1×. Recognized Intel UHD and HD graphics start on Performance. Other or unidentified graphics start on High. A saved preference takes priority. The optional **Lens vignette** shades the edges of the scene without moving the camera or aim point.
 
 ### Checking performance
 
 Press **Shift + P** to show or hide the readings. FPS and the 95th percentile frame time (p95) describe the last second of play. A lower p95 means fewer long frames. Water step and Forest sync show average CPU milliseconds per displayed frame, including frames with no water step. GPU drawing time is excluded from those two readings.
 
-The percentage shows the 3D drawing scale relative to the normal resolution cap. Sustained slow rendering can reduce each dimension to 92%, 84% or 76%. A steady recovery brings detail back gradually. Controls, text, simulation grids and physics use their usual resolution and timing. For a fixed-resolution comparison, add `&fixed` to an existing query, for example `/?expert&compact&fixed&perf`. The `perf` option starts with the readings visible.
+The percentage shows the 3D drawing scale relative to the selected preset’s cap. With automatic resolution enabled, Performance steps down below 33 FPS and recovers above 42 FPS. High and Cinematic use 48 and 56 FPS. Sustained slow rendering can reduce each dimension to 92%, 84% or 76%. A steady recovery brings detail back gradually. Controls, text, simulation grids and physics use their usual resolution and timing. For a fixed-resolution comparison, add `&fixed` to an existing query, for example `/?expert&compact&fixed&perf`. The `perf` option starts with the readings visible. The readings switch is temporary.
 
 ### Using the CAT 308 front blade
 

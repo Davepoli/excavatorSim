@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phase 1 on `codex/performance-optimization` | High |
+| 8 | Visual realism and performance | Phases 1 and 2 on `codex/performance-optimization` | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -21,7 +21,7 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 
 ## Visual realism and performance
 
-Keep the existing WebGL renderer. Aim for 60 FPS during normal play, with 45 FPS as a practical lower target on the test machine. Measure a mature, restored High Valley as well as a fresh clearing. Check digging, cab and survey views, winter, and accelerated time. Compare like-for-like frame times with resolution held constant before evaluating automatic scaling.
+Keep the existing WebGL renderer. On High, aim for 60 FPS during normal play, with 45 FPS as a practical lower target on the test machine. Measure a mature, restored High Valley as well as a fresh clearing. Check digging, cab and survey views, winter, and accelerated time. Compare like-for-like frame times with resolution held constant before evaluating automatic scaling.
 
 All five phases are visual. Graphics quality must leave the simulation clock, water solver, erosion, collisions, wildlife, forest succession and save format alone. Load existing saves and compare identical input sequences against the previous build.
 
@@ -33,25 +33,28 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 - Adapt the 3D drawing resolution gradually under sustained load. Keep the interface sharp and restore detail when there is headroom.
 - Offer optional frame time, resolution and CPU diagnostics. Leave them hidden during normal play.
 
-### Phase 2 — Materials and lighting (planned)
+### Phase 2 — Graphics presets (current branch, moved up from Phase 5)
+
+- Use a Lenovo IdeaPad with Core i7, integrated Intel UHD Graphics and 12 GB of shared system RAM as the minimum hardware target. Aim for 30–40 FPS at 1× with Performance at 1280 × 720. Validate on the laptop in a mature valley, during excavation and during a blizzard before treating the target as met.
+- Start recognized Intel UHD and HD graphics on Performance. Let the player override the choice in **Pause → Graphics**. Keep the preference in this browser, separate from saved valleys.
+- Offer Performance, High and Cinematic. Scale 3D resolution, shadow detail and refresh rate, reflections, distant ground cover and weather particles. Leave the interface, nearby tools, terrain and all interactive objects intact.
+- Allow automatic resolution adjustment and an optional lens vignette. Keep the camera and pointer aligned at every scale.
+- Compare each preset and mid-session switches against the same saved valley and inputs. Give future effects a low-cost path on Performance.
+
+### Phase 3 — Materials and lighting (planned)
 
 - Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
 - Introduce HDR environment lighting, dynamic sunlight and shadows, ambient occlusion and natural colour grading.
 
-### Phase 3 — Water and excavation realism (planned)
+### Phase 4 — Water and excavation realism (planned)
 
 - Add dedicated water normal textures and improve reflections in pools and moving water.
 - Tie spray and foam to waterfalls, drips and splashes to the bucket, and finer soil and mud particles to excavation.
 
-### Phase 4 — Living forest atmosphere (planned)
+### Phase 5 — Living forest atmosphere (planned)
 
 - Add translucent foliage, volumetric sunbeams, better morning mist and drifting pollen and insects.
 - Vary atmospheric effects with the weather and season.
-
-### Phase 5 — Graphics settings (planned)
-
-- Offer Performance, High and Cinematic presets, automatic adjustment to available performance and optional cinematic camera effects.
-- Check every preset against the same saved valley and inputs.
 
 ## Multi-year forest succession in main
 

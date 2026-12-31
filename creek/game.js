@@ -28,6 +28,7 @@ import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,saveLevel
 import {buildWorld} from './world.js'
 import {makeFleet} from './fleet.js'
 import {makeRadar,$} from './hud.js'
+import {graphicsMenu} from './graphics.js'
 import {baseRatio,makePerformancePanel} from './performance.js'
 import {makeSound} from './sound.js'
 
@@ -150,13 +151,24 @@ function returnToDam(){
 const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
 const perf=makePerformancePanel($('performance'),canvas,location.search)
+let quality
+const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette)=>{
+  $('hud').classList.toggle('lensShade',vignette)
+  if(quality!==preset){
+    quality=preset
+    world.setGraphics(preset)
+    forest.setGraphics(preset)
+  }
+  perf.configure(preset,adaptive)
+  layout()
+})
 function layout(){
   perf.reset()
-  renderer.setPixelRatio(baseRatio(innerWidth,innerHeight,window.devicePixelRatio)*perf.scale)
+  renderer.setPixelRatio(baseRatio(innerWidth,innerHeight,window.devicePixelRatio,quality)*perf.scale)
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=size()
   refresh=true
 }
-layout();addEventListener('resize',layout)
+graphics.apply();addEventListener('resize',layout)
 let contours=true,clayMap=false
 function showClay(enabled){
   clayMap=enabled
@@ -608,10 +620,12 @@ $('machine').onclick=equipment
 machineHUD()
 function panel(page='pause'){
   paused=true;keys.clear();sound.pause(true)
-  const weather=page==='weather'
-  const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment||weather
-  $('heading').textContent=weather?sim.climate.season+' · '+sim.climate.condition:equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
-  $('summary').textContent=weather?'':equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
+  const weather=page==='weather',display=page==='graphics'
+  $('graphicsOptions').hidden=!display
+  if(display)graphics.show()
+  const help=page==='help',reset=page==='reset',success=page==='won',streams=page==='springs',equipment=page==='fleet',subpage=help||reset||streams||equipment||weather||display
+  $('heading').textContent=display?'Graphics':weather?sim.climate.season+' · '+sim.climate.condition:equipment?'Choose excavator':streams?'Hillside springs':help?'Operator controls':reset?'Choose difficulty':success?'Valley restored':'Restoration · '+score.percent+'%'
+  $('summary').textContent=display?'Applies to all valleys in this browser when you resume.':weather?'':equipment?'Switch at your current position with the machine stopped and the bucket empty. Your earthworks and wildlife stay in place.':streams?'Two dry streams once fed this creek. Follow the west bank to either spring, or build dams with the flow you have. The north spring feeds the whole valley. The south spring feeds the lower creek.':
     help?'Auto scoops water or soil. Choose Soil to dig underwater. Use 6 to find clay. Press 5 with soil loaded to spread it. Overlap passes, then compact the lining with tracks or Grade. In Timber mode click a tree to fell it, click the trunk to lift it, then click the ground to place it. Select Beavers to inspect the family, then Find lodge to see its entrance.':
     reset?'Starting a new game replaces unsaved progress. Your named saves stay available.':
     success?'Your floodplain supports new trees, bank flowers and reeds. Ducks have settled and beavers are building dams. You can keep shaping the creek.':objective(score,sim.logged)
@@ -620,7 +634,7 @@ function panel(page='pause'){
   if(reset)document.querySelector('[name=level][value='+(level==='logged-v1'?'logged':level)+']').checked=true
   $('savePanel').hidden=true
   $('menu').hidden=$('details').hidden=false
-  $('details').innerHTML=weather?forecast(sim,rate):equipment?'':streams?'<div class="sources">'+springs.inspect()+'</div><p>Dig a broad pond with gently sloping banks. Use Soil to deepen a wet cut. When amber rings appear, grade an outlet downhill. Dry gravel absorbs weak flows. Recurring showers and new roots help the banks hold moisture.</p>':help?lines(controls):reset?'':report()
+  $('details').innerHTML=display?'':weather?forecast(sim,rate):equipment?'':streams?'<div class="sources">'+springs.inspect()+'</div><p>Dig a broad pond with gently sloping banks. Use Soil to deepen a wet cut. When amber rings appear, grade an outlet downhill. Dry gravel absorbs weak flows. Recurring showers and new roots help the banks hold moisture.</p>':help?lines(controls):reset?'':report()
   if(streams)for(const button of $('details').querySelectorAll('[data-source]')){
     const i=Number(button.dataset.source)
     button.onclick=()=>{resume();trackSpring(springs.selected===i?-1:i)}
@@ -629,14 +643,15 @@ function panel(page='pause'){
   $('resume').onclick=reset?()=>startLevel(document.querySelector('[name=level]:checked').value):resume
   $('controls').textContent=subpage?'Back':'Controls'
   $('controls').onclick=()=>panel(subpage?'pause':'help')
-  for(const name of ['save','restore','reset'])$(name).hidden=subpage
+  for(const name of ['graphics','save','restore','reset'])$(name).hidden=subpage
   $('save').disabled=!!op.task
   $('save').title=op.task?'Finish the current stroke before saving':'Save a named valley'
   if(op.task&&!subpage)$('summary').textContent='Finish the current stroke before saving. '+$('summary').textContent
   if(!modal.open)modal.showModal()
   modal.scrollTop=0
 }
-function resume(){modal.close();perf.reset();last=performance.now();paused=false;sound.pause(false);refresh=true}
+function resume(){modal.close();graphics.apply();perf.reset();last=performance.now();paused=false;sound.pause(false);refresh=true}
+$('graphics').onclick=()=>panel('graphics')
 $('report').onclick=()=>panel()
 $('forecast').onclick=()=>panel('weather')
 $('dismiss').onclick=()=>{if(!saves.busy)resume()}
@@ -926,7 +941,9 @@ function step(now){
   const forestTime=profile?performance.now()-forestStart:0
   if(frame%5===1||frame===1)hud()
   if(perf.record(interval,performance.now()-updateStart,waterTime,forestTime))layout()
-  world.reflect(camera,time,op.root,op.yaw,refresh||frame%4===0,mode===2&&!watching?survey.focus:watching?watchFocus:op.root.position)
+  // Stagger the two extra render passes on integrated graphics.
+  if(quality.shadowFrames>1&&frame%quality.shadowFrames===1)world.sun.shadow.needsUpdate=true
+  world.reflect(camera,time,op.root,op.yaw,refresh||frame%quality.reflectionFrames===0,mode===2&&!watching?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)
   if(!ready){$('loading').remove();ready=true}
