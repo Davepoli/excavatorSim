@@ -938,7 +938,7 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
     shader.uniforms.bloom={get value(){return climate?.bloom||0}};
     shader.uniforms.springAtlas={value:blossoms()};
     shader.uniforms.seasonal={get value(){
-      return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0,climate?.wind||0);
+      return tones.set(climate?.autumn||0,climate?.winter||0,climate?.snowCover||0,(climate?.wind||0)+.38*(climate?.approach||0));
     }};
     if(focus){
       // Dither only the intervening canopy when orbiting through the woods.

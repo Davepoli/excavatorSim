@@ -59,6 +59,8 @@ Use **V** over dry land to read ground frost and loose snow. Wind moves snow int
 
 Ducks move to open pools or leave if there is nowhere to land. Eagles need open water for a fishing pass. In autumn a beaver carries cuttings to a nearby pool. Follow the colony to see the stored load count. In winter the pair slows down, feeds from its cache and concentrates on repairs.
 
+During storms, wind drives rain across the valley. Look for splashes on the cab roof and rings on open water. After a shower, the surface sheen and canopy drips fade over about 85 seconds at 1×. Cool, still air favours mist. High and Cinematic add subtle heat shimmer above distant dry ground. Survey view suppresses nearby spray and shimmer for clear terrain readings.
+
 ### Monitoring one pond
 
 Press **9** or select **Ponds** in survey view. Tap water. The pale outline shows the connected pool being measured. A click here places a gauge and the bucket stays still. **Find gauge** returns to the measuring point. Press **9** to close the panel and keep recording, even when working elsewhere. Selecting a different pool starts a fresh record.

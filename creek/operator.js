@@ -157,11 +157,28 @@ export function operator(scene,sim,world,message,keys){
         liquid,color:material.color,tint:liquid?turbidity:soilMoisture,age:0})
     }
   }
+  // Paint and roof spray use the visible shower only. A roof hit never
+  // goes through the bucket transfer or advances its random stream.
+  const roofHit=new V()
+  let roofRain=0
+  function shower(dt){
+    m.setRainFilm(sim.climate?.film||0)
+    if(!sim.rain)return
+    roofRain+=dt*sim.rain*(8+21*sim.climate.storm)
+    while(roofRain>=1){
+      roofRain--
+      const phase=clock*71+roofRain*13
+      m.roof.localToWorld(roofHit.set(.99+.61*Math.sin(phase),3.46,.89+.46*Math.cos(phase*1.3)))
+      parts.push({x:roofHit.x,y:roofHit.y,z:roofHit.z,vx:.47*Math.cos(phase),vy:.68+.39*Math.sin(phase*2),
+        vz:.39*Math.sin(phase),s:.02*scale,liquid:true,tint:0,age:0,roof:roofHit.y})
+    }
+  }
   function debris(dt){
     soil.count=spray.count=0
     for(let j=parts.length-1;j>=0;j--){
       const a=parts[j],mesh=a.liquid?spray:soil
       a.age+=dt;a.x+=a.vx*dt;a.z+=a.vz*dt;a.vy-=9.81*dt;a.y+=a.vy*dt
+      if(a.roof!==undefined&&a.y<a.roof){parts.splice(j,1);continue}
       const bed=sim.ground(a.x,a.z),depth=sim.depth(a.x,a.z)
       const floor=bed+(a.liquid?depth-.035:a.s*.38)
       if(!a.liquid && a.y<floor && a.vy<-1.2 && !a.bounced && depth<.06){
@@ -525,7 +542,7 @@ export function operator(scene,sim,world,message,keys){
       }
       if(motion.hydraulic>0)active=true
     }
-    drip(dt);debris(dt);dust?.update(dt)
+    shower(dt);drip(dt);debris(dt);dust?.update(dt)
     locateTip()
     return dirty
   }
@@ -533,7 +550,7 @@ export function operator(scene,sim,world,message,keys){
     task=null;manualRadius=0;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
     grader?.restore(s.blade)
     motion.blade=motion.bladeWet=motion.woodLoad=motion.advance=0
-    film=beads=0
+    roofRain=film=beads=0
     parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0

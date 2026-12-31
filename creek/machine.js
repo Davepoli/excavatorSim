@@ -722,7 +722,8 @@ export function makeMachine(compact=false){
     updateContents(load,water,soilMoisture,dt,soilColor);
   }
   update();
-  const machine={root,house,boom,stick,bucket,tip,setThumb,update,scale,cabEye,trackOffset:trackZ*scale};
+  const machine={root,house,boom,stick,bucket,tip,setThumb,update,scale,cabEye,trackOffset:trackZ*scale,
+    roof:cabin,setRainFilm(value){enamel.roughness=.62-.31*value}};
   if(blade)machine.blade=blade;
   return machine;
 }

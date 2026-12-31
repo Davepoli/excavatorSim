@@ -332,3 +332,34 @@ test('a rain film still lets water into the soil while open ponds and deep cuts 
   assert.ok(a>=0&&a<.00001&&h.soilWater[film]>0)
   assert.ok(Math.abs(b-.000035)<1e-8&&Math.abs(c-.000035)<1e-8)
 })
+
+test('approach, clearing and dry heat cues follow actual weather across saves',()=>{
+  const {weather,c,sim}=valley()
+  const w=weather.state()
+  delete w.rainEnd
+  w.showers=[{start:70,duration:90,intensity:.00011,kind:'storm',strike:12,gustAt:40,force:.8},
+    {start:2300,duration:50,intensity:.00002,kind:'rain'}]
+  weather.restore(w)
+  assert.equal(c.film,0)
+  const advance=n=>{for(let i=0;i<n;i++)weather.advance(1)}
+  advance(60)
+  assert.ok(c.approach>.8&&sim.rain===0)
+  advance(55)
+  assert.ok(c.film===1&&sim.rain>.9&&c.shimmer===0)
+  advance(49)
+  assert.ok(c.afterRain>.9&&sim.rain===0)
+  const saved=decodeSave(encodeSave(weather.state())),wet=c.afterRain
+  advance(86)
+  assert.equal(c.afterRain,0)
+  weather.restore(saved)
+  assert.equal(c.afterRain,wet)
+  advance(86)
+  assert.equal(c.film,0)
+  const hot=weather.state()
+  hot.time=1700;hot.dayOffset=-500;hot.climate.dryFor=800
+  weather.restore(hot)
+  assert.ok(c.shimmer>.3)
+  hot.dayOffset=-1700
+  weather.restore(hot)
+  assert.equal(c.shimmer,0)
+})

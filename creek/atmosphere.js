@@ -65,6 +65,47 @@ export function atmosphere(scene,sim,time,light){
       gl_FragColor=vec4(vec3(.9,.95,1.)*skyLight,alpha*.78*a);
       #include <colorspace_fragment>
     }`)
+  // A single, bounded point pool for splash crowns and drops under trees.
+  // Samples sit on real terrain or the water surface. Staggered world-space
+  // phases keep the same patches active when the player turns the camera.
+  const drops=points('Rain impacts and canopy drips',new Float32Array(1024*3),`
+    attribute float shelter;
+    uniform float time;
+    uniform vec2 shower;
+    varying float alpha,elongation;
+    void main(){
+      vec3 p=position;
+      float seed=fract(dot(p.xz,vec2(.75637,.56984)));
+      float age=fract(seed*7.+time*(.54+.7*seed));
+      float dist=distance(cameraPosition,p);
+      float splash=shower.x*(1.-shelter);
+      float drip=shower.y*shelter;
+      float falling=step(splash,drip);
+      float height=1.8+2.6*seed;
+      float fallTime=sqrt(height/4.905);
+      float t=age/(.54+.7*seed);
+      float hit=t-fallTime*falling;
+      float flight=max(0.,height-4.905*t*t);
+      p.y+=.016+flight*falling+max(0.,hit*(1.2-4.905*hit));
+      elongation=hit<0.?1.:0.;
+      float fade=smoothstep(.0,.08,t)*(1.-smoothstep(.07,.24,hit));
+      alpha=fade*max(splash,drip)*smoothstep(1.5,3.,dist)*(1.-smoothstep(9.,16.,dist));
+      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      gl_PointSize=clamp((27.+38.*elongation)/max(1.,dist),1.,12.);
+    }`,`
+    varying float alpha,elongation;
+    uniform vec3 skyLight;
+    void main(){
+      vec2 p=gl_PointCoord-.5;
+      p.x*=1.+4.*elongation;
+      float shape=1.-smoothstep(.11,.5,length(p));
+      gl_FragColor=vec4(vec3(.74,.87,1.)*skyLight,.76*alpha*shape);
+      #include <colorspace_fragment>
+    }`)
+  const shower=drops.material.uniforms.shower={value:new T.Vector2()}
+  const anchors=drops.geometry.attributes.position
+  const shelter=new T.BufferAttribute(new Float32Array(anchors.count),1)
+  drops.geometry.setAttribute('shelter',shelter)
   // Horizontal wisps stay a consistent size in metres as resolution
   // changes. One instanced draw handles water vapour and windblown fines.
   const quad=new T.PlaneGeometry()
@@ -153,7 +194,10 @@ export function atmosphere(scene,sim,time,light){
     travelled.value+=dt*c.wind
     // Strong wind disperses fog. Fine dry soil needs a breeze before it
     // lifts, with the strongest response during a hot summer dry spell.
-    mist.value=c.morning*(1.28-.62*smoothstep(c.temperature,10,30))*(1-smoothstep(c.wind,.17,.64))*(1-c.blizzard)
+    const melt=c.thaw?clamp(c.melt*22000,0,1):0
+    shower.value.set(sim.rain*(.6+.4*c.storm),Math.max(c.afterRain,melt*.7,c.film*.48))
+    const dampAir=Math.max(c.morning,c.afterRain*.53*(1-.55*c.heat),melt*.37)
+    mist.value=dampAir*(1.28-.62*smoothstep(c.temperature,10,30))*(1-smoothstep(c.wind,.17,.64))*(1-c.blizzard)
     dust.value=sim.logged&&!c.active&&!c.snow?(1-c.snowCover)*(.56+.31*c.drought+.21*c.heat)*
       smoothstep(c.wind,.092,.225):0
     gust.value.x=(gust.value.x+travel*Math.cos(c.windAngle))%27
@@ -162,6 +206,23 @@ export function atmosphere(scene,sim,time,light){
     if(time.value-last>.4||last<0||low!==wasLow){
       last=time.value
       wasLow=low
+      let count=0
+      if(low&&Math.max(shower.value.x,shower.value.y)>.01){
+        const cx=Math.round(camera.position.x/S)+(N-1)/2,cz=Math.round(camera.position.z/S)+(N-1)/2
+        const stride=preset===presets.performance?4:2
+        for(let j=Math.max(stride,Math.ceil((cz-32)/stride)*stride);j<Math.min(N-1,cz+32);j+=stride){
+          for(let k=Math.max(stride,Math.ceil((cx-32)/stride)*stride);k<Math.min(N-1,cx+32);k+=stride){
+            const i=j*N+k,shade=sim.woodland?.shade[i]||0
+            if((k-cx)**2+(j-cz)**2>1024||sim.ice[i]>.4)continue
+            if(shower.value.x<.01&&shade<.16)continue
+            const x=(k-(N-1)/2)*S+.21*Math.sin(i*37),z=(j-(N-1)/2)*S+.21*Math.sin(i*13)
+            anchors.setXYZ(count,x,sim.bed[i]+sim.water[i],z)
+            shelter.setX(count++,shade)
+          }
+        }
+      }
+      drops.geometry.setDrawRange(0,count)
+      if(count)anchors.needsUpdate=shelter.needsUpdate=true
       const leaves=mats.geometry.attributes.position
       let n=0,m=0
       const step=preset.mistStep
@@ -192,9 +253,10 @@ export function atmosphere(scene,sim,time,light){
       if(n)sources.needsUpdate=true
       if(m)leaves.needsUpdate=true
     }
+    drops.visible=low&&Math.max(shower.value.x,shower.value.y)>.01&&drops.geometry.drawRange.count>0
     snow.visible=low&&fall.value>.01
     fog.visible=low&&Math.max(mist.value,dust.value)>.01&&veil.instanceCount>0
     mats.visible=mats.geometry.drawRange.count>0
   }
-  return {update,snow,fog,setGraphics}
+  return {update,snow,fog,drops,setGraphics}
 }

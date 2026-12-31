@@ -113,7 +113,7 @@ export function makeSound(sim,op){
   let ac,master,gate,enabled=false,ready=false,paused=false
   const samples={},layers={},last={}
   const ear={x:0,z:0,rx:1,rz:0,cab:false,high:0}
-  let heard=0,due=Infinity
+  let heard=0,due=Infinity,rumble=null
   let prev={},nextWater=0,nextCall=0,nextCroak=0,flow={stream:0,rapids:0,pan:0}
   function smooth(param,value,tc){
     param.setTargetAtTime(value,ac.currentTime,tc)
@@ -241,6 +241,13 @@ export function makeSound(sim,op){
     if(layers.shower){
       const rain=sim.rain||0
       const sky=sim.climate
+      // Only a distant roll for the approaching front. Lightning retains
+      // its own distance delay and does not replay on save/load.
+      const lead=sky.front.start-sky.time
+      if(sky.approach>0&&lead<=24&&lead>20&&rumble!==sky.front.start){
+        rumble=sky.front.start
+        play('distant','thunder',ear,.14,.67,8)
+      }
       if(sky.thunder!==heard){
         heard=sky.thunder
         due=t+.8+random()*1.9
@@ -250,7 +257,7 @@ export function makeSound(sim,op){
         due=Infinity
       }
       const gust=sky.blizzard||0
-      mix('drift',outside*(.06*(sky.snow||0)+.52*gust),.73+.43*gust+.04*sin(.95*t),.16*sin(.7*t),.28)
+      mix('drift',outside*(.06*(sky.snow||0)+.52*gust+.095*sky.approach),.73+.43*gust+.04*sin(.95*t),.16*sin(.7*t),.28)
       mix('shower',rain*(.74+.84*sky.storm)*(cab?.125:.16),.84+.16*rain+.027*sin(t*.71),0,.22)
     }
     // Keep distant woodland calls out of the barren starting valley. The

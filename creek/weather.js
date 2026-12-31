@@ -18,7 +18,7 @@ export const frontNames={rain:'Light rain',storm:'Thunderstorm',flood:'Heavy sto
 export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   const c=h.climate={time:0,event:0,pack:0,surge:0,dryFor:0,flash:0,thunder:0,
     gust:0,windAngle:0,seals:new Map(),leafClock:0}
-  let dayOffset=dialSeconds(9)
+  let dayOffset=dialSeconds(9),rainEnd=null
   c.longSummerFrom=0
   c.summerExposure=0
   const seasonFor=t=>seasonAt(t,c.longSummerFrom)
@@ -153,6 +153,14 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.precipitation=wave*front.intensity
     c.solar=solarAt(t,dayOffset,c.longSummerFrom)
     c.morning=c.solar.morning*(1-wave)*(1-.83*c.drought)
+    // Render and audio cues only. A shower leaves a short surface sheen
+    // and drips without creating a second source of rain or groundwater.
+    c.approach=kind==='storm'||kind==='flood'?smooth((age+65)/65)*(1-smooth(age/45)):0
+    const since=rainEnd===null?Infinity:t-rainEnd
+    const clearing=wet&&kind!=='snow'?smooth(1-(front.duration-age)/18):0
+    c.afterRain=Math.max(clearing,since>=0?1-smooth(since/85):0)
+    c.film=Math.max(c.afterRain,wet&&!c.snow?smooth(age/20):0)
+    c.shimmer=season===1&&!wet?c.heat*c.drought*c.solar.day*(1-c.cloud):0
     c.condition=wet?frontName(front):c.thaw?'Snowmelt':c.surge>.56?'High water':
       c.frost>.08?'Frost':c.season==='Summer'&&c.drought>=.8?'Drought':c.drought>.2?'Dry spell':c.heat>.5?'Hot':c.cloud>.17?'Cloudy':'Clear'
   }
@@ -160,7 +168,8 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   function advance(dt){
     c.time+=dt
     while(c.time>=showers[0].start+showers[0].duration){
-      showers.shift()
+      const ended=showers.shift()
+      if(ended.kind!=='snow')rainEnd=ended.start+ended.duration
       c.event++
       refill()
     }
@@ -232,11 +241,12 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   }
   function state(){
     const {time,event,pack,surge,dryFor,flash,thunder,gust,leafClock,seals}=c
-    return {time,event,dayOffset,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
+    return {time,event,dayOffset,rainEnd,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
       climate:{seed,pack,surge,dryFor,flash,thunder,gust,leafClock,summerExposure:c.summerExposure,seals:[...seals]}}
   }
   function restore(saved={},tick=0){
     c.time=saved.time??tick
+    rainEnd=Number.isFinite(saved.rainEnd)?saved.rainEnd:null
     dayOffset=Number.isFinite(saved.dayOffset)?saved.dayOffset:legacyOffset(tick,c.time)
     // Keep an old valley on its original calendar until the next thaw.
     // Store the exact boundary so saving again cannot defer the change.

@@ -165,11 +165,12 @@ export function valleyLight(scene,sim,sun,ambient){
     const dt=Math.max(0,Math.min(.1,t-previous))
     previous=t
     const blend=dt>0&&wind.lengthSq()>0?1-Math.exp(-dt*1.6):1
-    wind.x=lerp(wind.x,Math.cos(c.windAngle)*c.wind,blend)
-    wind.y=lerp(wind.y,Math.sin(c.windAngle)*c.wind,blend)
+    const breeze=c.wind+.38*c.approach
+    wind.x=lerp(wind.x,Math.cos(c.windAngle)*breeze,blend)
+    wind.y=lerp(wind.y,Math.sin(c.windAngle)*breeze,blend)
     cloudDrift.value.addScaledVector(wind,-dt*.018)
     direction.value.set(sky.x,sky.y,sky.z).normalize()
-    const dir=direction.value,overcast=clamp(c.cloud,0,1)
+    const dir=direction.value,overcast=clamp(c.cloud+.16*c.approach,0,1)
     const sunShift=16/(dir.y+.18)
     cloudPath.value.set(cloudDrift.value.x+dir.x*sunShift/128,cloudDrift.value.y+dir.z*sunShift/128,
       day*power*(.23+.46*overcast))
@@ -191,7 +192,9 @@ export function valleyLight(scene,sim,sun,ambient){
     horizon.value.lerp(cloudy,overcast).addScalar(.46*c.flash)
     zenith.value.lerp(cloudy,overcast*.39).addScalar(.19*c.flash)
     scene.fog.color.setRGB(horizon.value.x,horizon.value.y,horizon.value.z).multiplyScalar(.69+.19*c.blizzard)
-    scene.fog.density*=1+.34*overcast+.31*c.storm+1.94*c.blizzard+(surveying?0:.32*c.morning+.13*(1-day))
+    const curtain=c.storm*(c.front.kind==='flood'?1.26:.73)
+    scene.fog.density*=1+.34*overcast+.31*c.storm+1.94*c.blizzard+
+      (surveying?0:curtain+.32*c.morning+.13*(1-day))
     skyLight.value.set(.16+.84*day,.25+.75*day-.16*gold,.41+.59*day-.31*gold)
       .multiplyScalar(1-.21*overcast).addScalar(.38*c.flash)
     ambient.color.setRGB(.48+.25*day,.65+.21*day,1)

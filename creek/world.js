@@ -68,6 +68,7 @@ export function buildWorld(scene,renderer,sim){
   const sun=new T.DirectionalLight(0xffedce,3.5)
   const light=valleyLight(scene,sim,sun,ambient)
   const air=atmosphere(scene,sim,clock,light)
+  let showHeat=true
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{left:-25,right:25,bottom:-25,top:25,near:.5,far:90})
@@ -195,6 +196,8 @@ export function buildWorld(scene,renderer,sim){
   const uniform={...light.uniforms,cracks:{value:dryCracks()},season,clayMap:{value:0},contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
   uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
   uniform.creekTime=clock
+  uniform.rainSheen={value:0}
+  uniform.heatHaze={value:0}
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
     uniform[k]={value:tex(n+'_diff',true)}
     uniform[k+'N']={value:tex(n+'_nor_gl')}
@@ -209,13 +212,24 @@ export function buildWorld(scene,renderer,sim){
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN,contactMap,cracks;
     uniform vec3 tooth;
     uniform float trackGap;
-    uniform vec4 season; uniform vec3 base; uniform float heading,contours,clayMap,machineScale,creekTime;
+    uniform vec4 season; uniform vec3 base; uniform float heading,contours,clayMap,machineScale,creekTime,rainSheen,heatHaze;
     uniform vec4 seeps[2];
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
     float stripe=texture2D(stamp,p/${SIZE.toFixed(1)}+.5).r;
+    // Heat ripples across sunlit, distant bare soil. Keep the near cutting
+    // edge, contact shadows, track stamps and survey overlays stable.
+    if(heatHaze>.01){
+      float d=distance(cameraPosition,vGround);
+      float amount=heatHaze*(1.-canopyShade)*(1.-smoothstep(.09,.4,vSoil.x))
+        *smoothstep(10.,32.,d)*(1.-smoothstep(.05,.4,snowField.x));
+      vec2 ripple=sin(p.yx*vec2(4.5,9.)+creekTime*vec2(3.2,2.1)+vGround.y*8.);
+      p+=amount*.033*ripple;
+    }
     float var1=texture2D(sod,p*.053).r, var2=texture2D(rock,p*.27).g;
     float wet=clamp(vSoil.x+stripe*.33+smoothstep(.03,.25,vSoil.y)*.29,0.,1.);
+    float film=max(rainSheen*(.56+.44*var2)*(1.-.52*canopyShade),snowField.y*.55);
+    wet=max(wet,.68*film);
     float cut=smoothstep(.02,.17,vSoil.y);
     float dirt=max(max(cut,vSoil.w),min(1.,stripe*2.));
     float pasture=smoothstep(2.5,4.7,vSoil.z+3.*var1+var2*1.6-.42);
@@ -316,7 +330,7 @@ export function buildWorld(scene,renderer,sim){
       reflectedLight.indirectDiffuse*=(1.-.86*contact)*(1.-.36*canopyShade);
       reflectedLight.indirectDiffuse+=vec3(.016,.039,.025)*canopyShade*diffuseColor.rgb;
       reflectedLight.directDiffuse*=1.-.42*contact;
-      reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet*(1.-cover));')
+      reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,max(wet,film)*(1.-cover));')
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
@@ -484,6 +498,7 @@ export function buildWorld(scene,renderer,sim){
   sync()
   function setGraphics(preset){
     light.configure(preset)
+    showHeat=preset.particles>.5
     air.setGraphics(preset)
     setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
   }
@@ -496,16 +511,15 @@ export function buildWorld(scene,renderer,sim){
     if(t>=nextShade){canopy.needsUpdate=true;nextShade=t+.75}
     light.update(t,op,timber,stones,surveying)
     air.update(camera,surveying)
+    uniform.heatHaze.value=surveying||!showHeat?0:c.shimmer
+    uniform.rainSheen.value=c.film
     rain.value=sim.rain*(c.storm?.98:.64)
     // Integrate drift so gusts bend trajectories without teleporting drops.
     slant.value.copy(light.wind).multiplyScalar(.52)
     drift.value.addScaledVector(slant.value,elapsed)
-    const storm=c.front.kind==='storm'||c.front.kind==='flood'
-    const age=c.time-c.front.start
-    const bank=storm?T.MathUtils.smoothstep(age,-65,0)*(1-T.MathUtils.smoothstep(age,0,45)):0
-    front.value.set(-Math.cos(c.windAngle),-Math.sin(c.windAngle),bank)
-    overcast.value=c.cloud
-    streaks.visible=rain.value>.015&&camera.position.y<22
+    front.value.set(-Math.cos(c.windAngle),-Math.sin(c.windAngle),c.approach)
+    overcast.value=Math.min(1,c.cloud+.16*c.approach)
+    streaks.visible=!surveying&&rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
     if(!refresh)return
     // Anchor the local reflection to nearby water, including perched ponds.
@@ -524,10 +538,10 @@ export function buildWorld(scene,renderer,sim){
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
     stream.visible=ground.visible=skirt.visible=false
     renderer.shadowMap.autoUpdate=false
-    const raining=streaks.visible,snowing=air.snow.visible,foggy=air.fog.visible
-    streaks.visible=air.snow.visible=air.fog.visible=false
+    const raining=streaks.visible,snowing=air.snow.visible,foggy=air.fog.visible,dripping=air.drops.visible
+    streaks.visible=air.snow.visible=air.fog.visible=air.drops.visible=false
     renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null)
-    streaks.visible=raining;air.snow.visible=snowing;air.fog.visible=foggy
+    streaks.visible=raining;air.snow.visible=snowing;air.fog.visible=foggy;air.drops.visible=dripping
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }

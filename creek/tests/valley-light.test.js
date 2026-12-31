@@ -127,3 +127,28 @@ test('lighting, work lamps and mist switch live without touching the saved simul
     assert.ok(!air.fog.visible)
   }
 })
+
+test('canopy drips, melt and shower splashes stay local, bounded and out of survey',()=>{
+  const h=new Hydro('expert'),scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  const clock={value:0},light=valleyLight(scene,h,new T.DirectionalLight(),new T.HemisphereLight())
+  const air=atmosphere(scene,h,clock,light)
+  const water=h.water.slice()
+  h.woodland={shade:new Float32Array(N*N)}
+  const frame=(survey=false)=>{clock.value++;air.update(camera,survey);return air.drops.visible}
+  h.climate.afterRain=1
+  assert.ok(!frame())
+  h.woodland.shade.fill(.8)
+  for(const p of Object.values(presets)){
+    air.setGraphics(p)
+    assert.ok(frame())
+    assert.ok(air.drops.geometry.drawRange.count<=1024*p.particles)
+    assert.ok(!frame(true))
+  }
+  h.climate.afterRain=0
+  assert.ok(!frame())
+  h.climate.thaw=true;h.climate.melt=.00003
+  assert.ok(frame())
+  h.climate.thaw=false;h.woodland.shade.fill(0);h.rain=1
+  assert.ok(frame())
+  assert.deepEqual(h.water,water)
+})

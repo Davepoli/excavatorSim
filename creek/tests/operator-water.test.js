@@ -89,3 +89,17 @@ test('dry water-mode clicks do nothing; soil mode still cuts submerged terrain',
   assert.ok(op.moved>1.9)
   assert.equal(volume(),original)
 })
+
+test('roof spray clears without changing the bucket or the water grid',()=>{
+  const {op,h,scene,volume}=setup()
+  const start=volume()
+  h.rain=h.climate.storm=h.climate.film=1
+  for(let i=0;i<30;i++)op.update(1/30)
+  const spray=scene.getObjectByName('Water spray')
+  assert.ok(spray.count>0)
+  h.rain=h.climate.storm=h.climate.film=0
+  for(let i=0;i<20;i++)op.update(1/30)
+  assert.equal(spray.count,0)
+  assert.equal(volume(),start)
+  assert.equal(op.load,0)
+})

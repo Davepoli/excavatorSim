@@ -73,9 +73,12 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 - Time the existing wetland mist to local sunrise and let warmth, wind and dry weather disperse it. Use the same light cycle for animal activity and calls. Graphics preferences stay local to the display.
 - Preserve the old clock reading and queued weather on first load. The forecast shows time to the next light change at the current speed.
 
+**Implemented on `codex/rain-and-bucket-effects`**
+
+4. **Dynamic weather atmosphere** · 9/10 · medium. An approaching storm brings a low cloud bank, gusts and a distant roll of thunder. Wind drives rain across the valley, heavy rain reduces visibility and drops hit the soil, pond surface and cab roof. Wet paint, damp ground, mist and canopy drips linger after rain. Drought adds subtle ground shimmer on High and Cinematic. Blizzards retain windblown snow, with mist and drips at thaw. These visual effects do not add water to the simulation. Performance uses fewer impact points and skips the shimmer.
+
 **Next, one at a time**
 
-4. **Dynamic weather atmosphere** · 9/10 · medium. Show storms building on the horizon, heavier rain impacts, reduced visibility, drips after showers, dusty heat shimmer, blowing snow and thaw.
 5. **Sunbeams through trees** · 9/10 · high. Let shafts move through morning mist and appear after rain or a break in the clouds. Reserve volumetric scattering for Cinematic, approximate it on High and leave it off on Performance.
 6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Backlight leaves and grasses, vary bending by species, move gusts across the canopy and let reeds respond to currents.
 7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
