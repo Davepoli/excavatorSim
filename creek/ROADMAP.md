@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, smoother foliage fade and waterline clipping in main. Water and excavation visuals on their feature branch | High |
+| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, water and excavation visuals and waterline contacts in main. Underwater optics implemented on the feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -96,7 +96,7 @@ New logged starts have a thinner stand, 11 young riverside alders and 20 loose l
 
 **Still open**
 
-After the water and excavation work in phase 4, continue with seasonal detail, surface materials and optics. Follow these with machine traction and recovery, then long-term scoring.
+After underwater optics, continue with seasonal detail, surface materials and camera effects. Follow these with machine traction and recovery, then long-term scoring.
 
 7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
 8. **Cinematic optics** · 7/10 · medium to high. Add restrained glare, rain on cab windows, working wipers, lens droplets, colour grading, optional depth of field and exposure adaptation when entering forest shade.
@@ -110,6 +110,14 @@ After the water and excavation work in phase 4, continue with seasonal detail, s
 
 - **Calm water.** Water-specific ripples blend wind and current. Fine ripples soften tree outlines in sheltered pools. Blend nearby surface heights by distance and depth when the shared mirror refreshes. Widen the search on dry banks. Reproject the shared mirror for changes in water level along slopes. Clip against local soil, snow and water to hide buried objects. Keep trapped leaves on the water surface. The aiming ring, survey overlays, camera foliage fade and wildlife ripple overlays stay out of the mirror.
 - **Waterline contacts.** Use the same height correction for the water and nearby reflected objects. Read the shared mirror’s depth to shade the contact line and reduce ripple distortion there. Retain the single camera and preset refresh intervals.
+- **Underwater optics** on `codex/underwater-optics`
+  1. **Refraction.** Bend the view through clear water. Keep objects aligned where they enter the water. Give moving streams stronger distortion than sheltered pools. Protect dry banks, above-water objects and survey overlays.
+  2. **Visibility and absorption.** Keep shallow gravel and wood legible. Reduce contrast and warm colours with the distance light travels through water. Use current suspended sediment and bucket disturbance to obscure the bed, then reveal it as the water clears.
+  3. **Caustics.** Project soft, moving sunlight patterns onto the bed and submerged objects. Favour clear, sunlit shallows. Suppress them in shade, muddy water, storms, at night and under ice.
+
+  **Graphics presets.** Performance distorts the creek bed textures and uses one light pattern. High and Cinematic reuse the current view’s colour and depth at the active drawing resolution, with two and three light patterns respectively. Keep the lighter version available when the browser cannot copy depth. Survey mode bypasses these effects. No changes to the water solver or saved data.
+
+  **Checks.** Test partial submersion in two ponds, muddy water, ice, old saves, canvas resizing, live preset changes and survey tools. Check frame times on the target Intel UHD laptop.
 - **Moving water.** Follow the existing discharge field. Surface obstacles shed small opposing swirls. Tracks, bucket movement and moving logs leave short wakes. Downhill flow over a drop produces spray and foam that travels downstream and fades. Dry banks and frozen cells clear the trail.
 - **Earthworks.** Use measured suspended sediment and local disturbance for muddy plumes. Draw irregular wet clods and smaller loose grains using the bucket’s existing particle pool.
 - **Performance and persistence.** Update foam and wakes up to 6, 10 or 14 times per second on Performance, High and Cinematic. Limit spray to nearby drops. Rebuild transient effects on load. The simulation, physics and save format stay independent of these effects.

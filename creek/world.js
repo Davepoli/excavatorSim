@@ -4,6 +4,7 @@ import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
 import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
+import {makeUnderwater,bedRefraction,underwaterFields,underwaterView,compositeUnderwater} from './underwater.js'
 import {makeWaterMotion} from './waterMotion.js'
 import {rippleMap,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
@@ -71,6 +72,7 @@ export function buildWorld(scene,renderer,sim){
   scene.add(streaks)
   const sun=new T.DirectionalLight(0xffedce,3.5)
   const light=valleyLight(scene,sim,sun,ambient)
+  const underwater=makeUnderwater(sun)
   const beams=makeSunbeams(sun,sim.climate,light)
   let showHeat=true
   sun.castShadow=true
@@ -186,6 +188,7 @@ export function buildWorld(scene,renderer,sim){
   const snow=new T.BufferAttribute(new Float32Array(N*N*2),2)
   land.setAttribute('snow',snow)
   river.setAttribute('sheetInfo',sheet)
+  land.setAttribute('silt',silt)
   river.setAttribute('silt',silt)
   const bloom=new T.BufferAttribute(new Float32Array(N*N),1)
   river.setAttribute('bloom',bloom)
@@ -201,6 +204,7 @@ export function buildWorld(scene,renderer,sim){
     margin.setZ(i,sim.logged?forestCover(x,z,sim):1)
   }
   const uniform={...light.uniforms,cracks:{value:dryCracks()},season,clayMap:{value:0},contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
+  uniform.bedWarp=underwater.uniforms.bedWarp
   uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
   uniform.creekTime=clock
   uniform.rainSheen={value:0}
@@ -218,21 +222,23 @@ export function buildWorld(scene,renderer,sim){
       varying float surfaceDepth,canopyShade;
       varying vec2 snowField;
       varying vec4 vLayer,vMargin,vSoil;
-      varying vec3 vGround;
+      varying vec3 vGround,bedFlow;
     `
     shader.vertexShader=groundFields+`
       attribute float shelter;
+      attribute vec3 silt;
       attribute vec2 snow;
       attribute vec4 fluid,layer,margin,soil;
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      surfaceDepth=fluid.x;
+      surfaceDepth=fluid.x;bedFlow=vec3(fluid.yz,silt.z);
       canopyShade=shelter;
       snowField=snow;
       transformed.y+=snow.x*.062;
       vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;
     `)
     shader.fragmentShader=groundFields+`
+    uniform bool bedWarp;
     uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN,contactMap,cracks;
     uniform vec3 tooth;
     uniform float trackGap;
@@ -241,6 +247,7 @@ export function buildWorld(scene,renderer,sim){
     `+shader.fragmentShader.replace('#include <map_fragment>',`
     vec2 p=vGround.xz*vec2(1,-1);
     float stripe=texture2D(stamp,p/${SIZE.toFixed(1)}+.5).r;
+    ${bedRefraction}
     // Heat ripples across sunlit, distant bare soil. Keep the near cutting
     // edge, contact shadows, track stamps and survey overlays stable.
     if(heatHaze>.01){
@@ -318,6 +325,7 @@ export function buildWorld(scene,renderer,sim){
     float cover=smoothstep(.012,.71,drift)*(1.-snowField.y*.91*stripe);
     vec3 powderColor=mix(vec3(.48,.63,.79),vec3(.91,.97,1.),clamp(.32+var1*.83+flakes*.52,0.,1.));
     c=mix(c,powderColor,cover);
+    c.r*=bedTransmission;
     // Show seepage only on exposed soil. The stream discards depths below
     // 3 mm, so finish the fade before even transparent shallows cover a bead.
     vec4 lens=seeps[vGround.z<0.?0:1];
@@ -385,7 +393,7 @@ export function buildWorld(scene,renderer,sim){
   const motion=makeWaterMotion(scene,river,sim,clock,light)
   const waterDetail={value:0}
   const waterMat=new T.ShaderMaterial({
-    uniforms:{waterOffset:waterline.waterOffset,mirrorRange,mirrorDepth:{value:rt.depthTexture},
+    uniforms:{...underwater.uniforms,waterOffset:waterline.waterOffset,mirrorRange,mirrorDepth:{value:rt.depthTexture},
       waterDetail,rippleTex:{value:rippleMap()},wind:{value:light.wind},
       powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
@@ -415,6 +423,7 @@ export function buildWorld(scene,renderer,sim){
     uniform sampler2D rippleTex;
     uniform float waterDetail;
     varying vec3 movement;
+    ${underwaterFields}
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
       p+=dot(p,p.yzx+33.33);
@@ -445,13 +454,16 @@ export function buildWorld(scene,renderer,sim){
         n+=(.049+.062*rain)*glint*d/(.015+r);
       }
       ${reflectedWater}
+      ${underwaterView}
       ${iceSurface}
       gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      ${compositeUnderwater}
     }`
   })
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
+  stream.onBeforeRender=underwater.capture
   let hadWinter=false,nextShade=0
   function sync(dirty=true){
     if(sim.woodland&&canopy.array!==sim.woodland.shade){
@@ -507,6 +519,7 @@ export function buildWorld(scene,renderer,sim){
   function setGraphics(preset){
     light.configure(preset)
     motion.configure(preset)
+    underwater.configure(preset)
     waterDetail.value=preset.waterDetail
     showHeat=preset.particles>.5
     air.setGraphics(preset)
@@ -521,6 +534,7 @@ export function buildWorld(scene,renderer,sim){
     if(t>=nextShade){canopy.needsUpdate=true;nextShade=t+.75}
     light.update(t,op,timber,stones,surveying)
     motion.update(t,camera,surveying,op,timber,stones)
+    underwater.update(c,surveying)
     air.update(camera,surveying)
     uniform.heatHaze.value=surveying||!showHeat?0:c.shimmer
     uniform.rainSheen.value=c.film
