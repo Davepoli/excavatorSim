@@ -158,7 +158,7 @@ Watch from ground level as calm mornings bring mist to wet ground and open water
 
 The three presets share a single directional shadow map and a small contact map under logs, stones and trunks. Performance updates the 256² contact map up to four times per second, High uses 384² at seven updates and Cinematic uses 512² at ten. Tracks and bucket contacts follow each frame. Mist and blowing dust share one draw call, with wider spacing on Performance.
 
-All three presets hide buried objects from reflections. Submerged stones, branches and stumps remain visible through clear water. Fine ripples soften reflected trees and timber. As you cross a dam, the reflection camera blends the surface heights of nearby ponds so the image shifts gradually. Each pond keeps its own water level.
+All three presets hide buried objects from reflections. Submerged stones, branches and stumps remain visible through clear water. Fine ripples soften reflected trees and timber. As you cross a dam, the reflection camera blends the surface heights of nearby ponds so the image shifts gradually. Each pond keeps its own water level. At the waterline, a narrow shadow and calmer reflections help show where logs, stones and reeds enter the water. Ripples, wakes and foam continue moving around them.
 
 Watch a spillway from the downstream bank. Foam follows the current away from the drop, then thins in slower water. Moving timber, tracks and the bucket leave wakes. The colour of a muddy plume follows the sediment and disturbance in the water. Spray, foam and swirls rebuild when you load a save. Use **V** for measured water depth and speed.
 

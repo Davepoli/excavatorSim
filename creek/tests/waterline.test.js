@@ -78,15 +78,72 @@ function setup(){
   const gl={current:null,getRenderTarget(){return this.current}}
   const land=river.clone()
   land.setAttribute('snow',new T.Float32BufferAttribute(N*N*2,2))
-  const prepare=makeWaterlineClip(gl,target,river,land)
+  const {prepare}=makeWaterlineClip(gl,target,river,land)
   function compile(mat,pass,base=T.ShaderLib.lambert){
     gl.current=pass
     const shader={...base,uniforms:{},outputColorSpace:pass?T.LinearSRGBColorSpace:T.SRGBColorSpace}
     mat.onBeforeCompile(shader,gl)
     return shader
   }
-  return {scene,gl,target,attrs:river.attributes,ground:land.attributes,compile,draw:t=>prepare(scene,t)}
+  return {scene,gl,target,attrs:river.attributes,ground:land.attributes,compile,draw:(t,h)=>prepare(scene,t,h)}
 }
+
+test('the water and the reflected object share the same offset on either side of a dam',()=>{
+  const {scene,target,attrs,compile,draw}=setup()
+  const log=new T.Mesh(new T.BoxGeometry(),new T.MeshLambertMaterial())
+  scene.add(log)
+  const {position,fluid,silt}=attrs
+  const i=(N*N-1)/2
+  for(const [k,h] of [[i,-.35],[i+6,.61],[i+12,9]]){
+    position.setY(k,h)
+    fluid.setX(k,.32)
+    silt.setZ(k,1) // hold the wave still
+  }
+  const before=Object.values(attrs).map(a=>a.array.slice())
+  draw(0,.13)
+  const shader=compile(log.material,target)
+  const {waterOffset,waterline,mirrorLevel}=shader.uniforms
+  assert.equal(mirrorLevel.value,.13)
+  const map=waterOffset.value,shift=k=>T.DataUtils.fromHalfFloat(map.image.data[k])
+  assert.equal(map.magFilter,T.LinearFilter)
+  assert.equal(map.image.data.byteLength,2*N*N)
+  assert.ok(Math.abs(shift(i)-.48*1.55)<.001)
+  assert.ok(Math.abs(shift(i+6)+.48*1.55)<.001)
+  assert.ok(Math.abs(shift(i+12))<=1.8)
+  const version=map.version
+  const clip=waterline.value.image.data.slice()
+  draw(1,.61)
+  assert.ok(Math.abs(shift(i+6))<.001)
+  assert.equal(waterOffset.value,map)
+  assert.equal(map.version,version+1)
+  assert.deepEqual(waterline.value.image.data,clip)
+  assert.deepEqual(Object.values(attrs).map(a=>a.array),before)
+  assert.doesNotMatch(compile(log.material,null).vertexShader,/waterOffset/)
+})
+
+test('contact adjustment settles as water recedes and cannot wrap across valley edges',()=>{
+  const {scene,target,attrs,compile,draw}=setup()
+  const stone=new T.Mesh(new T.BoxGeometry(),new T.MeshLambertMaterial())
+  scene.add(stone)
+  const i=2*N-1
+  attrs.position.setY(i,1)
+  attrs.position.setY(i-1,1)
+  attrs.silt.setZ(i,1) // compare still water with the dry bank extension
+  draw(0)
+  const {waterOffset}=compile(stone.material,target).uniforms
+  const shift=k=>T.DataUtils.fromHalfFloat(waterOffset.value.image.data[k])
+  let previous=-Infinity
+  for(const depth of [.2,.04,.03,.02,.01,.004,.002,0]){
+    attrs.fluid.setX(i,depth)
+    draw(0,.5)
+    assert.ok(shift(i)>=previous)
+    assert.ok(Math.abs(shift(i-1)-shift(i))<.001)
+    assert.equal(shift(i+1),0)
+    if(depth===.02)assert.ok(shift(i)<0&&shift(i)>-.7)
+    if(depth<.003)assert.equal(shift(i),0)
+    previous=shift(i)
+  }
+})
 
 test('reflection heights follow local water, ice and waves without altering the input buffers',()=>{
   const {scene,gl,target,attrs,compile,draw}=setup()

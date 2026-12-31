@@ -73,6 +73,13 @@ export function makeWaterlineClip(renderer,target,river,land){
   const data=new Float32Array(N*N*2)
   const map=new T.DataTexture(data,N,N,T.RGFormat,T.FloatType)
   const waterline={value:map}
+  // One filtered half-float per grid point (85 KiB). Both sides of the
+  // reflection use this snapshot until the preset refreshes the mirror.
+  const mirrorLevel={value:0}
+  const shifts=new Uint16Array(N*N)
+  const offset=new T.DataTexture(shifts,N,N,T.RedFormat,T.HalfFloatType)
+  offset.magFilter=offset.minFilter=T.LinearFilter
+  const waterOffset={value:offset}
   let top
   // Other offscreen views can share the linear program. Disable the clip
   // for them even if Three switches cameras without recompiling it.
@@ -87,11 +94,24 @@ export function makeWaterlineClip(renderer,target,river,land){
       compile.call(this,shader,gl)
       // Three shares uniforms between variants. Keep the screen shader
       // unchanged, including its view of the bed through the water.
-      Object.assign(shader.uniforms,{waterline,highestWater})
+      Object.assign(shader.uniforms,{waterline,highestWater,waterOffset,mirrorLevel})
       if(shader.outputColorSpace!==T.LinearSRGBColorSpace)return
-      shader.vertexShader='varying vec3 vMirrorPoint;\n'+shader.vertexShader.replace(
+      shader.vertexShader=`
+        uniform highp sampler2D waterOffset;
+        uniform float highestWater,mirrorLevel;
+        varying vec3 vMirrorPoint;
+      `+shader.vertexShader.replace(
         '#include <project_vertex>',`#include <project_vertex>
-        vMirrorPoint=cameraPosition+mvPosition.xyz*mat3(viewMatrix);`)
+        vMirrorPoint=cameraPosition+mvPosition.xyz*mat3(viewMatrix);
+        // Keep real coordinates for clipping. Shift only the mirror image
+        // close to water, leaving high crowns and distant landmarks alone.
+        if(vMirrorPoint.y<min(highestWater+5.,mirrorLevel+7.) &&
+           max(abs(vMirrorPoint.x),abs(vMirrorPoint.z))<=${(half*S).toFixed(1)}){
+          vec2 coords=vMirrorPoint.xz/${(N*S).toFixed(1)}+.5;
+          float shift=textureLod(waterOffset,coords,0.).r;
+          float above=vMirrorPoint.y-mirrorLevel+shift/1.55;
+          gl_Position+=projectionMatrix*viewMatrix[1]*(shift*(1.-smoothstep(1.5,5.,above)));
+        }`)
       shader.fragmentShader=clip+shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
         if(submerged(vMirrorPoint))discard;`)
@@ -103,17 +123,30 @@ export function makeWaterlineClip(renderer,target,river,land){
     if(Array.isArray(object.material))object.material.forEach(install)
     else install(object.material)
   }
-  return function prepare(scene,time){
+  function prepare(scene,time,level=0){
     // Snapshot the drawn water only when the preset refreshes reflections.
     // No reads from the GPU and no writes to the simulation or river mesh.
     const {position,fluid,sheetInfo,silt}=river.attributes
     const {position:bed,snow}=land.attributes
+    mirrorLevel.value=level
     top=-1e6
     for(let i=0;i<position.count;i++){
       const depth=fluid.getX(i)
       let y=position.getY(i)+sheetInfo.getX(i)*.09
       if(depth>.02)y+=.009*Math.sin(position.getX(i)*6+position.getZ(i)*3-time*2)*
         T.MathUtils.smoothstep(depth,.02,.32)*(1-silt.getZ(i))
+      // Extend the local plane across the first bank vertex, like the
+      // drawn river. The real clip height below stays at the soil surface.
+      let nearby=depth
+      if(nearby<.045){
+        const x=i%N
+        nearby=Math.max(nearby,x>0?fluid.getX(i-1):0,x<N-1?fluid.getX(i+1):0,
+          i>=N?fluid.getX(i-N):0,i<N*(N-1)?fluid.getX(i+N):0)
+      }
+      // A film of rain should not suddenly shift a whole bank. Bound the
+      // correction when a high spring and the valley share the same view.
+      const strength=T.MathUtils.smoothstep(nearby,.003,.045)
+      shifts[i]=strength?T.DataUtils.toHalfFloat(strength*T.MathUtils.clamp(1.55*(level-y),-1.8,1.8)):0
       // A dry river vertex may extend the neighbouring water plane
       // over exposed soil. Never clip a dry object to that extension.
       const ground=bed.getY(i)+snow.getX(i)*.062
@@ -122,8 +155,9 @@ export function makeWaterlineClip(renderer,target,river,land){
       data[2*i+1]=ground
       top=Math.max(top,y,ground)
     }
-    map.needsUpdate=true
+    map.needsUpdate=offset.needsUpdate=true
     // Include newly sprouted plants and swapped machine parts as they appear.
     scene.traverseVisible(visit)
   }
+  return {prepare,waterOffset,mirrorLevel}
 }

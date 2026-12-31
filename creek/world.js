@@ -370,9 +370,13 @@ export function buildWorld(scene,renderer,sim){
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
-  const prepareWaterline=makeWaterlineClip(renderer,rt,river,land)
+  // Sample the mirror's own depth attachment. It resizes with the preset
+  // and stays paired with the cached colour and projection between updates.
+  rt.depthTexture=new T.DepthTexture(rt.width,rt.height)
+  const mirrorRange={value:new T.Vector2()}
+  const waterline=makeWaterlineClip(renderer,rt,river,land)
   const mirror=new T.PerspectiveCamera()
-  const matrix=new T.Matrix4(),mirrorLevel={value:0}
+  const matrix=new T.Matrix4()
   const splash={value:new T.Vector3(0,0,-10)}
   function disturb(x,z){
     if(clock.value-splash.value.z>.55)splash.value.set(x,z,clock.value)
@@ -381,26 +385,27 @@ export function buildWorld(scene,renderer,sim){
   const motion=makeWaterMotion(scene,river,sim,clock,light)
   const waterDetail={value:0}
   const waterMat=new T.ShaderMaterial({
-    uniforms:{mirrorLevel,waterDetail,rippleTex:{value:rippleMap()},wind:{value:light.wind},
+    uniforms:{waterOffset:waterline.waterOffset,mirrorRange,mirrorDepth:{value:rt.depthTexture},
+      waterDetail,rippleTex:{value:rippleMap()},wind:{value:light.wind},
       powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute vec3 activity;varying vec3 movement;
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
-      uniform mat4 reflection;uniform float time,mirrorLevel;
+      uniform mat4 reflection;uniform float time;uniform highp sampler2D waterOffset;
       void main(){
         movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
-        // Reproject toward the local level on sloping reaches. The exact
-        // far-field ray passes through 2*mirrorLevel - vPos.y. Keep some
-        // parallax for trees and banks closer to the reflection point.
+        // Use the same height correction for the water and reflected
+        // objects meeting it. The main view always draws the true position.
         vec3 lookup=vPos;
-        lookup.y+=1.55*(mirrorLevel-vPos.y);
+        lookup.y+=texelFetch(waterOffset,ivec2(gl_VertexID%${N},gl_VertexID/${N}),0).r;
         projected=reflection*vec4(lookup,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vPos,1.);
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
+    uniform highp sampler2D mirrorDepth;uniform vec2 mirrorRange;
     uniform vec3 directTint,skyLight,lamp,cloudPath;
     uniform sampler2D cloudNoise;
     varying float algae;varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
@@ -529,7 +534,7 @@ export function buildWorld(scene,renderer,sim){
     sky.position.copy(camera.position)
     if(!refresh)return
     const h=reflectionLevel(sim,focus)
-    mirrorLevel.value=h
+    mirrorRange.value.set(camera.near,camera.far)
     mirror.copy(camera);mirror.layers.disable(surfaceLayer);mirror.position.y=2*h-camera.position.y
     const dir=camera.getWorldDirection(new V());dir.y*=-1
     mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld()
@@ -540,7 +545,7 @@ export function buildWorld(scene,renderer,sim){
     const raining=streaks.visible,snowing=air.snow.visible,foggy=air.fog.visible,dripping=air.drops.visible
     streaks.visible=air.snow.visible=air.fog.visible=air.drops.visible=false
     try{
-      prepareWaterline(scene,t)
+      waterline.prepare(scene,t,h)
       renderer.setRenderTarget(rt)
       renderer.render(scene,mirror)
     }finally{

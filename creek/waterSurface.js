@@ -103,12 +103,21 @@ export const surfaceWaves=`
 export const reflectedWater=`
   vec3 N=normalize(vec3(n.x,1.,n.y));
   float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
-  vec2 ref=projected.xy/projected.w*.5+.5;
-  // Limit distortion in pools. Let the sky take over beyond the last
-  // reflected texel instead of stretching the image along the border.
+  // Compare the distance along the cached mirror view with the surface
+  // in that same view. The clear depth is sky, never a water contact.
+  vec2 ref=projected.xy/max(.001,projected.w)*.5+.5;
   vec2 edge=min(ref,1.-ref);
   float rim=min(edge.x,edge.y);
-  vec2 lookup=ref+(n*(.073+.057*rough)+pondRipples)*smoothstep(.0,.034,rim);
+  // Probe half a texel into the reflection so low resolutions don't
+  // expose a thread of sky between a log and its first reflected texel.
+  vec2 inset=vec2(0.,.55/float(textureSize(mirrorDepth,0).y));
+  float sampleZ=texture2D(mirrorDepth,ref-inset).r;
+  float distanceZ=mirrorRange.x*mirrorRange.y/mix(mirrorRange.y,mirrorRange.x,sampleZ);
+  float contact=(1.-smoothstep(.015,.23,abs(distanceZ-projected.w)))*
+    smoothstep(.0,.018,rim)*openWater*(1.-step(1.,sampleZ));
+  // Dampen just the reflected image. Keep the wake, foam and light moving.
+  vec2 distortion=n*(.073+.057*rough)+pondRipples;
+  vec2 lookup=ref-contact*inset+distortion*(1.-.94*contact)*smoothstep(.0,.034,rim);
   vec3 sky=texture2D(env,clamp(lookup,.001,.999)).rgb;
   sky=mix(horizon,sky,smoothstep(-.026,.004,rim));
   float spec=max(0.,dot(normalize(sun+V),N));
@@ -139,6 +148,7 @@ export const reflectedWater=`
   float mirrorWeight=clamp(.19+.11*deep+.97*fresnel-.085*rough,.12,.92)*(1.-.69*froth)*(1.-.41*plume);
   tone=mix(tone,sky,mirrorWeight);
   tone+=s*shade*(1.-.72*rain)*directTint;
+  tone*=1.-.35*contact;
   tone=mix(tone,vec3(.69,.82,.84)*radiance,foam);
   float alpha=clamp(.27+.5*deep+fresnel+.41*foam+.24*plume,.0,.98);
 `

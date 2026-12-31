@@ -106,9 +106,10 @@ After the water and excavation work in phase 4, continue with seasonal detail, s
 - Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
 - Follow atmospheric improvements 1 and 3 with HDR environment lighting and natural colour grading.
 
-### Phase 4 — Water and excavation realism (on `codex/water-realism`)
+### Phase 4 — Water and excavation realism
 
 - **Calm water.** Water-specific ripples blend wind and current. Fine ripples soften tree outlines in sheltered pools. Blend nearby surface heights by distance and depth when the shared mirror refreshes. Widen the search on dry banks. Reproject the shared mirror for changes in water level along slopes. Clip against local soil, snow and water to hide buried objects. Keep trapped leaves on the water surface. The aiming ring, survey overlays, camera foliage fade and wildlife ripple overlays stay out of the mirror.
+- **Waterline contacts.** Use the same height correction for the water and nearby reflected objects. Read the shared mirror’s depth to shade the contact line and reduce ripple distortion there. Retain the single camera and preset refresh intervals.
 - **Moving water.** Follow the existing discharge field. Surface obstacles shed small opposing swirls. Tracks, bucket movement and moving logs leave short wakes. Downhill flow over a drop produces spray and foam that travels downstream and fades. Dry banks and frozen cells clear the trail.
 - **Earthworks.** Use measured suspended sediment and local disturbance for muddy plumes. Draw irregular wet clods and smaller loose grains using the bucket’s existing particle pool.
 - **Performance and persistence.** Update foam and wakes up to 6, 10 or 14 times per second on Performance, High and Cinematic. Limit spray to nearby drops. Rebuild transient effects on load. The simulation, physics and save format stay independent of these effects.
