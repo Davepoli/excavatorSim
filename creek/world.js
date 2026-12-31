@@ -72,7 +72,6 @@ export function buildWorld(scene,renderer,sim){
   const sun=new T.DirectionalLight(0xffedce,3.5)
   const light=valleyLight(scene,sim,sun,ambient)
   const beams=makeSunbeams(sun,sim.climate,light)
-  const air=atmosphere(scene,sim,clock,light)
   let showHeat=true
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
@@ -170,6 +169,7 @@ export function buildWorld(scene,renderer,sim){
   }
   const land=new T.PlaneGeometry(SIZE,SIZE,N-1,N-1).rotateX(-Math.PI/2)
   const river=land.clone()
+  const air=atmosphere(scene,sim,clock,light,river)
   const soil=new T.BufferAttribute(new Float32Array(N*N*4),4)
   // Regrowth, bank dampness, original cover and deposited thickness (m).
   const margin=new T.BufferAttribute(new Float32Array(N*N*4),4)
@@ -370,7 +370,7 @@ export function buildWorld(scene,renderer,sim){
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
-  const prepareWaterline=makeWaterlineClip(renderer,rt,river)
+  const prepareWaterline=makeWaterlineClip(renderer,rt,river,land)
   const mirror=new T.PerspectiveCamera()
   const matrix=new T.Matrix4(),mirrorLevel={value:0}
   const splash={value:new T.Vector3(0,0,-10)}

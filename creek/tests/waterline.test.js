@@ -12,14 +12,16 @@ function setup(){
     river.setAttribute(name,new T.Float32BufferAttribute(N*N*n,n))
   const scene=new T.Scene(),target=new T.WebGLRenderTarget(320,192)
   const gl={current:null,getRenderTarget(){return this.current}}
-  const prepare=makeWaterlineClip(gl,target,river)
+  const land=river.clone()
+  land.setAttribute('snow',new T.Float32BufferAttribute(N*N*2,2))
+  const prepare=makeWaterlineClip(gl,target,river,land)
   function compile(mat,pass,base=T.ShaderLib.lambert){
     gl.current=pass
     const shader={...base,uniforms:{},outputColorSpace:pass?T.LinearSRGBColorSpace:T.SRGBColorSpace}
     mat.onBeforeCompile(shader,gl)
     return shader
   }
-  return {scene,gl,target,attrs:river.attributes,compile,draw:t=>prepare(scene,t)}
+  return {scene,gl,target,attrs:river.attributes,ground:land.attributes,compile,draw:t=>prepare(scene,t)}
 }
 
 test('reflection heights follow local water, ice and waves without altering the input buffers',()=>{
@@ -41,7 +43,7 @@ test('reflection heights follow local water, ice and waves without altering the 
   const map=waterline.value,values=map.image.data
   assert.ok(Math.abs(values[2*i]-1.009)<1e-6)
   assert.ok(Math.abs(values[2*i+2]-3.0225)<1e-6)
-  assert.equal(values[2*i+5],-.25)
+  assert.equal(values[2*i+5],0)
   assert.equal(highestWater.value,3.0225)
   assert.deepEqual(Object.values(attrs).map(a=>a.array),before)
   gl.current={}
@@ -53,8 +55,34 @@ test('reflection heights follow local water, ice and waves without altering the 
   draw(0)
   assert.equal(highestWater.value,.25)
   assert.equal(values[2*i],.25)
-  assert.ok(values[2*i+3]<0)
+  assert.equal(values[2*i+2],0)
   assert.equal(map.version,version+1)
+})
+
+test('the mirror hides buried gravel behind dry banks and follows cuts, snow and reflooding',()=>{
+  const {scene,target,attrs,ground,compile,draw}=setup()
+  const stone=new T.Mesh(new T.BoxGeometry(),new T.MeshLambertMaterial())
+  scene.add(stone)
+  // The river extends the neighbouring plane across this dry vertex.
+  const i=1234
+  attrs.position.setY(i,1)
+  attrs.fluid.setX(i,-.25)
+  ground.position.setY(i,.75)
+  draw(0)
+  const shader=compile(stone.material,target)
+  assert.match(shader.fragmentShader,/p.y<max\(surface.x,surface.y\)/)
+  const {waterline,highestWater}=shader.uniforms
+  const heights=waterline.value.image.data
+  const cutoff=()=>Math.max(heights[i*2],heights[i*2+1])
+  assert.equal(cutoff(),.75)
+  assert.equal(highestWater.value,.75)
+  ground.position.setY(i,.25)
+  ground.snow.setX(i,1)
+  draw(0)
+  assert.ok(Math.abs(cutoff()-.312)<1e-6)
+  attrs.fluid.setX(i,.02)
+  draw(0)
+  assert.equal(cutoff(),1)
 })
 
 test('only reflected surfaces are cut, with moving timber, fresh instances and reused materials',()=>{

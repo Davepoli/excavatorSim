@@ -61,6 +61,9 @@ export const surfaceWaves=`
   float rough=min(1.,current+.6*churn+.3*abs(spin));
   vec2 n=(wave.rg-.5)*(.034+.175*rough+.026*gust);
   float bubbles=wave.a;
+  // Reuse the filtered grain on Performance and the travelling wind
+  // ripples on higher presets. No extra sample of the reflection.
+  vec2 fineSlope=(wave.ab-.5)*.75;
   // Smaller travelling fronts keep the fast section legible even when
   // both banks reflect the same patch of sky.
   if(waterDetail>.5 && rough>.05){
@@ -73,8 +76,9 @@ export const surfaceWaves=`
   }
   n+=eddy*.089;
   if(waterDetail>.5){
-    vec2 breeze=uv.yx*vec2(.41,.69)+cloudDrift.yx*4.6-time*vec2(.013,.029);
+    vec2 breeze=uv.yx*vec2(1.02,1.35)+cloudDrift.yx*4.6-time*vec2(.013,.029);
     vec4 chop=texture2D(rippleTex,breeze+(wave.rg-.5)*.043);
+    fineSlope=chop.ag-.5;
     n+=(chop.gr-.5)*(.009+.049*gust+.037*rough);
     if(waterDetail>1.5){
       vec2 fine=uv*.91+cloudDrift*7.2+chop.rg*.048;
@@ -83,7 +87,12 @@ export const surfaceWaves=`
   }else{
     n+=.012*gust*vec2(sin(dot(uv,wind)*13.-time*2.1),sin(uv.y*9.+time*1.6));
   }
-  n*=1.-.94*smoothstep(.03,.41,turbidity.z);
+  float openWater=1.-smoothstep(.03,.41,turbidity.z);
+  n*=.06+.94*openWater;
+  // Break up silhouettes in sheltered pools. Keep the extra distortion
+  // out of splash rings, fast currents, foam, ice and specular light.
+  vec2 pondRipples=(n*vec2(.043,.075)+fineSlope*vec2(.012,.010))*
+    ((1.-rough)*openWater*(.84+.6*gust));
   vec2 offset=uv-splash.xy;
   float age=time-splash.z;
   float radial=length(offset)-age*1.72;
@@ -99,7 +108,7 @@ export const reflectedWater=`
   // reflected texel instead of stretching the image along the border.
   vec2 edge=min(ref,1.-ref);
   float rim=min(edge.x,edge.y);
-  vec2 lookup=ref+n*(.073+.057*rough)*smoothstep(.0,.034,rim);
+  vec2 lookup=ref+(n*(.073+.057*rough)+pondRipples)*smoothstep(.0,.034,rim);
   vec3 sky=texture2D(env,clamp(lookup,.001,.999)).rgb;
   sky=mix(horizon,sky,smoothstep(-.026,.004,rim));
   float spec=max(0.,dot(normalize(sun+V),N));
@@ -128,6 +137,9 @@ export const reflectedWater=`
   vec3 radiance=skyLight*(.73+.27*shade)+vec3(.84,.72,.44)*beam;
   tone*=radiance*(1.+rough*(.17*(bubbles-.5)+.28*(wave.b-.5)));
   float mirrorWeight=clamp(.19+.11*deep+.97*fresnel-.085*rough,.12,.92)*(1.-.69*froth)*(1.-.41*plume);
+  // Fade the mirror where a thin film crosses the bank. Leave the wet
+  // ground, sediment, foam and light from the surface visible.
+  mirrorWeight*=smoothstep(.009,.10,f.x);
   tone=mix(tone,sky,mirrorWeight);
   tone+=s*shade*(1.-.72*rain)*directTint;
   tone=mix(tone,vec3(.69,.82,.84)*radiance,foam);

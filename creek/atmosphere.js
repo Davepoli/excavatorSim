@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {N,S} from './hydro.js'
 import {presets} from './graphics.js'
+import {surfaceLayer} from './waterline.js'
 const {smoothstep,clamp}=T.MathUtils
 
 // The simulation stores moisture in the topsoil, water on the surface
@@ -20,9 +21,23 @@ export function surfaceAir(sim,i){
   return -exposure*(1-smoothstep(wet,.07,.37))*(1-smoothstep(Math.abs(sim.bed[i]-sim.original[i]),.035,.25))
 }
 
+// A dam can have a dry, raised bank beside a low pool. Place each leaf
+// on its own water triangle, never at the higher of the two cell centres.
+function leafHeight(river,x,z){
+  const u=x/S+(N-1)/2,v=z/S+(N-1)/2
+  if(u<0||v<0||u>=N-1||v>=N-1)return null
+  const i=Math.floor(v)*N+Math.floor(u)
+  let a=u%1,b=v%1,corner=i
+  if(a+b>1){corner+=N+1;[a,b]=[1-b,1-a]}
+  const c=1-a-b,{position,fluid,silt}=river.attributes
+  const depth=fluid.getX(corner)*c+fluid.getX(i+1)*a+fluid.getX(i+N)*b
+  if(depth<.01||silt.getZ(corner)*c+silt.getZ(i+1)*a+silt.getZ(i+N)*b>.2)return null
+  return position.getY(corner)*c+position.getY(i+1)*a+position.getY(i+N)*b+.01
+}
+
 // Snow outside the cab, low ribbons of fog anchored to inundated ground,
 // and litter at the faces where the flow solver has caught it.
-export function atmosphere(scene,sim,time,light){
+export function atmosphere(scene,sim,time,light,river){
   const c=sim.climate,fall={value:0},mist={value:0}
   const {skyLight,horizon}=light.uniforms
   const gale={value:0},gust={value:new T.Vector2()}
@@ -177,6 +192,9 @@ export function atmosphere(scene,sim,time,light){
       gl_FragColor=vec4(mix(vec3(.12,.043,.012),vec3(.69,.31,.043),light)*skyLight,.91);
       #include <colorspace_fragment>
     }`)
+  // Leaf mats already lie on the water. Keep their point sprites out
+  // of the mirror, just like splash rings and spray.
+  mats.layers.set(surfaceLayer)
   let last=-1,previous=0,preset=presets.high,wasLow=false
   function setGraphics(p){
     preset=p
@@ -239,13 +257,14 @@ export function atmosphere(scene,sim,time,light){
         const face=sim.woodFaces.get(key)
         if(!face)continue
         const {i,stride}=face
-        const h=Math.max(sim.bed[i]+sim.water[i],sim.bed[i+stride]+sim.water[i+stride])
         if(Math.max(sim.water[i],sim.water[i+stride])<.015)continue
         const x=(i%N-(N-1)/2)*S,z=(Math.floor(i/N)-(N-1)/2)*S
         const sign=Math.sign((stride===1?sim.flowX:sim.flowZ)[i])
         for(let k=0;k<packed*12-1&&m<leaves.count;k++){
           const a=S*(.5-sign*(.12+.05*(k%5))),b=S*(Math.sin(key*3+k*2.4)*.43)
-          leaves.setXYZ(m++,x+(stride===1?a:b),h+.018,z+(stride===1?b:a))
+          const px=x+(stride===1?a:b),pz=z+(stride===1?b:a)
+          const h=leafHeight(river,px,pz)
+          if(h!==null)leaves.setXYZ(m++,px,h,pz)
         }
       }
       veil.instanceCount=n

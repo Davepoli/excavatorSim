@@ -4,6 +4,7 @@ import * as T from 'three'
 import {daylightAt,valleyLight,makeContacts} from '../valleyLight.js'
 import {atmosphere,surfaceAir} from '../atmosphere.js'
 import {presets} from '../graphics.js'
+import {surfaceLayer} from '../waterline.js'
 import {Hydro,N} from '../hydro.js'
 
 import {solarAt,dialSeconds} from '../daylight.js'
@@ -126,6 +127,44 @@ test('lighting, work lamps and mist switch live without touching the saved simul
     assert.equal(air.snow.geometry.drawRange.count,11200*p.particles)
     assert.ok(!air.fog.visible)
   }
+})
+
+test('leaf mats follow the sloping water, avoid dry and frozen ground and stay out of mirrors',()=>{
+  const sim=new Hydro('expert'),scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  const clock={value:0},light=valleyLight(scene,sim,new T.DirectionalLight(),new T.HemisphereLight())
+  const river=new T.PlaneGeometry((N-1)*.5,(N-1)*.5,N-1,N-1).rotateX(-Math.PI/2)
+  const {position}=river.attributes
+  const fluid=new T.BufferAttribute(new Float32Array(N*N*4),4)
+  const silt=new T.BufferAttribute(new Float32Array(N*N*3),3)
+  river.setAttribute('fluid',fluid).setAttribute('silt',silt)
+  const air=atmosphere(scene,sim,clock,light,river)
+  const leaves=scene.getObjectByName('Leaves caught in timber')
+  assert.ok(!leaves.layers.test(camera.layers))
+  camera.layers.enable(surfaceLayer)
+  assert.ok(leaves.layers.test(camera.layers))
+  const i=(N*N-1)/2
+  sim.water[i]=.15
+  sim.bed[i+1]=3
+  sim.climate.seals.set(1,1)
+  sim.woodFaces.set(1,{i,stride:1})
+  for(const k of [i-N,i-N+1,i,i+1,i+N,i+N+1]){
+    position.setY(k,.5+position.getX(k)*.3+position.getZ(k)*.1)
+    fluid.setX(k,.15)
+  }
+  air.update(camera)
+  assert.ok(leaves.visible)
+  const p=leaves.geometry.attributes.position
+  for(let k=0;k<leaves.geometry.drawRange.count;k++)
+    assert.ok(Math.abs(p.getY(k)-(.51+.3*p.getX(k)+.1*p.getZ(k)))<1e-5)
+  silt.array.fill(.5)
+  clock.value++
+  air.update(camera)
+  assert.ok(!leaves.visible)
+  silt.array.fill(0)
+  fluid.array.fill(0)
+  clock.value++
+  air.update(camera)
+  assert.ok(!leaves.visible)
 })
 
 test('canopy drips, melt and shower splashes stay local, bounded and out of survey',()=>{
