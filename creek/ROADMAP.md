@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2 on `codex/performance-optimization` | High |
+| 8 | Visual realism and performance | Phases 1 and 2 in main, atmosphere 1–3 on `codex/valley-atmosphere` | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -25,7 +25,7 @@ Keep the existing WebGL renderer. On High, aim for 60 FPS during normal play, wi
 
 All five phases are visual. Graphics quality must leave the simulation clock, water solver, erosion, collisions, wildlife, forest succession and save format alone. Load existing saves and compare identical input sequences against the previous build.
 
-### Phase 1 — Performance optimization (current branch)
+### Phase 1 — Performance optimization (in main)
 
 - Move timber positions and normals to the GPU for the main view, reflections and shadows. Keep the beaver cut, rooted stump, stripped branches and decaying wood aligned with the simulated timber.
 - Reduce distant forest rendering work without removing trees, wildlife habitat or interactable objects.
@@ -33,7 +33,7 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 - Adapt the 3D drawing resolution gradually under sustained load. Keep the interface sharp and restore detail when there is headroom.
 - Offer optional frame time, resolution and CPU diagnostics. Leave them hidden during normal play.
 
-### Phase 2 — Graphics presets (current branch, moved up from Phase 5)
+### Phase 2 — Graphics presets (in main, moved up from Phase 5)
 
 - Use a Lenovo IdeaPad with Core i7, integrated Intel UHD Graphics and 12 GB of shared system RAM as the minimum hardware target. Aim for 30–40 FPS at 1× with Performance at 1280 × 720. Validate on the laptop in a mature valley, during excavation and during a blizzard before treating the target as met.
 - Start recognized Intel UHD and HD graphics on Performance. Let the player override the choice in **Pause → Graphics**. Keep the preference in this browser, separate from saved valleys.
@@ -41,17 +41,39 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 - Allow automatic resolution adjustment and an optional lens vignette. Keep the camera and pointer aligned at every scale.
 - Compare each preset and mid-session switches against the same saved valley and inputs. Give future effects a low-cost path on Performance.
 
-### Phase 3 — Materials and lighting (planned)
+### Atmospheric improvements in priority order
+
+Restoration should change the feel of the valley. New pools catch the evening light, mist gathers over recovered wetlands and a returning canopy shades the banks. This sequence draws on phases 3–5. The impact ratings are estimates of what players will notice. The cost ratings describe expected rendering work.
+
+**First release together on `codex/valley-atmosphere`**
+
+1. **Dynamic sunlight and day cycle** · 10/10 impact · low to medium cost. Follow the saved clock from warm sunrise through bright midday to orange reflections at dusk. Move shadows with the sun, lengthen them in winter and let clouds shade the valley gradually as storms approach. Keep nights playable with moonlight, automatic excavator work lights and an option to skip night lighting without advancing the simulation.
+2. **Atmospheric fog and morning mist** · 9.5/10 · low to medium. Layer distance haze and drifting low mist. Collect cool morning vapour above the creek, damp hollows and new ponds. Make it stronger around healthy wetlands and let sunlight, warmth and wind disperse it. Keep survey tools clear.
+3. **Ambient light and contact shadows** · 9/10 · medium to high. Ground logs, stones, tree trunks, tracks and the bucket with local occlusion. Let canopy shade and reflected colours from water and vegetation soften the light in the cab and the forest. Use a small shared ground map and a single shadow-casting light on integrated graphics.
+
+**Dry clearings and summer contrast on the same branch**
+
+New logged starts have a modestly thinner stand and less ground cover, while earlier saves retain the original layout. Dry crusts crack, the tracks lift dust and passing wind carries loose fines. Moist banks and returning vegetation suppress dust and support mist. Two main rain groups leave a longer mid-summer dry interval. Existing forecasts finish as queued. The day still takes 12 hours of active play at 1×.
+
+**Next, one at a time**
+
+4. **Dynamic weather atmosphere** · 9/10 · medium. Show storms building on the horizon, heavier rain impacts, reduced visibility, drips after showers, dusty heat shimmer, blowing snow and thaw.
+5. **Sunbeams through trees** · 9/10 · high. Let shafts move through morning mist and appear after rain or a break in the clouds. Reserve volumetric scattering for Cinematic, approximate it on High and leave it off on Performance.
+6. **Translucent foliage and realistic wind** · 8.5/10 · low to medium. Backlight leaves and grasses, vary bending by species, move gusts across the canopy and let reeds respond to currents.
+7. **Seasonal particles** · 7/10 · low. Drift pollen, seeds and autumn leaves through the air. Link insects to local mosquito and dragonfly populations, shake snow from branches and lift dust from dry ground.
+8. **Cinematic optics** · 7/10 · medium to high. Add restrained glare, rain on cab windows, working wipers, lens droplets, colour grading, optional depth of field and exposure adaptation when entering forest shade.
+
+### Phase 3 — Materials and lighting (in progress)
 
 - Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
-- Introduce HDR environment lighting, dynamic sunlight and shadows, ambient occlusion and natural colour grading.
+- Follow atmospheric improvements 1 and 3 with HDR environment lighting and natural colour grading.
 
 ### Phase 4 — Water and excavation realism (planned)
 
 - Add dedicated water normal textures and improve reflections in pools and moving water.
 - Tie spray and foam to waterfalls, drips and splashes to the bucket, and finer soil and mud particles to excavation.
 
-### Phase 5 — Living forest atmosphere (planned)
+### Phase 5 — Living forest atmosphere (first mist pass in progress)
 
 - Add translucent foliage, volumetric sunbeams, better morning mist and drifting pollen and insects.
 - Vary atmospheric effects with the weather and season.
@@ -275,6 +297,8 @@ You might discover that your newly excavated pond keeps draining because you rea
 - Snowmelt and spring flooding.
 - Storm damage and fallen trees.
 - Rare extreme floods testing everything you built.
+
+**Calendar option for later.** Consider 18 minutes of spring, 24 of summer, 18 of autumn and 20 of winter at 1×, preserving the 80-minute year. Centralize the seasonal boundaries for weather, light, spawning and the forecast. Preserve elapsed years and queued weather in older saves. Switch at a spring boundary, with tests around rain, thaw, breeding and tree growth.
 
 The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly between storms. Snow loses a small amount to sublimation before the spring thaw. Spring brings blossoms, summer has brief showers around a sustained hot spell and autumn alternates rain with sunny periods. Each winter brings a blizzard. Snow builds up and insulates ice. Frost, water depth and current affect ice growth. Track loads can fracture the sheet, releasing floating pieces before the water refreezes. The forecast shows temperature, event totals, snow depth and ice cover. High flows can wash leaves out of log dams. Keep monitoring how much earth a rare flood removes from player-built spillways.
 

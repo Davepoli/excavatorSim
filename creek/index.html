@@ -19,6 +19,7 @@
 <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14m10-14v14" stroke-width="4"/></symbol>
 <symbol id="audio" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
 <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM17 10l5 5m0-5-5 5"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z" fill="currentColor"/></symbol>
 <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></symbol>
 <symbol id="time" viewBox="0 0 24 24"><path d="M2 5v14l9-7ZM12 5v14l9-7Z" stroke="none" fill="currentColor"/></symbol>
 <symbol id="digger" viewBox="0 0 42 27"><path d="M4 21h17a2.5 2.5 0 0 1 0 5H4a2.5 2.5 0 0 1 0-5M2 19v-7h9V6h7l4 6v7Zm20-6L31 2l6 3 2 14M37 18l-6 4q6 5 10 1l-2-5ZM12 12h9M4 23.5h17" stroke-width="2.1"/></symbol>
@@ -218,6 +219,7 @@
     <label><svg aria-hidden="true"><use href="#lens"/></svg><span><strong>Cinematic</strong>1440p · Full vegetation detail</span><input type="radio" name="quality" value="cinematic" aria-label="Cinematic"></label>
   </div>
   <label><span><strong>Automatic resolution</strong>Adjust sharpness to keep motion smooth</span><input type="checkbox" id="adaptive" role="switch" aria-label="Automatic resolution"></label>
+  <label><span><strong>Daylight only</strong>Keep daylight after sunset while the clock runs</span><input type="checkbox" id="daylight" role="switch" aria-label="Daylight only"></label>
   <label><span><strong>Lens vignette</strong>Gently darken the edges of the view</span><input type="checkbox" id="vignette" role="switch" aria-label="Lens vignette"></label>
   <label><span><strong>Performance readings</strong>Frame rate and timing · Shift + P</span><input type="checkbox" id="diagnostics" role="switch" aria-label="Performance readings"></label>
   <small id="graphicsNote" role="status"></small>

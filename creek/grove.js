@@ -69,7 +69,7 @@ function detail(kind){
 }
 
 export function makeGrove(scene,h,timber,forest){
-  const w=h.woodland,clock={value:0},mat=foliageMaterial(clock,forest.wildlifeDepth,h.climate)
+  const w=h.woodland,clock={value:0},mat=foliageMaterial(clock,forest.wildlifeDepth,h.climate,null,forest.light)
   const batches=[]
   function batch(name,geometry,capacity=128){
     const m=new T.InstancedMesh(geometry,mat,capacity)

@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {daylightAt,valleyLight,makeContacts} from '../valleyLight.js'
+import {atmosphere,surfaceAir} from '../atmosphere.js'
+import {seasonSeconds} from '../weather.js'
+import {presets} from '../graphics.js'
+import {Hydro,N} from '../hydro.js'
+
+const tick=hour=>((hour+15)%24)*1800
+test('light follows the saved dashboard clock, with a lower winter sun and continuous dusk',()=>{
+  const arc=(hour,season=1.5,override=false)=>daylightAt(tick(hour),season*seasonSeconds,override)
+  assert.equal(arc(9).hour,9)
+  assert.ok(arc(7).warmth>arc(12).warmth)
+  assert.ok(arc(8).x>0&&arc(16).x<0)
+  assert.ok(arc(12,3.5).y<arc(12,1.5).y)
+  assert.ok(Math.abs(arc(17.999).day-arc(18.001).day)<.002)
+  assert.ok(arc(18).power<.001)
+  assert.ok(arc(1).moon&&!arc(1,1.5,true).moon)
+  assert.equal(arc(1,1.5,true).hour,1)
+  assert.equal(arc(1,1.5,true).day,1)
+})
+
+test('localized contacts follow loose timber and release the ground when lifted',()=>{
+  const mask=makeContacts({ground:()=>0})
+  const log={state:'loose',a:new T.Vector3(-3,.26,0),b:new T.Vector3(3,.26,0),length:6,radius:.26}
+  const timber={byId:new Map([['log',log]])}
+  const stones=[{sx:.4,sz:.3,sy:.2,x:12,z:0,y:.2,offset:0}]
+  for(const p of Object.values(presets)){
+    mask.configure(p)
+    log.a.y=log.b.y=.26
+    const map=mask.update(0,timber,stones)
+    const n=p.contacts,centre=n*(n/2)+n/2
+    assert.equal(map.image.width,n)
+    assert.ok(map.image.data[centre]>125)
+    assert.ok(map.image.data[centre+Math.round(12*n/104)]>80)
+    log.a.y=log.b.y=2
+    assert.equal(mask.update(1,timber,stones),map)
+    assert.equal(map.image.data[centre],0)
+  }
+})
+
+test('dry wind, sheltered soil, recovered banks and open water produce distinct effects',()=>{
+  const h={logged:true,climate:{},original:[0],bed:[0],wet:[0],water:[0],initialWater:[0],ice:[0],
+    frozen:[0],recovery:[0],woodland:{shade:[0]}}
+  assert.ok(surfaceAir(h,0)<0)
+  h.woodland.shade[0]=1
+  assert.ok(surfaceAir(h,0)===0)
+  h.woodland.shade[0]=0
+  h.climate.active=true
+  assert.equal(surfaceAir(h,0),0)
+  h.climate.active=false
+  h.frozen[0]=1
+  assert.equal(surfaceAir(h,0),0)
+  h.frozen[0]=0
+  h.wet[0]=.95
+  const bare=surfaceAir(h,0)
+  h.recovery[0]=.85
+  assert.ok(surfaceAir(h,0)>bare)
+  h.water[0]=.32
+  const pond=surfaceAir(h,0)
+  h.initialWater[0]=.32
+  assert.ok(pond>surfaceAir(h,0))
+  h.ice[0]=1
+  assert.equal(surfaceAir(h,0),0)
+})
+
+test('lighting, work lamps and mist switch live without touching the saved simulation',()=>{
+  const sim=new Hydro('expert',{layers:true})
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  scene.fog=new T.FogExp2()
+  const sun=new T.DirectionalLight(),ambient=new T.HemisphereLight()
+  const light=valleyLight(scene,sim,sun,ambient),clock={value:0}
+  const air=atmosphere(scene,sim,clock,light)
+  const timber={byId:new Map()},op={scale:1,compact:false,root:new T.Group(),house:new T.Group(),tip:new T.Group()}
+  op.root.add(op.house);op.house.add(op.tip);op.tip.position.set(6,1,0)
+  const state=sim.weatherState(),bed=sim.bed.slice(),water=sim.water.slice()
+  const lamp=scene.children.find(o=>o.isSpotLight)
+  function frame(hour,survey=false){
+    clock.value+=.5
+    scene.fog.density=.015
+    light.update(clock.value,tick(hour),op,timber,[],survey)
+    air.update(camera,survey)
+    for(const v of [sun.color,ambient.color,scene.fog.color,light.uniforms.horizon.value,light.uniforms.zenith.value]){
+      assert.ok(v.toArray().every(n=>Number.isFinite(n)&&n>=0))
+    }
+  }
+  for(const p of Object.values(presets)){
+    light.configure(p);air.setGraphics(p)
+    frame(9)
+    assert.ok(!lamp.visible&&air.fog.visible)
+    const count=air.fog.geometry.instanceCount
+    assert.ok(count>0&&count<=air.fog.geometry.attributes.source.count)
+    frame(9,true)
+    assert.ok(!air.fog.visible)
+    for(let i=0;i<24*4;i++)frame(i/4)
+    assert.ok(lamp.visible&&!lamp.castShadow)
+    const x=lamp.target.position.x
+    op.house.rotation.y+=Math.PI
+    frame(2)
+    assert.ok(x*lamp.target.position.x<0)
+    light.daylight=true;frame(2)
+    assert.ok(!lamp.visible)
+    light.daylight=false
+    op.compact=true;op.scale=.635;op.root.scale.setScalar(op.scale)
+    frame(1)
+    assert.ok(lamp.visible&&lamp.distance<12)
+  }
+  assert.deepEqual(sim.weatherState(),state)
+  assert.deepEqual(sim.bed,bed)
+  assert.deepEqual(sim.water,water)
+  assert.equal(sim.bed.length,N*N)
+  sim.climate.snow=sim.climate.blizzard=1
+  for(const p of Object.values(presets)){
+    air.setGraphics(p);frame(10)
+    assert.equal(air.snow.geometry.drawRange.count,11200*p.particles)
+    assert.ok(!air.fog.visible)
+  }
+})

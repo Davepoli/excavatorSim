@@ -46,7 +46,7 @@ export function operator(scene,sim,world,message,keys){
     mesh.frustumCulled=false;mesh.count=0;mesh.name=name;scene.add(mesh)
     return mesh
   }
-  const dust=sim.logged?makeDust(scene,sim):null
+  const dust=sim.logged?makeDust(scene,sim,world.light):null
   const soil=instances(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({roughness:.82}),230,'Soil clods')
   soil.castShadow=true
   const spray=instances(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({

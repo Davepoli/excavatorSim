@@ -600,7 +600,7 @@ nav{scale:.66}
 #graphicsOptions input[role=switch]:checked:before{background:#1b2824;transform:translateX(15px)}
 #graphicsOptions label:has(:disabled){opacity:.65;cursor:default}
 #graphicsNote:not(:empty){display:block;color:#ffd47d;margin-top:8px;line-height:1.45}
-@media(max-height:700px),(max-width:480px){
+@media(max-height:760px),(max-width:480px){
   #panel:has(#graphicsOptions:not([hidden])){padding:16px 18px}
   #graphicsOptions div label{padding:8px 10px;gap:9px}
   #graphicsOptions>label{padding:7px 0}

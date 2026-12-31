@@ -14,6 +14,7 @@ export const iceSurface=`
     vec3 glaze=mix(vec3(.067,.20,.27),vec3(.53,.73,.81),clamp(.05+.35*thick+mist+rim*.36,0.,1.));
     glaze=mix(glaze,vec3(.69,.82,.92)*(.8+.55*mist),
       powder*smoothstep(.02,.1,sheet.x)*(1.-stress)*.94);
+    glaze*=radiance;
     glaze+=sky*(.18-.12*powder);
     if(stress>.025){
       vec2 p=uv*vec2(1.37,2.38)+.052*crystal.xy;

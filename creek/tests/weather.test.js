@@ -166,11 +166,14 @@ test('summer bursts leave a hot dry interval, autumn clears, winter brings snow'
   let storms=0,heavy=0,showers=0
   for(let seed=1;seed<=60;seed++){
     const {weather,c}=valley(seed*2654435761)
-    let dry=0,hot=0,sun=0,snow=0,autumnRain=0
+    let dry=0,hot=0,sun=0,snow=0,autumnRain=0,streak=0,longest=0,drought=0
     for(let i=0;i<4*seasonSeconds;i++){
       weather.advance(1)
       if(c.season==='Summer'){
         if(c.drought>.2&&!c.active)dry++
+        if(c.condition==='Drought')drought++
+        streak=c.active?0:streak+1
+        longest=Math.max(streak,longest)
         if(c.temperature>=30)hot++
         if(c.active&&c.time-c.front.start<1){
           const {kind,duration,intensity}=c.front
@@ -190,7 +193,8 @@ test('summer bursts leave a hot dry interval, autumn clears, winter brings snow'
         snow++
       }
     }
-    assert.ok(dry>290&&hot>160)
+    assert.ok(dry>400&&hot>160)
+    assert.ok(longest>=700&&drought>420)
     assert.ok(autumnRain>200&&sun>500)
     assert.ok(snow>200&&c.pack>0)
   }

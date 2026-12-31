@@ -1,3 +1,4 @@
+import {shadeClouds} from './valleyLight.js'
 import * as THREE from 'three';
 import { channel, N, S } from './hydro.js';
 import { tributaryZ } from './tributaries.js';
@@ -282,12 +283,19 @@ export function roots(batch,base,radius,random,stump=false) {
 // A ragged harvest boundary and a few sheltered islands. The same mask
 // determines where the understory survived the logging equipment.
 const saturate=x=>min(1,max(0,x));
-export function forestCover(x,z,hydro=null) {
+function survivors(x,z,openCut) {
   const ridge=max((abs(x)+3*sin(z*.32)+1.4*cos(x*.61)-26)/13,
                   (abs(z)+3*sin(x*.28)-33)/10);
   const island=(u,v,a,b)=>1-((x-u)/a)**2-((z-v)/b)**2;
   const surviving=saturate(max(ridge,island(19,-13,4.7,6),island(-24,10,5,4),
     island(16,19,3.8,5.3),island(-13,-25,6,4),island(5,32,5,5)));
+  // A second pass by the loggers has thinned the island edges, leaving
+  // intact pockets of shelter, riverside forage and the distant forest.
+  return openCut?saturate(surviving+.55*(surviving*.2-.25-.08*sin(.46*x+.3*z))):surviving;
+}
+
+export function forestCover(x,z,hydro=null) {
+  const surviving=survivors(x,z,hydro?.openCut);
   if(!surviving||!hydro?.tributaries?.length)return surviving;
   return surviving*THREE.MathUtils.smoothstep(cutEdge(hydro,x,z),-1.6,2.4);
 }
@@ -515,7 +523,8 @@ function makeTrees(hydro) {
     const pine=rand()<(.67-.17*sin(x*.32)*cos(z*.2)) && d>5;
     const h=(pine?rand(10.5,20.2):rand(7.7,14))*(edge<2?rand(.59,.98):1)*
       (x< -12 && z>1 && z<19 && x> -24?.69:1);
-    if(hydro.logged===true && cutRand()>.014+forestCover(x,z)){
+    // clearHillsides handles the spring cuts after generation.
+    if(hydro.logged===true && cutRand()>.014+survivors(x,z,hydro.openCut)){
       if(d>3.7&&cutRand()<.26)clearcut.push([x,z,h*(pine?.015:.019)]);
       continue;
     }
@@ -526,7 +535,8 @@ function makeTrees(hydro) {
   // Keep the machine's initial sightline clear. Append these after the old
   // stand so that the original forest retains its seeded layout and IDs.
   tree(-4.2,-6.8,6.2,false,col(0xdcedd5),true);
-  tree(-11.55,5.5,5.7,true,col(0xd6f4f3),true);
+  if(hydro.openCut)clearcut.push([-11.55,5.5,.16]);
+  else tree(-11.55,5.5,5.7,true,col(0xd6f4f3),true);
   tree(4,-7,6.8,false,col(0xf6efd1),true);
   // Young alders within carrying distance of several possible beaver sites.
   // Offsets are measured from the channel centre, including the meanders.
@@ -812,10 +822,10 @@ function understory(hydro,sites,mesh,kind,rand) {
   const grasses=kind<2, reed=kind===3;
   const outside=rng(6001+kind);
   for(const s of sites){
-    const shade=forestCover(s.x,s.z);
+    const shade=forestCover(s.x,s.z,hydro.openCut?hydro:null);
     const random=s.outer?outside:rand;
-    s.persistent=random()<shade*.91+.012;
-    s.straw=grasses&&!s.persistent&&random()<.115?random(.32,.83):0;
+    s.persistent=random()<shade*.91+(hydro.openCut?.005:.012);
+    s.straw=grasses&&!s.persistent&&random()<(hydro.openCut?.084:.115)?random(.32,.83):0;
     if(s.dry||hydro.tributaries?.length&&cutEdge(hydro,s.x,s.z)<0){s.persistent=false;s.straw=s.dry||0;}
     s.start=random(grasses?.025:.23,grasses?.57:.72);
     s.span=min(1-s.start,random(.26,.54));
@@ -908,13 +918,15 @@ function blossoms(){
   return springAtlas;
 }
 
-export function foliageMaterial(time, focus=null, climate=null, plantDistance=null) {
+export function foliageMaterial(time, focus=null, climate=null, plantDistance=null,light=null) {
   const mat=new THREE.MeshLambertMaterial({
     map:foliageMap(),vertexColors:true,side:THREE.DoubleSide,alphaTest:.32
   });
   const tones=new THREE.Vector4();
   mat.shadowSide=THREE.DoubleSide;
+  mat.customProgramCacheKey=()=>`foliage-${!!focus}-${!!plantDistance}-${!!light}`;
   mat.onBeforeCompile=shader=>{
+    if(light)shadeClouds(shader,light);
     shader.uniforms.seconds=time;
     shader.uniforms.bloom={get value(){return climate?.bloom||0}};
     shader.uniforms.springAtlas={value:blossoms()};
@@ -999,7 +1011,6 @@ export function foliageMaterial(time, focus=null, climate=null, plantDistance=nu
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  mat.customProgramCacheKey=()=>plantDistance?'groundCover':focus?"treeMask":"foliage";
   return mat;
 }
 
@@ -1261,8 +1272,8 @@ function makePioneers(hydro,timber,material,add){
   };
 }
 
-export function makeForest(scene,hydro,timberSim) {
-  const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth,hydro.climate);
+export function makeForest(scene,hydro,timberSim,light=null) {
+  const time={value:0}, wildlifeDepth={value:0}, material=foliageMaterial(time,wildlifeDepth,hydro.climate,null,light);
   const bodies=bindTimber(timberSim,hydro,material,add);
   // Sample the original bed even when loading a previously excavated valley.
   const original=Object.create(hydro);
@@ -1270,7 +1281,7 @@ export function makeForest(scene,hydro,timberSim) {
   const logged=hydro.logged===true, siteRand=rng(62149);
   if(logged&&hydro.initialWater)original.water=hydro.initialWater;
   const items=[],growing=[],herbs=[];
-  const plantDistance={value:0},coverMaterial=foliageMaterial(time,wildlifeDepth,hydro.climate,plantDistance);
+  const plantDistance={value:0},coverMaterial=foliageMaterial(time,wildlifeDepth,hydro.climate,plantDistance,light);
   let fullCover=false;
   function setGraphics(preset){
     plantDistance.value=preset.plantDistance;
@@ -1284,7 +1295,7 @@ export function makeForest(scene,hydro,timberSim) {
   }
   const [near,far,trunks,clearcut]=makeTrees(original);
   trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
-  const focus={value:0},crowns=foliageMaterial(time,focus,hydro.climate);
+  const focus={value:0},crowns=foliageMaterial(time,focus,hydro.climate,null,light);
   const fringe=new THREE.Mesh(near,crowns),woods=new THREE.Mesh(far,crowns);
   add(fringe,'Forest fringe');
   add(woods,'Distant woods',false);
@@ -1407,7 +1418,7 @@ export function makeForest(scene,hydro,timberSim) {
   const updateTimber=bodies.finish([fringe,woods,stumpsMesh,wood]);
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
   let last=-1,wide=false;
-  return {wildlifeDepth,syncSprings,stones,placeStone,setGraphics,pushBrush:brush.pushBrush,brushState:brush.brushState,
+  return {wildlifeDepth,light,syncSprings,stones,placeStone,setGraphics,pushBrush:brush.pushBrush,brushState:brush.brushState,
     restoreBrush:brush.restoreBrush,update(t,distance=0,surveyHeight=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);

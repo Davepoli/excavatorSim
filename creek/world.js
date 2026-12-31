@@ -1,3 +1,5 @@
+import {valleyLight,shadeClouds} from './valleyLight.js'
+import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
 import {atmosphere} from './atmosphere.js'
@@ -6,7 +8,6 @@ import {forestCover} from './forest.js'
 import { N, S, channel } from './hydro.js'
 
 const V=T.Vector3, SIZE=(N-1)*S,edge=SIZE/2
-const sunPosition=new V(-19,32,18)
 
 // Wrap a fixed volume around the viewer. Drops keep their world positions
 // while the camera turns, and disappear before reaching the cab interior.
@@ -58,14 +59,13 @@ export function buildWorld(scene,renderer,sim){
   scene.background=new T.Color(0xc8e1eb)
   scene.fog=new T.FogExp2(0xc0d1db,0.015)
   const clock={value:0},rain={value:0},overcast={value:0}
-  const fairFog=scene.fog.color.clone(),mist=new T.Color(0xa6b8bf)
   const streaks=makeShower(clock,rain)
-  const air=atmosphere(scene,sim,clock)
   const season={value:new T.Vector4()}
   const ambient=new T.HemisphereLight(0xd8eeff,0xd3be9c,1.47)
   scene.add(streaks)
   const sun=new T.DirectionalLight(0xffedce,3.5)
-  sun.position.copy(sunPosition)
+  const light=valleyLight(scene,sim,sun,ambient)
+  const air=atmosphere(scene,sim,clock,light)
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{left:-25,right:25,bottom:-25,top:25,near:.5,far:90})
@@ -75,18 +75,25 @@ export function buildWorld(scene,renderer,sim){
   sun.shadow.radius=2
   scene.add(sun,sun.target,ambient)
   const sky=new T.Mesh(new T.SphereGeometry(220,48,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{overcast,clock,sun:{value:sunPosition.clone().normalize()}},
+    side:T.BackSide,depthWrite:false,uniforms:{overcast,...light.uniforms},
     vertexShader:`varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader:`varying vec3 dir; uniform vec3 sun; uniform float overcast,clock;
-    float hash(vec2 p){return fract(sin(dot(mod(p,1000.),vec2(123.4,247.7)))*4375.312);}
-    float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
-    void main(){vec3 v=normalize(dir);float h=max(0.,v.y);
-      vec3 color=mix(vec3(.91,1.14,1.34),vec3(.11,.38,.77),pow(h,.53));
-      vec2 uv=2.2*v.xz/(h+.09)+clock*vec2(.004,.0015);float n=noise(uv)*.56+noise(uv*2.7)*.29+noise(uv*6.)*.11+noise(uv*14.)*.04;
-      color=mix(color,vec3(1.7,1.65,1.58),smoothstep(.51,.74,n)*smoothstep(0.,.26,h));
-      color+=vec3(1.,.75,.44)*(.4*pow(max(0.,dot(v,sun)),8.)+4.*pow(max(0.,dot(v,sun)),600.));
-      vec3 cloud=mix(vec3(.69,.78,.85),vec3(.29,.36,.45),h)*(.65+.59*n);
-      color=mix(color,cloud,.92*overcast);
+    fragmentShader:`varying vec3 dir;
+    uniform vec3 sun,zenith,horizon,directTint;
+    uniform float overcast;
+    uniform sampler2D cloudNoise;
+    uniform vec2 cloudDrift;
+    void main(){
+      vec3 v=normalize(dir);
+      float h=max(0.,v.y);
+      vec3 color=mix(horizon,zenith,pow(h,.53));
+      vec2 uv=(cameraPosition.xz+16.*v.xz/(h+.18))/128.+cloudDrift;
+      float n=.76*texture2D(cloudNoise,uv).r+.24*texture2D(cloudNoise,uv*3.1).r;
+      float fill=smoothstep(.48-.31*overcast,.78-.21*overcast,n)*smoothstep(.0,.21,h);
+      vec3 cloud=mix(horizon*1.35,zenith*.78+horizon*.21,overcast)*(.75+.48*n);
+      float alignment=clamp(dot(v,sun),0.,1.);
+      float disc=smoothstep(.99977,.99995,alignment);
+      color+=directTint*(.12*pow(alignment,8.)+.7*pow(alignment,500.)+3.*disc);
+      color=mix(color,cloud,fill);
       gl_FragColor=vec4(color,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -154,6 +161,8 @@ export function buildWorld(scene,renderer,sim){
   // Regrowth, bank dampness, original cover and deposited thickness (m).
   const margin=new T.BufferAttribute(new Float32Array(N*N*4),4)
   land.setAttribute('margin',margin)
+  const canopy=new T.BufferAttribute(new Float32Array(N*N),1)
+  land.setAttribute('shelter',canopy)
   // Linear tint and signed clay survey value. Negative values mark a
   // placed lining, positive values the proximity of a native seam.
   const layer=new T.BufferAttribute(sim.geology?.tint??new Float32Array(N*N*4),4)
@@ -176,7 +185,7 @@ export function buildWorld(scene,renderer,sim){
     soil.setZ(i,d);soil.setW(i,bare)
     margin.setZ(i,sim.logged?forestCover(x,z,sim):1)
   }
-  const uniform={season,clayMap:{value:0},contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
+  const uniform={...light.uniforms,cracks:{value:dryCracks()},season,clayMap:{value:0},contours:{value:0},stamp:{value:tire},base:{value:new V()},heading:{value:0},machineScale:{value:1}}
   uniform.seeps={value:[new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]}
   uniform.creekTime=clock
   for(const [k,n] of Object.entries({sod:'grass_path_2',clay:'brown_mud_02',rock:'forest_ground_04',wild:'rocky_terrain_02'})){
@@ -187,9 +196,12 @@ export function buildWorld(scene,renderer,sim){
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
-    shader.vertexShader='attribute vec2 snow; varying vec2 snowField; attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n snowField=snow;transformed.y+=snow.x*.062;vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
-    shader.fragmentShader=`varying vec2 snowField;varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
-    uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN;
+    shadeClouds(shader,light)
+    shader.vertexShader='attribute float shelter;varying float canopyShade;attribute vec2 snow; varying vec2 snowField; attribute vec4 layer;varying vec4 vLayer;attribute vec4 margin; varying vec4 vMargin; attribute vec4 soil; varying vec4 vSoil; varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n canopyShade=shelter;snowField=snow;transformed.y+=snow.x*.062;vLayer=layer;vMargin=margin;vSoil=soil;vGround=position;')
+    shader.fragmentShader=`varying float canopyShade;varying vec2 snowField;varying vec4 vLayer;varying vec4 vMargin; varying vec4 vSoil; varying vec3 vGround;
+    uniform sampler2D stamp,sod,clay,rock,wild,clayN,rockN,wildN,contactMap,cracks;
+    uniform vec3 tooth;
+    uniform float trackGap;
     uniform vec4 season; uniform vec3 base; uniform float heading,contours,clayMap,machineScale,creekTime;
     uniform vec4 seeps[2];
     `+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -216,7 +228,16 @@ export function buildWorld(scene,renderer,sim){
     float patches=smoothstep(.065,.245,var1+var2*.44);
     vec3 fine=mix(mud*vec3(2.42,2.1,1.66),gravel*vec3(1.34,1.08,.94),.27+.36*patches);
     vec3 bare=mix(fine,scree*vec3(1.08,.76,.53),.14+.27*patches);
+    // Fine exposed soil dries first. Break up the crust under tracks,
+    // lose it in wet depressions, under living cover and beneath snow.
+    float crust=clearing*(1.-soilCover)*(1.-smoothstep(.09,.49,wet))*
+      (1.-max(cut,step(.02,stripe)))*(1.-season.y);
+    float sparse=smoothstep(.118,.26,var1+var2*.36+.074*season.z);
+    float fissure=texture2D(cracks,p*.204+.023*var1).r;
+    float fracture=crust*sparse*fissure;
     c=mix(c,bare,dust);
+    c=mix(c,c*vec3(1.17,1.093,1.02)+vec3(.035,.025,.017),crust);
+    c*=1.-fracture*(.5+.25*season.z);
     float seep=clearing*smoothstep(.43,.88,wet)*(1.-soilCover);
     c=mix(c,mud*vec3(.62,.67,.68),seep*.68);
     wet=max(wet,.68*vMargin.y);
@@ -235,8 +256,13 @@ export function buildWorld(scene,renderer,sim){
     c=mix(c,alluvium,mantle);
     vec2 rel=(vGround.xz-base.xz)/machineScale;
     rel=mat2(cos(heading),sin(heading),-sin(heading),cos(heading))*rel;
-    float ao=smoothstep(.60,1.55,length(rel*vec2(.42,.64)));
-    c*=mix(.32,1.,ao)*(1.-stripe*.48)*(1.-wet*.48)*(.91+var1*1.15);
+    float belly=1.-smoothstep(.42,1.3,length(rel*vec2(.45,.63)));
+    vec2 shoe=abs(vec2(rel.x,abs(rel.y)-trackGap))-vec2(1.76,.18);
+    float treadShade=1.-smoothstep(.0,.48,length(max(shoe,vec2(.0))));
+    float bucketShade=tooth.y*(1.-smoothstep(.05,.94,length(vGround.xz-tooth.xz)/machineScale));
+    float objects=texture2D(contactMap,vGround.xz/${SIZE.toFixed(1)}+.5).r;
+    float contact=max(max(.74*belly,.89*treadShade),max(objects,.8*bucketShade));
+    c*=(1.-stripe*.48)*(1.-wet*.48)*(.91+var1*1.15);
     // Weathered grasses turn ochre before the first snows. Wind scours
     // exposed hummocks and treads reveal dark earth under the powder.
     c*=mix(vec3(1.),vec3(1.17,.83,.57),season.x*pasture*(1.-cut));
@@ -246,7 +272,7 @@ export function buildWorld(scene,renderer,sim){
     float drift=snowField.x*(.78+.86*var2+.49*var1);
     float cover=smoothstep(.012,.71,drift)*(1.-snowField.y*.91*stripe);
     vec3 powderColor=mix(vec3(.48,.63,.79),vec3(.91,.97,1.),clamp(.32+var1*.83+flakes*.52,0.,1.));
-    c=mix(c,powderColor*mix(.56,1.,ao),cover);
+    c=mix(c,powderColor,cover);
     // At an exposed lens, tiny beads collect on the cut face. Their
     // highlights disappear as the face floods or the seep dries up.
     vec4 lens=seeps[vGround.z<0.?0:1];
@@ -278,7 +304,12 @@ export function buildWorld(scene,renderer,sim){
       float major=1.-step(.25,mod(floor(h+.5),4.));
       c=mix(c,vec3(.94,.74,.40),line*fade*(.40+.25*major));
     }
-    diffuseColor.rgb=c;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet*(1.-cover));')
+    diffuseColor.rgb=c;`).replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      reflectedLight.indirectDiffuse*=(1.-.86*contact)*(1.-.36*canopyShade);
+      reflectedLight.indirectDiffuse+=vec3(.016,.039,.025)*canopyShade*diffuseColor.rgb;
+      reflectedLight.directDiffuse*=1.-.42*contact;
+      reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,wet*(1.-cover));')
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
@@ -296,7 +327,7 @@ export function buildWorld(scene,renderer,sim){
   }
   const syncIce=makeFloatingIce(scene,sim)
   const waterMat=new T.ShaderMaterial({
-    uniforms:{powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},sun:{value:sunPosition.clone().normalize()}},
+    uniforms:{powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
@@ -309,6 +340,8 @@ export function buildWorld(scene,renderer,sim){
       }`,
     fragmentShader:`
     varying vec4 f; varying vec3 vPos; varying vec4 projected;
+    uniform vec3 directTint,skyLight,lamp,cloudPath;
+    uniform sampler2D cloudNoise;
     varying float algae;varying vec2 sheet;uniform float powder; varying vec3 turbidity;uniform sampler2D normalTex,env,siltTex;uniform vec3 sun,splash;uniform float time,rain,clayMap;
     uniform vec4 seeps[2];
     vec3 drop(vec2 cell){
@@ -372,11 +405,17 @@ export function buildWorld(scene,renderer,sim){
         tone=mix(tone,mix(vec3(.32,.222,.102),vec3(.235,.139,.064),deep),plume);
       }
       tone=mix(tone,vec3(.21,.30,.087),.66*algae);
-      tone=mix(tone,sky,clamp(.29+.94*fresnel,.15,.94));
+
       float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
-      tone+=s*(1.-.72*rain)*vec3(4.,3.7,2.9)+vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
+      tone+=vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
+      float shade=1.-cloudPath.z*smoothstep(.47,.81,texture2D(cloudNoise,uv/128.+cloudPath.xy).r);
+      float beam=lamp.z*(1.-smoothstep(.25,4.8,distance(uv,lamp.xy)));
+      vec3 radiance=skyLight*(.73+.27*shade)+vec3(.84,.72,.44)*beam;
+      tone*=radiance;
+      tone=mix(tone,sky,clamp(.29+.94*fresnel,.15,.94));
+      tone+=s*shade*(1.-.72*rain)*directTint;
       float alpha=clamp(.29+.49*deep+fresnel+.25*crest+.4*foam+.21*plume,.0,.98);
       ${iceSurface}
       gl_FragColor=vec4(tone,(1.-.84*clayMap)*smoothstep(.002,.037,f.x)*alpha);
@@ -385,8 +424,12 @@ export function buildWorld(scene,renderer,sim){
     }`
   })
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
-  let hadWinter=false
+  let hadWinter=false,nextShade=0
   function sync(dirty=true){
+    if(sim.woodland&&canopy.array!==sim.woodland.shade){
+      canopy.array=sim.woodland.shade
+      canopy.needsUpdate=true
+    }
     const winter=sim.iceActive||sim.climate.pack>0
     const updateWinter=winter||hadWinter
     hadWinter=winter
@@ -431,22 +474,22 @@ export function buildWorld(scene,renderer,sim){
   }
   sync()
   function setGraphics(preset){
+    light.configure(preset)
+    air.setGraphics(preset)
     setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
   }
-  function reflect(camera,t,root,yaw,refresh,focus){
+  function reflect(camera,t,tick,op,timber,stones,surveying,refresh,focus){
+    const {root,yaw}=op
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
     const c=sim.climate
     season.value.set(c.autumn,c.winter,c.drought,c.snowCover)
-    air.update(camera)
+    if(t>=nextShade){canopy.needsUpdate=true;nextShade=t+.75}
+    light.update(t,tick,op,timber,stones,surveying)
+    air.update(camera,surveying)
     rain.value=sim.rain*(c.storm?.98:.64)
     overcast.value=c.cloud
-    sun.intensity=3.5+.47*c.heat-2.15*c.cloud-.66*c.winter+.48*c.flash
-    ambient.intensity=1.47-.27*c.cloud+.76*c.flash
-    scene.fog.color.lerpColors(fairFog,mist,c.cloud*(1-.82*c.blizzard))
-    scene.fog.density*=1+.34*c.cloud+.31*c.storm+1.94*c.blizzard
     streaks.visible=rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
-    sun.target.position.copy(root.position);sun.position.copy(root.position).add(sunPosition)
     if(!refresh)return
     // Anchor the local reflection to nearby water, including perched ponds.
     const z=T.MathUtils.clamp(focus.z,-edge,edge)
@@ -471,7 +514,7 @@ export function buildWorld(scene,renderer,sim){
     renderer.shadowMap.autoUpdate=true
     stream.visible=ground.visible=skirt.visible=true
   }
-  return {ground,stream,sync,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,light,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

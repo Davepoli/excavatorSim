@@ -30,8 +30,10 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   // [earliest, latest, minimum duration, maximum duration, any storm odds, flood odds, chance of skipping]
   const windows=[
     [[245,405,102,156,0,0],[579,712,90,156,0,0],[891,1015,94,153,.13,.012,.16]],
-    [[19,71,38,66,.14,.01,.17],[171,235,59,94,.76,.10],
-      [845,974,36,64,.25,.02],[1055,1113,41,77,.19,.015,.29]],
+    // Two short bursts bookend a long dry middle. A passing shower near
+    // either season boundary is possible, but usually skips this valley.
+    [[12,36,29,44,.12,.01,.79],[105,170,48,74,.65,.085],
+      [950,1025,42,69,.42,.045],[1110,1151,30,45,.16,.01,.79]],
     [[53,171,126,185,.055,.01],[392,460,85,134,.06,.008,.23],[885,995,122,184,.08,.01]],
     [[59,178,129,196,0,0],[438,590,158,221,0,0],[865,981,128,203,0,0]]
   ]

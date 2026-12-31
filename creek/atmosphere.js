@@ -1,10 +1,30 @@
 import * as T from 'three'
 import {N,S} from './hydro.js'
+import {presets} from './graphics.js'
+const {smoothstep,clamp}=T.MathUtils
+
+// The simulation stores moisture in the topsoil, water on the surface
+// and canopy shelter independently. Keep all three inputs read-only.
+export function surfaceAir(sim,i){
+  const c=sim.climate,d=sim.water[i],wet=sim.wet[i],growth=sim.recovery?.[i]||0
+  const shade=sim.woodland?.shade[i]||0
+  if(d>.014){
+    const newPool=sim.initialWater[i]<.014
+    return (newPool?1:.54)*(1-clamp(sim.ice[i],0,1))*smoothstep(d,.014,.066)
+  }
+  const bank=smoothstep(wet,.42,.95)
+  const hollow=1-smoothstep(sim.bed[i],.22,2.4)
+  if(bank>0)return bank*(.24*hollow+.74*growth+.32*(sim.bankDamp?.[i]||0))
+  if(!sim.logged||c.active||c.snowCover>.02||d>.001||sim.frozen[i]>.05)return 0
+  const exposure=(1-smoothstep(growth,.015,.29))*(1-smoothstep(shade,.05,.48))
+  return -exposure*(1-smoothstep(wet,.07,.37))*(1-smoothstep(Math.abs(sim.bed[i]-sim.original[i]),.035,.25))
+}
 
 // Snow outside the cab, low ribbons of fog anchored to inundated ground,
 // and litter at the faces where the flow solver has caught it.
-export function atmosphere(scene,sim,time){
+export function atmosphere(scene,sim,time,light){
   const c=sim.climate,fall={value:0},mist={value:0}
+  const {skyLight,horizon}=light.uniforms
   const gale={value:0},gust={value:new T.Vector2()}
   const flurry=new Float32Array(11200*3)
   let seed=341
@@ -15,7 +35,7 @@ export function atmosphere(scene,sim,time){
   function points(name,data,vertexShader,fragmentShader){
     const geometry=new T.BufferGeometry()
     geometry.setAttribute('position',new T.BufferAttribute(data,3))
-    const material=new T.ShaderMaterial({uniforms:{time,fall,mist,gale,gust},vertexShader,fragmentShader,
+    const material=new T.ShaderMaterial({uniforms:{time,fall,mist,gale,gust,skyLight},vertexShader,fragmentShader,
       transparent:true,depthWrite:false})
     const cloud=new T.Points(geometry,material)
     cloud.name=name
@@ -39,32 +59,68 @@ export function atmosphere(scene,sim,time){
       gl_PointSize=clamp((16.+19.*r+gale*9.)/max(d,1.),1.,8.);
     }`,`
     varying float alpha;
+    uniform vec3 skyLight;
     void main(){
       float a=1.-smoothstep(.18,.5,length(gl_PointCoord-.5));
-      gl_FragColor=vec4(.9,.95,1.,alpha*.78*a);
+      gl_FragColor=vec4(vec3(.9,.95,1.)*skyLight,alpha*.78*a);
       #include <colorspace_fragment>
     }`)
-  const fog=points('Morning mist',new Float32Array(256*3),`
-    uniform float time,mist;
-    varying float opacity,phase;
-    void main(){
-      phase=position.x*2.7+position.z;
-      vec3 p=position+vec3(.52*sin(time*.18+phase),.38+.14*sin(time*.35+phase),.37*cos(time*.23+phase));
-      float d=distance(cameraPosition,p);
-      opacity=mist*.21*smoothstep(3.,7.,d)*(1.-smoothstep(27.,47.,d));
-      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-      gl_PointSize=clamp(4700./max(3.,d),1.,500.);
-    }`,`
-    uniform float time;
-    varying float opacity,phase;
-    void main(){
-      vec2 p=gl_PointCoord-.5;
-      p.y=3.9*p.y+.058*sin(10.*p.x+phase+time*.22);
-      float v=.75+.21*sin(p.x*24.+p.y*4.+phase+time*.22);
-      float a=1.-smoothstep(.06,.49,length(p));
-      gl_FragColor=vec4(.65,.77,.81,a*v*opacity);
-      #include <colorspace_fragment>
-    }`)
+  // Horizontal wisps stay a consistent size in metres as resolution
+  // changes. One instanced draw handles water vapour and windblown fines.
+  const quad=new T.PlaneGeometry()
+  const veil=new T.InstancedBufferGeometry()
+  veil.index=quad.index
+  veil.attributes=quad.attributes
+  const sources=new T.InstancedBufferAttribute(new Float32Array(Math.ceil(N/5)**2*4),4)
+  sources.setUsage(T.DynamicDrawUsage)
+  veil.setAttribute('source',sources)
+  veil.instanceCount=0
+  const dust={value:0},wind={value:new T.Vector2()},travelled={value:0},spacing={value:1}
+  const fog=new T.Mesh(veil,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{time,mist,dust,wind,travelled,spacing,horizon,skyLight},
+    vertexShader:`
+      attribute vec4 source;
+      uniform float time,mist,dust,travelled,spacing;
+      uniform vec2 wind;
+      varying vec2 offset;
+      varying float opacity,phase,dry;
+      void main(){
+        dry=step(source.w,0.);
+        phase=dot(source.xz,vec2(2.7,.67));
+        float age=fract(phase+travelled*mix(.061,.32,dry));
+        float gust=sin(mix(.17,.48,dry)*time+phase);
+        vec3 p=source.xyz;
+        p.xz+=wind*(age-.5)*mix(4.,5.2,dry);
+        p.y+=mix(.24+.54*age+.094*gust,.19+age*.53,dry);
+        vec4 centre=modelViewMatrix*vec4(p,1.);
+        float d=length(centre.xyz);
+        float envelope=smoothstep(0.,.26,age)*(1.-smoothstep(.72,1.,age));
+        opacity=mix(mist*.42,dust*.28*smoothstep(-.6,.59,gust),dry)*abs(source.w)*envelope
+          *smoothstep(2.3,6.,d)*(1.-smoothstep(23.,44.,d));
+        offset=uv*2.-1.;
+        centre.xy+=position.xy*vec2((6.7+1.6*gust)*spacing,1.25+.84*age);
+        gl_Position=projectionMatrix*centre;
+      }`,
+    fragmentShader:`
+      uniform vec3 horizon,skyLight;
+      uniform float time;
+      varying vec2 offset;
+      varying float opacity,phase,dry;
+      void main(){
+        vec2 p=offset;
+        float swirl=sin(5.*p.x+phase+time*.22);
+        p.y+=.16*swirl+.066*sin(13.*p.x+phase-time*.28);
+        float cloud=(1.-smoothstep(.01,.96,dot(p,p)))*(.79+.17*swirl+.09*sin(p.x*19.+p.y*6.+phase));
+        vec3 color=mix(mix(horizon,vec3(.75,.85,.89)*skyLight,.58),vec3(.67,.46,.24)*skyLight,dry);
+        gl_FragColor=vec4(color,cloud*opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }))
+  fog.name='Wetland mist and dry soil drift'
+  fog.frustumCulled=fog.visible=false
+  fog.renderOrder=4
+  scene.add(fog)
   const mats=points('Leaves caught in timber',new Float32Array(2400*3),`
     varying float light;
     void main(){
@@ -73,33 +129,49 @@ export function atmosphere(scene,sim,time){
       gl_PointSize=clamp((46.+32.*light)/max(1.,gl_Position.w),1.,14.);
     }`,`
     varying float light;
+    uniform vec3 skyLight;
     void main(){
       vec2 p=gl_PointCoord-.5;
       if(length(vec2(p.x+p.y*(light-.5),p.y*1.64))>.47)discard;
-      gl_FragColor=vec4(mix(vec3(.12,.043,.012),vec3(.69,.31,.043),light),.91);
+      gl_FragColor=vec4(mix(vec3(.12,.043,.012),vec3(.69,.31,.043),light)*skyLight,.91);
       #include <colorspace_fragment>
     }`)
-  let last=-1,previous=0
-  function update(camera){
+  let last=-1,previous=0,preset=presets.high,wasLow=false
+  function setGraphics(p){
+    preset=p
+    spacing.value=Math.sqrt(p.mistStep/6)
+    last=-1
+  }
+  function update(camera,surveying=false){
+    const low=!surveying&&camera.position.y<22
     fall.value=c.snow
     gale.value=c.blizzard
-    const travel=Math.min(.1,time.value-previous)*c.wind*(.62+5*c.blizzard)
+    const dt=Math.max(0,Math.min(.1,time.value-previous))
+    const travel=dt*c.wind*(.62+5*c.blizzard)
     previous=time.value
+    wind.value.copy(light.wind).normalize()
+    travelled.value+=dt*c.wind
+    // Strong wind disperses fog. Fine dry soil needs a breeze before it
+    // lifts, with the strongest response during a hot summer dry spell.
+    mist.value=c.morning*(1-.5*smoothstep(c.temperature,10,30))*(1-smoothstep(c.wind,.17,.64))*(1-c.blizzard)
+    dust.value=sim.logged&&!c.active&&!c.snow?(1-c.snowCover)*(.56+.31*c.drought+.21*c.heat)*
+      smoothstep(c.wind,.092,.225):0
     gust.value.x=(gust.value.x+travel*Math.cos(c.windAngle))%27
     gust.value.y=(gust.value.y+travel*Math.sin(c.windAngle))%27
-    snow.geometry.setDrawRange(0,1800+Math.round(9400*c.blizzard))
-    mist.value=c.morning
-    if(time.value-last>.4||last<0){
+    snow.geometry.setDrawRange(0,Math.round((1800+9400*c.blizzard)*preset.particles))
+    if(time.value-last>.4||last<0||low!==wasLow){
       last=time.value
-      const vapor=fog.geometry.attributes.position,leaves=mats.geometry.attributes.position
+      wasLow=low
+      const leaves=mats.geometry.attributes.position
       let n=0,m=0
-      if(mist.value>.01){
-        // Alternate rows so the mist follows the changing shore, including
-        // new ponds outside the creek. Avoid an opaque blanket on the river.
-        for(let j=3;j<N&&n<vapor.count;j+=6)for(let k=2+j%7;k<N&&n<vapor.count;k+=7){
-          const i=j*N+k
-          if(sim.water[i]<.027||sim.initialWater[i]>.012)continue
-          vapor.setXYZ(n++,(k-(N-1)/2)*S,sim.bed[i]+sim.water[i],(j-(N-1)/2)*S)
+      const step=preset.mistStep
+      if(low&&(mist.value>.01||dust.value>.01)){
+        for(let j=2;j<N;j+=step)for(let k=1+(((j-2)/step)*7%step);k<N;k+=step){
+          const x=(k-(N-1)/2)*S,z=(j-(N-1)/2)*S
+          if((x-camera.position.x)**2+(z-camera.position.z)**2>46**2)continue
+          const i=j*N+k,weight=surfaceAir(sim,i)
+          if(weight===0||(weight<0?dust:mist).value<.01)continue
+          sources.setXYZW(n++,x,sim.bed[i]+sim.water[i],z,weight)
         }
       }
       for(const [key,packed] of c.seals){
@@ -115,15 +187,14 @@ export function atmosphere(scene,sim,time){
           leaves.setXYZ(m++,x+(stride===1?a:b),h+.018,z+(stride===1?b:a))
         }
       }
-      fog.geometry.setDrawRange(0,n)
+      veil.instanceCount=n
       mats.geometry.setDrawRange(0,m)
-      if(n)vapor.needsUpdate=true
+      if(n)sources.needsUpdate=true
       if(m)leaves.needsUpdate=true
     }
-    const low=camera.position.y<22
     snow.visible=low&&fall.value>.01
-    fog.visible=low&&mist.value>.01&&fog.geometry.drawRange.count>0
+    fog.visible=low&&Math.max(mist.value,dust.value)>.01&&veil.instanceCount>0
     mats.visible=mats.geometry.drawRange.count>0
   }
-  return {update,snow,fog}
+  return {update,snow,fog,setGraphics}
 }

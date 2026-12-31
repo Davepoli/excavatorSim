@@ -7,8 +7,9 @@ import { Timber } from '../timber.js'
 import { makeForest, forestCover } from '../forest.js'
 import { tributaryZ } from '../tributaries.js'
 
-function valley(level){
+function valley(level,openCut=false){
   const scene=new Scene(),hydro=new Hydro(level),timber=new Timber(hydro)
+  hydro.openCut=openCut
   let east=0,time=0
   hydro.recoveryAt=x=>x>0?east:0
   // Only geometry and placement are tested. The canvas normally paints the atlas.
@@ -32,6 +33,19 @@ function valley(level){
   const bodies=[...timber.byId.values()]
   return {scene,meadow,bodies,hydro,forest,timber}
 }
+
+test('new cuts thin the working valley while legacy trees and stream forage stay addressable',()=>{
+  const trees=layout=>layout.bodies.filter(t=>t.kind==='tree')
+  const old=trees(valley('expert')),fresh=trees(valley('expert',true))
+  assert.equal(old.length,906)
+  assert.ok(fresh.length<old.length*.96&&fresh.length>old.length*.89)
+  const middle=stand=>stand.filter(t=>Math.abs(t.a.x)<32&&Math.abs(t.a.z)<34).length
+  assert.ok(middle(fresh)<middle(old)*.91&&middle(fresh)>middle(old)*.75)
+  const forage=stand=>stand.filter(t=>t.species==='forage').map(t=>[t.a.x,t.a.z])
+  assert.deepEqual(forage(fresh),forage(old))
+  const reloaded=trees(valley('expert',true))
+  assert.deepEqual(reloaded.map(t=>[t.id,t.a]),fresh.map(t=>[t.id,t.a]))
+})
 
 test('the logged cut keeps timber interactive, spare forage and sheltered islands',()=>{
   const {scene,bodies}=valley('logged')

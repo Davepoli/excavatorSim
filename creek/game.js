@@ -42,8 +42,23 @@ if(!ctx){
 const renderer=new T.WebGLRenderer({canvas,context:ctx,antialias:true})
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02
+// Timber IDs depend on the layout at generation time. Read the snapshot
+// first so old valleys continue to build the exact stand they started with.
+async function launch(){
+  let id=null,data
+  try{
+    id=pendingLoad()
+    if(id!==null)data=await readGame(id)
+  }catch{ id=undefined }
+  play(id,data)
+}
+launch()
+
+function play(id,data){
 const level=startingLevel(location.search)
-const sim=new Hydro(level,{layers:true}),recovery=makeRecovery(sim),world=buildWorld(scene,renderer,sim)
+const sim=new Hydro(level,{layers:true})
+sim.openCut=sim.logged&&level!=='logged-v1'&&(id===null||data?.openCut===true)
+const recovery=makeRecovery(sim),world=buildWorld(scene,renderer,sim)
 $('levelName').textContent=sim.terraced?'High Valley':sim.logged?'Logged Valley':'Forest Creek'
 $('valleyName').textContent='BLACKPINE CREEK  /  '+(sim.terraced?'EXPERT':sim.logged?'HARD':'CLASSIC')
 const timber=new Timber(sim,(t,why)=>{
@@ -56,7 +71,7 @@ const timber=new Timber(sim,(t,why)=>{
   if(speed)sound.play('timberKnock','crash',t.a,Math.min(.22,.06+speed*.055),1.25,.18,.49)
   else sound.play('impact','crash',t.a,t.kind==='tree'?.6:.26,.9,.42,.49)
 })
-const forest=makeForest(scene,sim,timber),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth)
+const forest=makeForest(scene,sim,timber,world.light),eco=makeEcology(scene,sim,timber,forest.wildlifeDepth,world.light)
 const woodland=makeWoodland(sim,timber)
 woodland.seedlings=eco.seedlings
 const drawGrove=makeGrove(scene,sim,timber,forest)
@@ -152,7 +167,8 @@ const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
 const perf=makePerformancePanel($('performance'),canvas,location.search)
 let quality
-const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette)=>{
+const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette,daylight)=>{
+  world.light.daylight=daylight
   $('hud').classList.toggle('lensShade',vignette)
   if(quality!==preset){
     quality=preset
@@ -664,7 +680,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:15,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:15,openCut:sim.openCut,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{forest:forestPanel.state(),colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
@@ -680,9 +696,8 @@ function openSaves(saving){
 }
 $('save').onclick=()=>openSaves(true)
 $('restore').onclick=()=>openSaves(false)
-async function restoreOnStart(){
+function restoreOnStart(){
   try{
-    const id=pendingLoad()
     if(id===null){
       if(new URLSearchParams(location.search).has('winter')){
         winterPreview(sim)
@@ -692,7 +707,6 @@ async function restoreOnStart(){
       }
       return
     }
-    const data=await readGame(id)
     if(!data||saveLevel(data)!==level)throw Error('Wrong terrain')
     const grids=arrays.map((k,i)=>expandGrid(data.arrays[i],sim[k]))
     if(recovery&&data.recovery)data.recovery.green=expandGrid(data.recovery.green,sim.recovery)
@@ -741,8 +755,9 @@ async function restoreOnStart(){
     score=measureScore()
     world.sync(true);saves.loaded(id);toast('Valley loaded')
   }catch{toast('Saved valley unavailable')}
+  finally{data=null}
 }
-const loadingSave=restoreOnStart()
+restoreOnStart()
 addEventListener('keydown',e=>{
   if(paused)return
   if(e.ctrlKey||e.altKey||e.metaKey)return
@@ -825,7 +840,8 @@ function hud(){
   droughtAlert=sky.condition==='Drought'
   $('season').classList.toggle('dry',dry)
   $('season').textContent=sky.blizzard>0?'Blizzard':dry?sky.season+' · '+sky.condition:sky.season
-  $('weatherIcon').setAttribute('href','#'+weatherIcon(sky))
+  const icon=weatherIcon(sky),night=world.light.night
+  $('weatherIcon').setAttribute('href','#'+(night&&icon==='sun'?'moon':icon))
   $('weatherIcon').parentElement.classList.toggle('rain',sky.active||sky.thaw)
   $('forecast').title=sky.condition+' · Weather forecast (U)'
   $('forecast').setAttribute('aria-label',sky.season+' · '+sky.condition+' · Weather forecast')
@@ -943,7 +959,9 @@ function step(now){
   if(perf.record(interval,performance.now()-updateStart,waterTime,forestTime))layout()
   // Stagger the two extra render passes on integrated graphics.
   if(quality.shadowFrames>1&&frame%quality.shadowFrames===1)world.sun.shadow.needsUpdate=true
-  world.reflect(camera,time,op.root,op.yaw,refresh||frame%quality.reflectionFrames===0,mode===2&&!watching?survey.focus:watching?watchFocus:op.root.position)
+  const surveying=mode===2&&!watching
+  world.reflect(camera,time,tick,op,timber,forest.stones,surveying,
+    refresh||frame%quality.reflectionFrames===0,surveying?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)
   if(!ready){$('loading').remove();ready=true}
@@ -952,11 +970,11 @@ function step(now){
 $('activity').onclick=()=>observe('')
 setCamera();hud()
 let started=false
-async function start(){
-  await loadingSave
+function start(){
   if(started)return
   started=true
   setCamera();hud();last=performance.now();requestAnimationFrame(step)
 }
 T.DefaultLoadingManager.onLoad=start
 setTimeout(start,4000)
+}
