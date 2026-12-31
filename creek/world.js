@@ -11,7 +11,7 @@ const V=T.Vector3, SIZE=(N-1)*S,edge=SIZE/2
 
 // Wrap a fixed volume around the viewer. Drops keep their world positions
 // while the camera turns, and disappear before reaching the cab interior.
-function makeShower(time,rain) {
+function makeShower(time,rain,drift,slant) {
   const count=2800,points=new Float32Array(count*6)
   let seed=6841
   for(let i=0;i<points.length;i+=6)for(let k=0;k<3;k++){
@@ -21,20 +21,20 @@ function makeShower(time,rain) {
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.BufferAttribute(points,3))
   const material=new T.ShaderMaterial({
-    uniforms:{time,rain},transparent:true,depthWrite:false,
+    uniforms:{time,rain,drift,slant},transparent:true,depthWrite:false,
     vertexShader:`
       uniform float time,rain;
+      uniform vec2 drift,slant;
       varying float opacity;
       void main(){
         float head=mod(float(gl_VertexID),2.);
         float mass=fract(position.x*39.+position.z*57.);
         float chance=fract(position.y*421.);
         vec3 span=vec3(40.,31.,40.);
-        vec3 fall=vec3(.11+.035*mass,-1.,.04);
-        vec3 drift=fall*(6.3+mass*2.7)*time;
-        drift.x+=.56*sin(time*.95);
-        vec3 local=mod(position*span+drift-cameraPosition,span)-.5*span;
-        local+=head*fall*(.11+.18*mass);
+        vec3 fall=vec3(slant.x,-1.,slant.y);
+        vec3 travel=vec3(drift.x,-time,drift.y)*(6.3+mass*2.7);
+        vec3 local=mod(position*span+travel-cameraPosition,span)-.5*span;
+        local+=head*fall*(.11+.18*mass+.08*rain);
         float reach=length(local);
         float weight=smoothstep(.0,.19,rain-.79*chance);
         float fade=smoothstep(1.7,3.8,reach)*(1.-smoothstep(8.,17.,reach));
@@ -59,7 +59,9 @@ export function buildWorld(scene,renderer,sim){
   scene.background=new T.Color(0xc8e1eb)
   scene.fog=new T.FogExp2(0xc0d1db,0.015)
   const clock={value:0},rain={value:0},overcast={value:0}
-  const streaks=makeShower(clock,rain)
+  const drift={value:new T.Vector2()},slant={value:new T.Vector2()}
+  const front={value:new V()}
+  const streaks=makeShower(clock,rain,drift,slant)
   const season={value:new T.Vector4()}
   const ambient=new T.HemisphereLight(0xd8eeff,0xd3be9c,1.47)
   scene.add(streaks)
@@ -75,10 +77,10 @@ export function buildWorld(scene,renderer,sim){
   sun.shadow.radius=2
   scene.add(sun,sun.target,ambient)
   const sky=new T.Mesh(new T.SphereGeometry(220,48,32),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{overcast,...light.uniforms},
+    side:T.BackSide,depthWrite:false,uniforms:{overcast,front,...light.uniforms},
     vertexShader:`varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader:`varying vec3 dir;
-    uniform vec3 sun,zenith,horizon,directTint;
+    uniform vec3 sun,zenith,horizon,directTint,front;
     uniform float overcast;
     uniform sampler2D cloudNoise;
     uniform vec2 cloudDrift;
@@ -90,6 +92,11 @@ export function buildWorld(scene,renderer,sim){
       float n=.76*texture2D(cloudNoise,uv).r+.24*texture2D(cloudNoise,uv*3.1).r;
       float fill=smoothstep(.48-.31*overcast,.78-.21*overcast,n)*smoothstep(.0,.21,h);
       vec3 cloud=mix(horizon*1.35,zenith*.78+horizon*.21,overcast)*(.75+.48*n);
+      // A low, ragged bank advances from upwind before the first drops.
+      float bank=front.z*smoothstep(-.3,.7,dot(v.xz,front.xy))
+        *(1.-smoothstep(.06,.29,h-.18*(n-.5)));
+      fill=max(fill,bank);
+      cloud*=1.-.53*bank;
       float alignment=clamp(dot(v,sun),0.,1.);
       float disc=smoothstep(.99977,.99995,alignment);
       color+=directTint*(.12*pow(alignment,8.)+.7*pow(alignment,500.)+3.*disc);
@@ -384,7 +391,9 @@ export function buildWorld(scene,renderer,sim){
         float light=smoothstep(.0,.19,rain+source-.79*impact.z)*smoothstep(.0,.09,life)
           *(1.-smoothstep(.34,.95,life))*(1.-smoothstep(9.,22.,distance(vPos,cameraPosition)));
         glint=light*exp(-abs(delta)*64.);
-        n+=.049*glint*d/(.015+r);
+        // A brief bright impact inside the spreading ring in heavy rain.
+        glint+=rain*light*(1.-smoothstep(.0,.061,r))*(1.-smoothstep(.1,.32,life));
+        n+=(.049+.062*rain)*glint*d/(.015+r);
       }
       vec3 N=normalize(vec3(n.x,1.,n.y));
       float fresnel=pow(1.-clamp(dot(N,V),0.,1.),3.);
@@ -409,7 +418,7 @@ export function buildWorld(scene,renderer,sim){
       float crest=smoothstep(.069,.15,length(n))*smoothstep(.34,1.25,speed);
       float foam=smoothstep(.25,.68,f.w)*smoothstep(.05,.13,length(n));
       tone=mix(tone,vec3(.28,.155,.069),min(1.,2.*wake+sqrt(max(turbidity.x,0.))*.93));
-      tone+=vec3(.7,.86,.92)*(.32*crest+foam+.082*glint);
+      tone+=vec3(.7,.86,.92)*(.32*crest+foam+(.082+.12*rain)*glint);
       float shade=1.-cloudPath.z*smoothstep(.47,.81,texture2D(cloudNoise,uv/128.+cloudPath.xy).r);
       float beam=lamp.z*(1.-smoothstep(.25,4.8,distance(uv,lamp.xy)));
       vec3 radiance=skyLight*(.73+.27*shade)+vec3(.84,.72,.44)*beam;
@@ -480,6 +489,7 @@ export function buildWorld(scene,renderer,sim){
   }
   function reflect(camera,t,op,timber,stones,surveying,refresh,focus){
     const {root,yaw}=op
+    const elapsed=Math.min(.1,Math.max(0,t-clock.value))
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
     const c=sim.climate
     season.value.set(c.autumn,c.winter,c.drought,c.snowCover)
@@ -487,6 +497,13 @@ export function buildWorld(scene,renderer,sim){
     light.update(t,op,timber,stones,surveying)
     air.update(camera,surveying)
     rain.value=sim.rain*(c.storm?.98:.64)
+    // Integrate drift so gusts bend trajectories without teleporting drops.
+    slant.value.copy(light.wind).multiplyScalar(.52)
+    drift.value.addScaledVector(slant.value,elapsed)
+    const storm=c.front.kind==='storm'||c.front.kind==='flood'
+    const age=c.time-c.front.start
+    const bank=storm?T.MathUtils.smoothstep(age,-65,0)*(1-T.MathUtils.smoothstep(age,0,45)):0
+    front.value.set(-Math.cos(c.windAngle),-Math.sin(c.windAngle),bank)
     overcast.value=c.cloud
     streaks.visible=rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)

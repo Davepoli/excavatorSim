@@ -113,14 +113,34 @@ export function operator(scene,sim,world,message,keys){
       }
     }
   }
+  // Residual spray is visual only. All water transfer happens in transfer().
+  let film=0,beads=0,filmTint=0
+  function drip(dt){
+    if(film<=0)return
+    film=Math.max(0,film-dt)
+    if(stream.visible)return
+    const p=tip.getWorldPosition(toothPosition)
+    if(p.y<=sim.ground(p.x,p.z)+sim.depth(p.x,p.z)+.06)return
+    beads+=dt*film*5
+    side.set(0,0,1).transformDirection(tip.matrixWorld)
+    while(beads>=1){
+      beads--
+      const u=R()*width
+      parts.push({x:p.x+u*side.x,y:p.y,z:p.z+u*side.z,vx:0,vy:-.3,vz:0,
+        s:(.018+.009*film)*scale,liquid:true,tint:filmTint,age:0})
+    }
+  }
   function emit(x,z,q,fall,liquid,dt){
     const point=tip.getWorldPosition(toothPosition),depth=sim.depth(x,z)
     const ground=sim.ground(x,z),surface=ground+depth
     side.set(0,0,1).transformDirection(tip.matrixWorld)
     if(liquid || depth>.05){
+      film=2.2
+      filmTint=liquid?turbidity:.65
       world.disturb(x,z)
       drops+=q*(liquid?105:45)/(scale*scale)
-      for(;drops>=1;drops--)splash(x,surface,z,fall?1:.67)
+      const impact=fall?clamp(.65+.4*Math.sqrt(Math.max(0,point.y-surface)),.65,1.55):.67
+      for(;drops>=1;drops--)splash(x,surface,z,impact)
     }
     if(liquid && fall)pour(point,x,surface,z,q/Math.max(.0001,dt))
     grains+=q*(liquid?(fall?85:0):fall?107:53)/(scale*scale)
@@ -505,7 +525,7 @@ export function operator(scene,sim,world,message,keys){
       }
       if(motion.hydraulic>0)active=true
     }
-    debris(dt);dust?.update(dt)
+    drip(dt);debris(dt);dust?.update(dt)
     locateTip()
     return dirty
   }
@@ -513,6 +533,7 @@ export function operator(scene,sim,world,message,keys){
     task=null;manualRadius=0;active=false;travel=stamp=speed=grains=drops=crumbs=0;turn=s.yaw
     grader?.restore(s.blade)
     motion.blade=motion.bladeWet=motion.woodLoad=motion.advance=0
+    film=beads=0
     parts.length=0;soil.count=spray.count=0
     p.set(s.x,sim.ground(s.x,s.z),s.z);yaw=s.yaw;load=s.load;moved=s.moved
     water=s.water>0?load:0
