@@ -3,6 +3,7 @@ import {makeSunbeams} from './sunbeams.js'
 import {dryCracks} from './drySurface.js'
 import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
+import {makeWaterlineClip} from './waterline.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -367,6 +368,7 @@ export function buildWorld(scene,renderer,sim){
   }
   const ground=new T.Mesh(land,landMat);ground.receiveShadow=true;scene.add(ground)
   const rt=new T.WebGLRenderTarget(640,384,{type:T.HalfFloatType})
+  const prepareWaterline=makeWaterlineClip(renderer,rt,river)
   const mirror=new T.PerspectiveCamera()
   const matrix=new T.Matrix4()
   const splash={value:new T.Vector3(0,0,-10)}
@@ -563,14 +565,21 @@ export function buildWorld(scene,renderer,sim){
     const dir=camera.getWorldDirection(new V());dir.y*=-1
     mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld()
     matrix.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
+    const previous=renderer.getRenderTarget(),autoShadow=renderer.shadowMap.autoUpdate
     stream.visible=ground.visible=skirt.visible=false
     renderer.shadowMap.autoUpdate=false
     const raining=streaks.visible,snowing=air.snow.visible,foggy=air.fog.visible,dripping=air.drops.visible
     streaks.visible=air.snow.visible=air.fog.visible=air.drops.visible=false
-    renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null)
-    streaks.visible=raining;air.snow.visible=snowing;air.fog.visible=foggy;air.drops.visible=dripping
-    renderer.shadowMap.autoUpdate=true
-    stream.visible=ground.visible=skirt.visible=true
+    try{
+      prepareWaterline(scene,t)
+      renderer.setRenderTarget(rt)
+      renderer.render(scene,mirror)
+    }finally{
+      renderer.setRenderTarget(previous)
+      streaks.visible=raining;air.snow.visible=snowing;air.fog.visible=foggy;air.drops.visible=dripping
+      renderer.shadowMap.autoUpdate=autoShadow
+      stream.visible=ground.visible=skirt.visible=true
+    }
   }
   return {ground,stream,sync,light,beams,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
