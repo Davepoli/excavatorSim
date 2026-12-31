@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { channel, N, S } from './hydro.js';
 import { tributaryZ } from './tributaries.js';
+import { makeTimberRenderer } from './timberRender.js';
 import { makeBrush } from './brush.js';
 
 const PI = Math.PI, TAU = PI*2;
@@ -937,7 +938,7 @@ export function foliageMaterial(time, focus=null, climate=null) {
     }
     shader.vertexShader='uniform float seconds; uniform vec4 seasonal; attribute float breeze;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
-      vec3 at = position;
+      vec3 at = transformed;
       #ifdef USE_INSTANCING
         at = instanceMatrix[3].xyz;
       #endif
@@ -1009,16 +1010,23 @@ function makeShavings(a,radius,hydro,material) {
 }
 
 function gnaw(item,depth) {
-  const {cut,start,position,normal,geometry}=item;
-  const {uv,color}=geometry.attributes;
+  const {cut,geometry}=item;
+  const {position,normal,uv,color}=geometry.attributes;
   const n=V(),p=V();
-  for(const first of [cut.joint,cut.base]){
+  // Cache only the two rings at the cut. The rest of the tree stays in
+  // its original pose, including when a half-cut save is restored.
+  item.rings??=[cut.joint,cut.base].map(first=>({
+    first,
+    points:position.array.slice(first*3,(first+18)*3),
+    normals:normal.array.slice(first*3,(first+18)*3)
+  }));
+  for(const {first,points,normals} of item.rings){
     // wood() stores the two rings as nine alternating vertex pairs.
     for(let i=0;i<9;i++){
-      const j=first+i*2,offset=j*3-start;
+      const j=first+i*2,offset=i*6;
       const bite=depth*(1+.08*sin(i*PI*.75)*(1-depth));
-      p.fromArray(item.points,offset+3).lerp(cut.middle,bite).toArray(position.array,j*3+3);
-      n.fromArray(item.normals,offset);
+      p.fromArray(points,offset+3).lerp(cut.middle,bite).toArray(position.array,j*3+3);
+      n.fromArray(normals,offset);
       n.y+=(first===cut.base?1:-1)*bite*.81;
       n.normalize().toArray(normal.array,j*3);
       n.toArray(normal.array,j*3+3);
@@ -1029,7 +1037,7 @@ function gnaw(item,depth) {
       color.setXYZ(j,shade,shade*.95,shade*.81);
       color.setXYZ(j+1,shade*.86,shade*.82,shade*.7);
     }
-    for(const attr of [uv,color]){
+    for(const attr of [position,normal,uv,color]){
       attr.addUpdateRange(first*attr.itemSize,18*attr.itemSize);
       attr.needsUpdate=true;
     }
@@ -1060,68 +1068,37 @@ function stripLimbs(item) {
   item.removed=removed;
 }
 
-// A batch keeps a contiguous vertex range per piece of timber. Only moving
-// pieces need a rest pose, so an intact forest needs no duplicate buffers.
+// Bind the same bodies in the same order as the simulator and saved timber IDs.
 function bindTimber(timberSim,hydro,material,add) {
   const bindings=[];
-  const rotation=new THREE.Quaternion(),direction=V(),tmp=V();
   function bind(kind,index,geometry,{a,b,radius,species,stemLength,start,end,cut}) {
     const body=timberSim.add({id:kind+index,kind,a:a.toArray(),b:b.toArray(),radius,species,stemLength});
-    const {position,normal}=geometry.attributes;
-    position.setUsage(THREE.DynamicDrawUsage);
-    normal.setUsage(THREE.DynamicDrawUsage);
     const axis=b.clone().sub(a).normalize();
     const version=!body.harvest&&body.a.equals(a)&&body.b.equals(b)?body.version:null;
-    bindings.push({body,geometry,position,normal,a,axis,start:start*3,end:end*3,version,cut,bite:0});
+    bindings.push({body,geometry,a,axis,start,end,version,cut,bite:0});
   }
-  function update(){
-    for(let i=0;i<bindings.length;i++){
-      const item=bindings[i],body=item.body;
-      const bite=item.cut&&body.notch>0?(body.state==='rooted'?min(1,body.notch):1):0;
-      if(body.version===item.version&&bite===item.bite)continue;
-      const {position,normal,a,axis,start,end}=item;
-      item.version=body.version;
-      if(item.cut)stripLimbs(item);
-      item.points??=position.array.slice(start,end);
-      item.normals??=normal.array.slice(start,end);
-      if(bite!==item.bite){
-        if(!item.chips){
-          item.chips=makeShavings(a,body.radius,hydro,material);
-          add(item.chips,'Beaver shavings',false);
+  function finish(meshes){
+    const renderer=makeTimberRenderer(meshes,bindings.length);
+    return function update(){
+      for(let i=0;i<bindings.length;i++){
+        const item=bindings[i],body=item.body;
+        const bite=item.cut&&body.notch>0?(body.state==='rooted'?min(1,body.notch):1):0;
+        if(body.version===item.version&&bite===item.bite)continue;
+        item.version=body.version;
+        if(item.cut)stripLimbs(item);
+        if(bite!==item.bite){
+          if(!item.chips){
+            item.chips=makeShavings(item.a,body.radius,hydro,material);
+            add(item.chips,'Beaver shavings',false);
+          }
+          gnaw(item,bite);
         }
-        gnaw(item,bite);
-        if(body.state==='rooted'){
-          position.addUpdateRange(start,end-start);
-          normal.addUpdateRange(start,end-start);
-          position.needsUpdate=normal.needsUpdate=true;
-          continue;
-        }
+        if(body.state!=='rooted')renderer.pose(item,i+1);
       }
-      direction.subVectors(body.b,body.a).normalize();
-      rotation.setFromUnitVectors(axis,direction);
-      // A beaver leaves the stump and roots behind. An uprooted tree instead
-      // carries the entire root ball with it.
-      const movingEnd=bite?item.cut.base*3:end;
-      for(let j=start;j<movingEnd;j+=3){
-        tmp.fromArray(item.points,j-start).sub(a);
-        if(body.woodScale<1){
-          const axial=tmp.dot(axis);
-          tmp.multiplyScalar(body.woodScale).addScaledVector(axis,axial*(1-body.woodScale));
-        }
-        tmp.applyQuaternion(rotation).add(body.a)
-          .toArray(position.array,j);
-        tmp.fromArray(item.normals,j-start).applyQuaternion(rotation).toArray(normal.array,j);
-      }
-      if(bite){
-        tmp.copy(item.cut.middle).sub(a).applyQuaternion(rotation).add(body.a);
-        for(let j=0;j<9;j++)tmp.toArray(position.array,(item.cut.joint+j*2+1)*3);
-      }
-      position.addUpdateRange(start,end-start);
-      normal.addUpdateRange(start,end-start);
-      position.needsUpdate=normal.needsUpdate=true;
-    }
+      renderer.flush();
+    };
   }
-  return {bind,update};
+  return {bind,finish};
 }
 
 // A pair of pioneers stands over each headwater pond. Keep their meshes
@@ -1278,7 +1255,7 @@ export function makeForest(scene,hydro,timberSim) {
   original.bed=hydro.original;
   const logged=hydro.logged===true, siteRand=rng(62149);
   if(logged&&hydro.initialWater)original.water=hydro.initialWater;
-  const items=[],growing=[];
+  const items=[],growing=[],herbs=[];
   function add(mesh,name,shadows=true){
     mesh.castShadow=shadows;
     mesh.receiveShadow=true;
@@ -1287,8 +1264,9 @@ export function makeForest(scene,hydro,timberSim) {
   const [near,far,trunks,clearcut]=makeTrees(original);
   trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
   const focus={value:0},crowns=foliageMaterial(time,focus,hydro.climate);
-  add(new THREE.Mesh(near,crowns),'Forest fringe');
-  add(new THREE.Mesh(far,crowns),'Distant woods',false);
+  const fringe=new THREE.Mesh(near,crowns),woods=new THREE.Mesh(far,crowns);
+  add(fringe,'Forest fringe');
+  add(woods,'Distant woods',false);
   function scatter(geometry,mat,sites,name,shadows,slope=false,herb=null){
     const mesh=new THREE.InstancedMesh(geometry,mat,sites.length);
     const transform=new THREE.Object3D(),up=V(0,1,0),normal=V();
@@ -1329,7 +1307,9 @@ export function makeForest(scene,hydro,timberSim) {
       const a=k*PI/count;
       batch.card(i===5?2+k%2:i+8,V(),rad(a,.5),rad(a+PI/2,.13,1),rad(a+PI/2,.35,1),col(0xffffff),.078);
     }
-    scatter(batch.build(),material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
+    const geometry=batch.build();
+    herbs.push(geometry);
+    scatter(geometry,material,plants[i],['Meadow','Grass','Ferns','Bulrushes','Flowers','Scrub'][i],i>=2,false,i);
   }
   const stone=new THREE.IcosahedronGeometry(1,0);
   const rockColor=[],pos=stone.attributes.position;
@@ -1403,14 +1383,21 @@ export function makeForest(scene,hydro,timberSim) {
   wood.frustumCulled=false;
   downed.forEach((s,i)=>bodies.bind('log',i,wood.geometry,s));
   add(wood,'Fallen logs');
+  const updateTimber=bodies.finish([fringe,woods,stumpsMesh,wood]);
   const syncSprings=makePioneers(hydro,timberSim,crowns,add);
-  let last=-1;
+  let last=-1,wide=false;
   return {wildlifeDepth,syncSprings,stones,placeStone,pushBrush:brush.pushBrush,brushState:brush.brushState,
-    restoreBrush:brush.restoreBrush,update(t,distance=0){
+    restoreBrush:brush.restoreBrush,update(t,distance=0,surveyHeight=0){
     focus.value=distance;
     wildlifeDepth.value=min(0,distance);
     time.value=t;
-    bodies.update();
+    updateTimber();
+    // At overview scale each herb spans just a few pixels. Draw one fewer
+    // crossed plane per plant, keeping every site, colour and growth update.
+    if(wide?surveyHeight<48:surveyHeight>55){
+      wide=!wide;
+      for(const g of herbs)g.setDrawRange(0,g.index.count-(wide?6:0));
+    }
     syncSprings();
     if(t-last<.18 && t>=last)return;
     last=t;

@@ -248,3 +248,53 @@ test('only a minority of new scrub returns and it waits for dry, established gro
   forest.update(3)
   assert.ok(scrub.count<=survivors)
 })
+
+test('a beaver cut leaves the stump at rest through motion, branch harvest and reload',()=>{
+  const {scene,forest,timber,bodies}=valley('expert')
+  const tree=bodies.find(b=>b.species==='forage')
+  const slot=bodies.indexOf(tree)+1
+  const mesh=scene.getObjectByName('Forest fringe')
+  const {timberSlot,position}=mesh.geometry.attributes
+  assert.equal(timber.gnaw(tree,.4),false)
+  forest.update(.1)
+  assert.ok(scene.getObjectByName('Beaver shavings').geometry.drawRange.count>0)
+  assert.ok(!timberSlot.array.includes(slot))
+  assert.equal(timber.gnaw(tree,.6),true)
+  timber.step(1/30)
+  forest.update(.2)
+  const first=timberSlot.array.indexOf(slot),last=timberSlot.array.lastIndexOf(slot)
+  assert.ok(first>=0&&last>first)
+  assert.equal(timberSlot.getX(last+1),0)
+  // The cut rings initially meet. Only the upper ring gets the transform.
+  for(const key of ['getX','getY','getZ'])assert.equal(position[key](first+1),position[key](last+2))
+  const version=position.version
+  const baseIndex=mesh.geometry.index.version
+  for(let n=0;n<160&&tree.state!=='loose';n++)timber.step(1/30)
+  assert.equal(tree.state,'loose')
+  while(timber.takeBranch(tree)){}
+  forest.update(6)
+  assert.equal(position.version,version)
+  assert.ok(mesh.geometry.index.version>baseIndex)
+  const saved=timber.state(),copy=valley('expert')
+  copy.timber.restore(saved)
+  copy.forest.update(6)
+  const reloaded=copy.scene.getObjectByName('Forest fringe').geometry
+  assert.deepEqual(reloaded.attributes.timberSlot.array,timberSlot.array)
+  assert.deepEqual(reloaded.index.array,mesh.geometry.index.array)
+  assert.deepEqual(reloaded.attributes.position.array,position.array)
+})
+
+test('wide survey trims crossed plant cards without dropping sites or changing timber',()=>{
+  const {scene,forest,timber}=valley('expert')
+  const grass=scene.getObjectByName('Grass')
+  forest.update(1)
+  const saved=timber.state(),sites=grass.count
+  forest.update(1,0,60)
+  assert.equal(grass.geometry.drawRange.count,6)
+  forest.update(1,0,52)
+  assert.equal(grass.geometry.drawRange.count,6)
+  forest.update(1,0,40)
+  assert.equal(grass.geometry.drawRange.count,12)
+  assert.equal(grass.count,sites)
+  assert.deepEqual(timber.state(),saved)
+})

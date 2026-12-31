@@ -12,13 +12,48 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 4 | Connected groundwater | Shallow layer in main | Very high |
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
-| 7 | Multi-year forest succession | Three phases and inspection on `codex/forest-succession` | High |
-| 8 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
-| 9 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
+| 7 | Multi-year forest succession | Three phases and inspection in main | High |
+| 8 | Visual realism and performance | Phase 1 on `codex/performance-optimization` | High |
+| 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
+| 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
-## Multi-year forest succession on `codex/forest-succession`
+## Visual realism and performance
+
+Keep the existing WebGL renderer. Aim for 60 FPS during normal play, with 45 FPS as a practical lower target on the test machine. Measure a mature, restored High Valley as well as a fresh clearing. Check digging, cab and survey views, winter, and accelerated time. Compare like-for-like frame times with resolution held constant before evaluating automatic scaling.
+
+All five phases are visual. Graphics quality must leave the simulation clock, water solver, erosion, collisions, wildlife, forest succession and save format alone. Load existing saves and compare identical input sequences against the previous build.
+
+### Phase 1 — Performance optimization (current branch)
+
+- Move timber positions and normals to the GPU for the main view, reflections and shadows. Keep the beaver cut, rooted stump, stripped branches and decaying wood aligned with the simulated timber.
+- Reduce distant forest rendering work without removing trees, wildlife habitat or interactable objects.
+- Profile water simulation time separately from drawing. Consider a worker later only if measured savings justify the cost and deterministic step ordering is preserved.
+- Adapt the 3D drawing resolution gradually under sustained load. Keep the interface sharp and restore detail when there is headroom.
+- Offer optional frame time, resolution and CPU diagnostics. Leave them hidden during normal play.
+
+### Phase 2 — Materials and lighting (planned)
+
+- Improve normal and roughness maps for clay, wet mud, gravel and excavator metal. Add procedural variation to break up repeating textures.
+- Introduce HDR environment lighting, dynamic sunlight and shadows, ambient occlusion and natural colour grading.
+
+### Phase 3 — Water and excavation realism (planned)
+
+- Add dedicated water normal textures and improve reflections in pools and moving water.
+- Tie spray and foam to waterfalls, drips and splashes to the bucket, and finer soil and mud particles to excavation.
+
+### Phase 4 — Living forest atmosphere (planned)
+
+- Add translucent foliage, volumetric sunbeams, better morning mist and drifting pollen and insects.
+- Vary atmospheric effects with the weather and season.
+
+### Phase 5 — Graphics settings (planned)
+
+- Offer Performance, High and Cinematic presets, automatic adjustment to available performance and optional cinematic camera effects.
+- Check every preset against the same saved valley and inputs.
+
+## Multi-year forest succession in main
 
 ### Phase 1 — Natural forest regeneration
 
@@ -99,8 +134,9 @@ Keep the existing engine and use a separate branch for major physics changes. Pr
 
 ### Subsequent work, one feature at a time
 
-1. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
-2. Long-term scoring for surviving drought, storms, winter and thaw.
+1. Visual realism and performance in the five phases above.
+2. Excavator physics, including sinking, track slip, weight transfer and mud recovery.
+3. Long-term scoring for surviving drought, storms, winter and thaw.
 
 ## Recently merged into main
 
@@ -247,7 +283,7 @@ The current seasonal cycle lasts 80 minutes at 1×. Reservoirs lose water slowly
 
 ## 7. A living food chain
 
-The three food chain phases connect wildlife to local food supplies. The forest succession branch adds nesting sites, fungi and timber decay.
+The three food chain phases connect wildlife to local food supplies. Forest succession adds nesting sites, fungi and timber decay.
 
 Wildlife should depend on actual habitat quality.
 

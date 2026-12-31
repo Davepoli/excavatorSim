@@ -11,6 +11,9 @@ button:hover{background:#ffffff24}button:active{transform:scale(.94)}button:focu
 .glass,#toast,#prompt{background:linear-gradient(125deg,#131d1deb,#111919cf);backdrop-filter:blur(16px);border:var(--rim);border-radius:14px;box-shadow:0 4px 18px #050c1026,inset 0 1px #ffffff08}
 button.glass:hover{background:#253331f5}
 .line,.cluster,nav,#tools,#quick,.keys,#menu{display:flex;align-items:center}
+#performance{right:var(--edge);top:calc(var(--edge) + 56px);width:208px;padding:12px 14px;white-space:pre;font-size:12px;line-height:1.6;color:#e0e9e6;transform-origin:top right}
+#performance strong{display:block;color:var(--amber);font-size:14px}
+@media(max-width:720px),(max-height:520px){#performance{scale:.8;top:calc(var(--edge) + 45px)}}
 #mission{top:var(--edge);left:var(--edge);padding:17px 19px 18px;width:272px}
 .logo{color:var(--amber);width:45px;height:45px;margin-right:14px}
 h1,h2{font:700 29px/.99 Barlow,'Arial Narrow',sans-serif;letter-spacing:.01em;text-transform:uppercase;margin:0}

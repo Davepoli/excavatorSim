@@ -119,7 +119,14 @@ In Logged Valley the starter dam leaves most of the east bank dry. Press **V** t
 | J / K | Rotate a lifted trunk |
 | − / + or X / 1 | Slow down / speed up / normal speed |
 | M | Toggle game sound |
+| Shift + P | Toggle performance readings (hidden by default) |
 | ? / Esc or P | Controls / pause menu with save, load and difficulty selection |
+
+### Checking performance
+
+Press **Shift + P** to show or hide the readings. FPS and the 95th percentile frame time (p95) describe the last second of play. A lower p95 means fewer long frames. Water step and Forest sync show average CPU milliseconds per displayed frame, including frames with no water step. GPU drawing time is excluded from those two readings.
+
+The percentage shows the 3D drawing scale relative to the normal resolution cap. Sustained slow rendering can reduce each dimension to 92%, 84% or 76%. A steady recovery brings detail back gradually. Controls, text, simulation grids and physics use their usual resolution and timing. For a fixed-resolution comparison, add `&fixed` to an existing query, for example `/?expert&compact&fixed&perf`. The `perf` option starts with the readings visible.
 
 ### Using the CAT 308 front blade
 

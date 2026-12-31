@@ -28,6 +28,7 @@ import {saveMenu,preview,pendingLoad,readGame,startingLevel,startLevel,saveLevel
 import {buildWorld} from './world.js'
 import {makeFleet} from './fleet.js'
 import {makeRadar,$} from './hud.js'
+import {baseRatio,makePerformancePanel} from './performance.js'
 import {makeSound} from './sound.js'
 
 const V=T.Vector3, clamp=T.MathUtils.clamp
@@ -148,8 +149,10 @@ function returnToDam(){
 }
 const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
+const perf=makePerformancePanel($('performance'),canvas,location.search)
 function layout(){
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.7,Math.sqrt(2350000/(innerWidth*innerHeight))))
+  perf.reset()
+  renderer.setPixelRatio(baseRatio(innerWidth,innerHeight,window.devicePixelRatio)*perf.scale)
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=size()
   refresh=true
 }
@@ -505,7 +508,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['Shift + V','Forest survey & comparison'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['Shift + V','Forest survey & comparison'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Shift + P','Performance readings'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -633,7 +636,7 @@ function panel(page='pause'){
   if(!modal.open)modal.showModal()
   modal.scrollTop=0
 }
-function resume(){modal.close();last=performance.now();paused=false;sound.pause(false);refresh=true}
+function resume(){modal.close();perf.reset();last=performance.now();paused=false;sound.pause(false);refresh=true}
 $('report').onclick=()=>panel()
 $('forecast').onclick=()=>panel('weather')
 $('dismiss').onclick=()=>{if(!saves.busy)resume()}
@@ -730,6 +733,7 @@ addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
+  if(e.code==='KeyP'&&e.shiftKey){e.preventDefault();perf.toggle();return}
   if(!watching)keys.add(e.code)
   switch(e.code){
     case 'Escape':case 'KeyP':e.preventDefault();if(watching)observe('');else panel();break
@@ -761,7 +765,7 @@ addEventListener('keydown',e=>{
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>keys.clear())
-document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();sound.pause(document.hidden||paused)})
+document.addEventListener('visibilitychange',()=>{perf.reset();last=performance.now();keys.clear();sound.pause(document.hidden||paused)})
 for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
@@ -848,6 +852,7 @@ function damWarning(){
 function step(now){
   requestAnimationFrame(step)
   if(paused||document.hidden)return
+  const updateStart=performance.now(),interval=now-last,profile=perf.visible
   const realDt=Math.min(.09,Math.max(0,(now-last)/1000))
   const dt=realDt*Math.min(1,rate)
   last=now;time+=dt;frame++
@@ -869,7 +874,9 @@ function step(now){
   let elapsed=0
   const inc=rate<=1?1/30:1/18
   const previousRevision=erosion.revision
+  const waterStart=profile?performance.now():0
   while(dtAccum>=inc){sim.step(inc);dtAccum-=inc;elapsed+=inc}
+  const waterTime=profile?performance.now()-waterStart:0
   if(erosion.revision!==previousRevision)dirty=true
   damWarning()
   tick+=elapsed
@@ -913,8 +920,12 @@ function step(now){
   if(elapsed||dirty)world.sync(dirty)
   setCamera();refreshAim()
   if(sound.active)sound.update(camera,mode,watching?watchFocus:null,ducks.watch(),eagle.watch(),eco.workers)
-  forest.update(time,watching?-camera.position.distanceTo(watchFocus):mode===0?radius*Math.min(1.09,1.33/Math.min(size(),1.33)):0)
+  const forestStart=profile?performance.now():0
+  forest.update(time,watching?-camera.position.distanceTo(watchFocus):mode===0?radius*Math.min(1.09,1.33/Math.min(size(),1.33)):0,
+    mode===2&&!watching?camera.position.y-survey.focus.y:0)
+  const forestTime=profile?performance.now()-forestStart:0
   if(frame%5===1||frame===1)hud()
+  if(perf.record(interval,performance.now()-updateStart,waterTime,forestTime))layout()
   world.reflect(camera,time,op.root,op.yaw,refresh||frame%4===0,mode===2&&!watching?survey.focus:watching?watchFocus:op.root.position)
   refresh=false
   renderer.render(scene,camera)
