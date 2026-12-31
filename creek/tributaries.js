@@ -28,7 +28,7 @@ export function tributaries(channel,head) {
       mouthX:Math.round((channel(z)-3.5)*2)/2,mouthZ:z,
       flow:0,outflow:0,connected:false,connectedFor:0,exposed:false,pondVolume:0,conductance:0,
       pondArea:0,pondWater:0,width:0,gentle:0,soil:0,reserve:0,bankGrowth:0,
-      treeCover:0,treeCount:0,pioneers:[],run:0,firstSeep:.38
+      treeCover:0,treeCount:0,pioneers:[],run:0,firstSeep:.38,bankStorage:0,bankRelease:0
     }
     site.spots=Array.from({length:6},(_,i)=>({x:x+2*i,z:tributaryZ(site,x+2*i)}))
     return site
@@ -184,7 +184,15 @@ export function makeWatershed(h,N,S){
     // Mature woodland in the actual catchment slows the loss of
     // existing recharge. The lens still empties without new water.
     const retention=1+.22*(s.woodlandCover||0)
+    const beforeDrain=s.reserve
     s.reserve*=Math.exp(-dt*(1+climate.drought)/((175+245*habitat+180*s.bankGrowth+420*roots)*retention))
+    // Recover part of the water otherwise lost below this spring. Only a
+    // broad, established bank stores appreciable recharge. A stripped bank
+    // gradually loses its remaining store rather than dumping it at once.
+    const shelter=habitat*s.bankGrowth*(.2+.65*roots+.15*(s.woodlandCover||0))
+    const retained=Math.min(Math.max(0,18*shelter-s.bankStorage),
+      (beforeDrain-s.reserve)*.8*shelter)
+    s.bankStorage=(s.bankStorage+retained)*Math.exp(-dt/(600+9000*shelter))
     const recharge=smooth(.05,5,s.reserve)
     const target=Math.min(1,damp*(.31+.25*habitat+.27*roots)+.57*recharge)
     s.soil+=(target-s.soil)*(1-Math.exp(-dt/(target>s.soil?72:155+220*roots)))
@@ -205,8 +213,15 @@ export function makeWatershed(h,N,S){
     const early=Math.min(s.firstSeep/dt,.00028)
     const pulse=Math.min(s.reserve/dt,s.reserve*(.00032+.0012*habitat))
     const regional=.00026+.00185*habitat+bank*(.00085+.094*roots*roots)
+    // A finite summer contribution, in m³/s. Release only into exposed
+    // spring cells below the local head. The surface solver alone carries
+    // this water to the creek, across every cut, gravel bed and blockage.
     const capacity=early+pulse+regional*(1-.5*climate.drought*(1-.7*roots))
-    const factor=deficit>0?dt*Math.min(.17,capacity/deficit):0
+    const seep=Math.min(.17*deficit,capacity)
+    // The shallow bank drains in parallel with the deeper spring. Mixing
+    // both capacities before the head limit would just displace base flow.
+    const release=Math.min(.018,s.bankStorage/600,.08*deficit)*climate.summerExposure*climate.drought
+    const factor=deficit>0?Math.min(1,dt*(seep+release)/deficit):0
     let added=0
     if(factor)for(const {i,share} of cells){
       const before=water[i]
@@ -214,8 +229,11 @@ export function makeWatershed(h,N,S){
       h.pond?.source(i,'springs',water[i]-before)
       added+=(water[i]-before)*area
     }
-    s.firstSeep=Math.max(0,s.firstSeep-added*early/capacity)
-    s.reserve=Math.max(0,s.reserve-added*pulse/capacity)
+    const used=release>0?Math.min(s.bankStorage,added*release/(seep+release)):0
+    s.firstSeep=Math.max(0,s.firstSeep-(added-used)*early/capacity)
+    s.reserve=Math.max(0,s.reserve-(added-used)*pulse/capacity)
+    s.bankStorage-=used
+    s.bankRelease=used/dt
     s.flow=added/dt
     h.springRate+=s.flow
     totals.springs+=added
@@ -302,7 +320,11 @@ export function makeWatershed(h,N,S){
         Object.assign(s,structuredClone(incoming))
         // A bad infiltration value could reach both spring reserves. Recover
         // their local state immediately, before the first HUD or physics tick.
-        if(!Number.isFinite(s.reserve))s.reserve=0
+        if(!Number.isFinite(s.reserve)||s.reserve<0)s.reserve=0
+        for(const key of ['bankStorage','bankRelease']){
+          const value=incoming[key]
+          s[key]=Number.isFinite(value)&&value>=0?value:0
+        }
         if(!Number.isFinite(s.soil))s.soil=0
         if(!Number.isFinite(s.firstSeep))s.firstSeep=0
         if(!Number.isFinite(s.table)){

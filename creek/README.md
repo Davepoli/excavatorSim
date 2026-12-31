@@ -10,6 +10,16 @@ Open **Blackpine Creek - Wildlife.html** in a WebGL 2 browser. The standalone fi
 
 The expanded 104 × 104 m map has a working strip along the west bank. Drive with **W/S** and turn with **A/D**. Use **V** to survey, drag to pan, and press **O** for the whole creek. Press **V** to return to the machine. The survey meter shows the change in surface storage since startup, all incoming surface water and discharge at the downstream edge. Hover over the terrain to read elevation or water depth and speed.
 
+### Creek supply
+
+| Valley | New game | Earlier save | Peak summer drought reduction |
+|---|---:|---:|---:|
+| Forest Creek | 1.65 m³/s | 1.75 m³/s | 30% |
+| Logged Valley | 1.05 m³/s | 1.15 m³/s | 35% |
+| High Valley | 0.86 m³/s | 0.96 m³/s | 40% |
+
+These are upstream rates before storms and drought. Very early Logged Valley saves from before the hillside springs keep 1.75 m³/s. Less flow means longer waits for large ponds to fill. In High Valley, try widening a shallow inlet by one bucket width if water backs up beside it.
+
 ### Recovering a dry stream
 
 In Logged Valley and High Valley, press **I** or select **Springs** to track either of two optional headwaters. They sit about 43–44 m from the starting position, up the logged slopes west of the creek. The tracker shows distance, groundwater depth and the condition of each bank. Both levels can be completed without reopening a spring.
@@ -21,6 +31,10 @@ In Logged Valley and High Valley, press **I** or select **Springs** to track eit
 5. Press **I** to stop tracking or choose the other spring. With the 330F, press **B** for directions back to the starter dam.
 
 A sustained pond can raise its own willow at 35% local bank cover and an alder at 62%, provided there is a suitable exposed rim. Under ideal conditions the rim takes about 21 simulated minutes to recover fully. These pioneer trees can appear before the main 50% restoration threshold. They help the spring retain moisture and sustain flow, but they do not count toward the three new trees in the restoration goals. Digging away their roots or flooding them can remove that benefit.
+
+Press **I** to see how much water the banks have stored. A broad pond with established roots can retain some recharge that would have drained deeper. In summer drought the bank slowly feeds that water back into the exposed spring. A full pond or a sealed spring bed limits the release.
+
+Press **U** to compare **Spring discharge** at the sources with **Connected outlets** near the creek. The outlet gauge includes passing runoff and water leaving the ponds. Water can take time to arrive, soak into gravel or stay behind a blockage. The two readings can include the same water, so do not add them together.
 
 ### Weather, seasons and drying ponds
 
@@ -243,6 +257,8 @@ You can select a different file with `npm start -- --database "/absolute/path/to
 
 #### Save compatibility
 
+Version 16 stores the original creek setting, drought response and bank reserves. Loading and resaving an older valley keeps its inlet and its original flood reference. The stronger summer response eases in over at least 90 simulated seconds at peak drought. Banks begin without extra water and accumulate reserves as you play.
+
 Version 15 stores forest growth, tree stress, nests, timber decay, soil enrichment and the forest inspection view. Older valleys keep their established trees, partial growth and timber positions. Trees without a recorded birth date show **Pre-existing**. The forest clock starts when you resume and advances only during play. To keep a snapshot for an older version, save under a new name.
 
 Version 14 adds the food web, population ages, spawning and visitor timers, plus the selected habitat. Earlier versions start with a small resident population in suitable stretches of the original creek. Newly flooded ground begins with no established aquatic plants or insects. The upgrade never simulates past seasons. You can save the upgraded valley under a new name to retain the old snapshot.
@@ -327,7 +343,7 @@ A family needs enough food to grow. The simulation also limits the valley to ten
 
 ## Model limits
 
-The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. Base inflow is 0.96 m³/s in High Valley, 1.15 m³/s in Logged Valley and 1.75 m³/s in Classic. Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. Light showers deliver 2.7–4.2 mm in spring and 2–3.6 mm in autumn. In those seasons thunderstorms bring 8–15 mm and rare heavy storms bring 24–38 mm. Summer has the lower amounts described above. Snow storage is a valley-wide water equivalent. These are accelerated gameplay settings. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
+The simulation uses metres and seconds. Water flows between cells on a 209 by 209 grid with 0.5 m spacing and an open downstream boundary. The upstream rates are listed under [Creek supply](#creek-supply). Impoundments consume the available inflow as storage increases. Larger basins fill more slowly, and downstream discharge recovers as the crest starts spilling. Each spring is a local head-dependent seep fed by regional groundwater and rainfall. Light showers deliver 2.7–4.2 mm in spring and 2–3.6 mm in autumn. In those seasons thunderstorms bring 8–15 mm and rare heavy storms bring 24–38 mm. Summer has the lower amounts described above. Snow storage is a valley-wide water equivalent. These are accelerated gameplay settings. Spring flow enters only at the exposed pond. The flow meter counts that input once, even when it later crosses the stream gauge. Soil is transferred by volume. Steep cuts slump locally and moisture changes traction and rutting.
 
 The shallow soil store varies from 3 mm in bedrock to 34 mm in peat. Topsoil holds 14 mm. This store drains gradually and can contribute to nearby spring reserves. Water entering the shallow aquifer can travel to adjacent cells, return to the surface or drain out of the model slowly. The two perched springs, the gravel beds in their channels, traffic compaction and vegetation influence water retention. Each half-metre cell tracks vertical material contacts and up to ten separate deposits. Further deposits combine the oldest two by volume. Excavation, grading and bank collapse move mixtures. Suspended erosion products become fine silt. Compaction changes resistance without shrinking the grid. A single connected mobile layer sits above a terrain-derived datum. The two original springs retain local reserves and regional supply. This simplified model does not resolve fractures, deep aquifers or underground tunnels.
 

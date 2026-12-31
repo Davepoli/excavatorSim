@@ -128,6 +128,14 @@ export function loggingLayout(level,saved){
   if(saved===null)return 2
   return saved?.loggingLayout??(saved?.openCut===true?1:0)
 }
+// The inlet is part of the starting flood reference. Older games keep
+// their original supply even if saved again in a newer format.
+export function valleySettings(level,saved){
+  return {
+    loggingLayout:loggingLayout(level,saved),
+    reducedFlow:level!=='logged-v1'&&(saved===null||saved?.reducedFlow===true)
+  }
+}
 export function startLevel(level){
   if(startingLevel(location.search)===level)return location.reload()
   const target=new URL(location.href)

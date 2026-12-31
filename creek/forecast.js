@@ -30,19 +30,26 @@ export function forecast(sim,rate){
   const rows=[
     ['Air temperature',Math.round(c.temperature)+' °C'],
     ['Next season',c.nextSeason+' in '+time(c.untilSeason)],
-    ['Creek inflow',sim.inflow.toFixed(2)+' m³/s'],
+    ['Upstream inflow',sim.inflow.toFixed(2)+' m³/s'],
     ['Wind',(c.wind*44).toFixed(0)+' km/h'],
     ['Snow water equivalent',(c.pack*1000).toFixed(1)+' mm'],
     ['Leaf mats',c.seals.size?'Caught on timber':'None']
   ]
   if(c.season==='Summer'){
     if(!c.active)rows.push(['Drought intensity',Math.round(c.drought*100)+'%'])
+    if(c.flowReduction>.005)rows.push(['Base flow lost to drought',Math.round(c.flowReduction*100)+'%'])
     const gap=c.active?fronts[1].start-next.start-next.duration:next.start-c.time
     if(gap>0)rows.push([c.active?'Dry break after rain':'Time until rain',time(gap)])
   }
   if(c.pack>0)rows.push(['Snow depth',Math.round(c.snowDepth*100)+' cm'])
   if(sim.iceActive)rows.push(['Ice cover',sim.iceArea.toFixed(1)+' m²'])
-  if(sim.tributaries.length)rows.splice(3,0,['Spring flow',(sim.springRate*1000).toFixed(1)+' L/s'])
+  if(sim.tributaries.length){
+    // Outlet readings already include water counted at the springs.
+    const outlets=sim.tributaries.filter(s=>s.connected)
+    const flow=outlets.reduce((sum,s)=>sum+s.outflow,0)
+    rows.splice(3,0,['Spring discharge',(sim.springRate*1000).toFixed(1)+' L/s'],
+      ['Connected outlets ('+outlets.length+'/'+sim.tributaries.length+')',(flow*1000).toFixed(1)+' L/s'])
+  }
   return '<section class="outlook"><div class="forecastHead"><span>Valley forecast</span><span>At '+rate+'× speed</span></div>'+
     fronts.map((front,i)=>{
       const active=!i&&c.active

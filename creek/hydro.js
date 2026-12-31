@@ -288,7 +288,7 @@ function coveredDepth(bands,sill,level) {
 }
 
 export class Hydro {
-  constructor(level='classic',{layers=false}={}) {
+  constructor(level='classic',{layers=false,reducedFlow=true}={}) {
     this.terraced=level==='expert'
     this.logged=this.terraced||level==='logged'||level==='logged-v1'
     const springs=this.terraced||level==='logged'
@@ -309,7 +309,12 @@ export class Hydro {
     this.flowZ = new Float32Array(count)
     this.woodFaces = new Map()
     this.inlet = new Float32Array(N)
-    this.inflow = this.terraced?.96:springs?1.15:1.75 // m³/s, shared across the upstream channel
+    // Select before warmup. The starting water mask also determines
+    // wetland credit, groundwater heads and the original bank vegetation.
+    this.reducedFlow=reducedFlow&&level!=='logged-v1'
+    this.inflow=this.reducedFlow
+      ? (this.terraced?.86:springs?1.05:1.65)
+      : (this.terraced?.96:springs?1.15:1.75)
     let weights = 0
     for (let j=0; j<N; j++) {
       const z = (j-half)*S

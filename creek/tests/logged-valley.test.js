@@ -80,7 +80,8 @@ test('logged valley needs connected channels to flood the two eastern basins',()
   driveTo(-2.2)
   stroke(4,-5)
   stroke(4,0)
-  h.step(20)
+  // Lower supply needs a little longer to wet the first hollow.
+  h.step(30)
   assert.ok(h.depth(7,-5)>.08)
   assert.equal(h.depth(14,-5),0)
 
@@ -88,7 +89,7 @@ test('logged valley needs connected channels to flood the two eastern basins',()
   driveTo(4)
   stroke(10.3,-5)
   stroke(7,3)
-  h.step(180)
+  h.step(210)
   assert.ok(h.flooded()>=700)
   for(const [x,z] of [[14,-5],[20,-12],[14,-24],[22,4]])assert.ok(h.depth(x,z)>.055)
   assert.ok(h.water.every(d=>Number.isFinite(d) && d>=0))
@@ -108,6 +109,11 @@ function floodedByReach(h){
 
 test('expert terraces retain water locally and need separate dams and wet cuts',()=>{
   const h=new Hydro('expert')
+  // Reproducible small showers keep a random flood from doing the work.
+  const weather=h.weatherState()
+  weather.showers=[310,620,890,1210,2270].map(start=>
+    ({start,duration:80,kind:'rain',intensity:.001*Math.PI/160}))
+  h.restoreWeather(weather)
   assert.equal(h.logged,true)
   assert.equal(h.terraced,true)
   const {station,stroke,guide,outerDams}=rig(h)
@@ -123,6 +129,7 @@ test('expert terraces retain water locally and need separate dams and wet cuts',
   cut(4.4,-18)
   cut(5.5,-18)
   cut(6.4,18)
+  cut(5.4,18) // Widen the lower inlet for the smaller creek.
   h.step(30)
   assert.ok(floodedByReach(h).every(a=>a<100))
   cut(4,0)

@@ -19,6 +19,18 @@ The goal is a landscape that continues evolving while you work on the next creek
 
 Keep the existing engine and use a separate branch for major physics changes. Preserve old saves without applying wear for time played before a feature existed.
 
+## Creek flow and restoration difficulty
+
+The first three changes are implemented on `codex/creek-resilience`. Playtest them through summer before changing scores or terrain. Keep both hillside springs optional.
+
+1. **Smaller starting creek.** For new games use 1.65 m³/s in Forest Creek, 1.05 in Logged Valley and 0.86 in High Valley. Keep earlier saves on their original supply, including the initial water depths used for wetland credit. A smaller supply slows filling. The outlet and surrounding ridges still determine how much a pond can hold.
+2. **Summer drought.** Let peak drought reduce upstream supply by 30%, 35% and 40% respectively. Ease into these reductions and retain previous rain, evaporation, erosion and storm settings. Show the effect on creek flow in the forecast.
+3. **Restored tributaries.** Build on the existing shallow groundwater, forest cover and spring reservoirs. Broad ponds with recovering banks retain some of the recharge that would have drained deeper. Release that reserve gradually during drought at the spring itself. Show the difference between spring discharge and measured flow arriving through a working channel. Each spring feeds its own stretch of creek. Check a dry cut, a plugged outlet, one restored spring, two springs and a mid-drought save.
+4. **Delayed wetland credit, proposed.** Give newly flooded land 70% of its water credit immediately, 20% after sustained flooding and the final 10% after surviving a meaningful dry period. Count stable shallow habitat too. Choose timing after testing player-built ponds, natural floods and old saves. Keep current scoring during this trial.
+5. **More varied banks, proposed.** Try a few natural gravel ridges, shallow depressions and higher banks, especially in High Valley. Retain open travel routes and multiple ways to connect water. Apply changed terrain only to fresh starts and test both sides independently.
+
+This work complements the longer-term assessment in section 9 and the shallow groundwater in section 3. A deeper aquifer remains a separate experiment.
+
 ## Visual realism and performance
 
 Keep the existing WebGL renderer. On High, aim for 60 FPS during normal play, with 45 FPS as a practical lower target on the test machine. Measure a mature, restored High Valley as well as a fresh clearing. Check digging, cab and survey views, winter, and accelerated time. Compare like-for-like frame times with resolution held constant before evaluating automatic scaling.
@@ -228,6 +240,8 @@ Real beavers also reinforce dams using differently oriented branches and concent
 
 **In main** — Pools lose water gradually through evaporation and infiltration. Each cell has a shallow moisture store. A wet lining slows further seepage. Compacted tracks shed more storm runoff, while exposed pools lose more to evaporation. Some deeper drainage near the two spring sites can replenish their reserves. The existing tributary gravel can still absorb a weak stream.
 
+**On the creek branch** — Each restored bank can hold up to 18 m³ of that drainage and contribute up to 18 L/s to its spring during summer drought. Compare actual spring and outlet readings with **U**. Watch bank storage with **I**. Test a dry year before adjusting the limits.
+
 **Next steps**
 
 - The shallow layer moves recharge between neighbouring cells. Survey shows local table depth, lateral exchange and return flow. Test the delay between filling a hillside pond and seeing a seep emerge below.
@@ -341,7 +355,7 @@ You could park the excavator, accelerate ecological time and watch the valley tr
 
 ## 9. Better restoration scoring
 
-**Partly implemented** — Current scoring awards 35 points for water, 35 for plants and 30 for wildlife. High Valley also checks functioning dams and channels within the water score. Gradually introduce a full-year assessment spanning drought, storms, winter and spring snowmelt.
+**Partly implemented** — Current scoring awards 35 points for water, 35 for plants and 30 for wildlife. High Valley also checks functioning dams and channels within the water score. Trial the delayed 70/20/10 split above within wetland credit first. The following full-year assessment spanning drought, storms, winter and spring snowmelt is a separate longer-term proposal.
 
 | Measurement | Weight |
 |---|---:|

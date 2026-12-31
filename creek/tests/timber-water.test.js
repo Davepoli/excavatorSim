@@ -62,7 +62,8 @@ test('a leaky stack builds head, a low crest spills and removing the top rows dr
   function pool(rows){
     for(const [key,field] of baseline)sim[key].set(field)
     sim.setWood(pile.slice(0,rows))
-    sim.step(17)
+    // Allow time for the smaller Forest Creek inlet to fill each pool.
+    sim.step(20)
     const face=(N*N-1)/2
     return {head:level(),flux:sim.flowZ[face]}
   }

@@ -15,7 +15,7 @@ function flow(h,z){
 
 test('classic and previous logged saves gain weather and keep their original flow and no springs',()=>{
   for(const name of ['classic','logged-v1']){
-    const h=new Hydro(name)
+    const h=new Hydro(name,{reducedFlow:false})
     assert.equal(h.inflow,1.75)
     assert.equal(h.logged,name==='logged-v1')
     assert.deepEqual(h.tributaries,[])
@@ -135,7 +135,7 @@ test('a narrow seep fades, a larger pond needs a channel, rooted soil supports l
 
 test('shower times persist and recharge excavated ponds without flooding untouched land',()=>{
   const h=new Hydro('logged')
-  assert.equal(h.inflow,1.15)
+  assert.equal(h.inflow,1.05)
   const {showers}=h.weatherState()
   assert.equal(showers.length,2)
   assert.ok(showers[1].start>showers[0].start+showers[0].duration)

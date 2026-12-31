@@ -181,8 +181,16 @@ test('pressure loosens an exposed log first, brush and mud brace it and a bank t
 })
 
 test('a side spillway reduces measured flow across the five-load High Valley crest',()=>{
-  function run(spillway){
-    const h=new Hydro('expert',{layers:true})
+  function run(spillway,reducedFlow){
+    const h=new Hydro('expert',{layers:true,reducedFlow})
+    // The new dry-weather creek stays below this crest. Compare the same
+    // spillways during a 10 mm storm, and retain the original dry test too.
+    if(reducedFlow){
+      const weather=h.weatherState()
+      weather.showers=[45,510].map(start=>({start,duration:85,intensity:.01*Math.PI/170,
+        kind:'storm',strike:14,gustAt:40,force:.75}))
+      h.restoreWeather(weather)
+    }
     makeErosion(h)
     const s=makeDamStability(h)
     const pits=[-3.1,-5.7,-8.4,3.2,5.9]
@@ -193,7 +201,6 @@ test('a side spillway reduces measured flow across the five-load High Valley cre
       h.geology.take(i,y,h.bed[i])
     }
     const crest=h.bed[mid]
-    // Both runs finish before the first possible weather event.
     h.step(40)
     let crossed=0
     for(let n=0;n<12;n++){
@@ -204,8 +211,10 @@ test('a side spillway reduces measured flow across the five-load High Valley cre
     assert.ok(h.bed[mid-4*N]+h.water[mid-4*N]>.4)
     return crossed
   }
-  const whole=run(false),bypass=run(true)
-  assert.ok(bypass>0&&bypass<whole*.95,`${bypass} vs ${whole}`)
+  for(const reducedFlow of [false,true]){
+    const whole=run(false,reducedFlow),bypass=run(true,reducedFlow)
+    assert.ok(bypass>0&&bypass<whole*.95,`${bypass} vs ${whole}`)
+  }
 })
 
 test('a weakening jam sheds one woven patch at a time and exposes a gap to the beaver survey',()=>{

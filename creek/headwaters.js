@@ -42,7 +42,9 @@ export function makeHeadwaters(sim,op,ring,toast){
       const action=selected===i?'Stop tracking':'Track spring'
       const progress=s.exposed?'<small>'+s.width.toFixed(1)+' m wide · '+s.pondArea.toFixed(1)+' m² below the water table<br>'+
         Math.round(s.pondWater*1000).toLocaleString('en-US')+' L stored · '+Math.floor(s.soil*100)+'% soil moisture · '+
-        Math.floor(s.bankGrowth*100)+'% cover · '+s.treeCount+(s.treeCount===1?' tree':' trees')+'</small>':''
+        Math.floor(s.bankGrowth*100)+'% cover · '+s.treeCount+(s.treeCount===1?' tree':' trees')+'<br>'+
+        'Bank reserve '+s.bankStorage.toFixed(2)+' m³ · Spring '+rate(s.flow)+
+        (s.bankRelease>.00005?' including '+rate(s.bankRelease)+' from banks':'')+'</small>':''
       return '<section><div class="line"><strong>'+s.name+' · '+Math.round(distance(s,pos))+' m</strong><span>'+springStatus(s)+'</span></div>'+
         progress+'<p>'+advice(s,depth)+'</p><button class="trackSpring" data-source="'+i+'">'+action+'</button></section>'
     }).join('')

@@ -18,8 +18,11 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   const c=h.climate={time:0,event:0,pack:0,surge:0,dryFor:0,flash:0,thunder:0,
     gust:0,windAngle:0,seals:new Map(),leafClock:0}
   c.longSummerFrom=0
+  c.summerExposure=0
   const seasonFor=t=>seasonAt(t,c.longSummerFrom)
   const base=h.inflow
+  const peakLoss=h.terraced?.40:h.logged?.35:.30
+  const discharge=()=>base*(1+c.surge-c.flowReduction)
   function random(){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
     return seed/4294967296
@@ -97,7 +100,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   refill()
   c.forecast=()=>structuredClone(showers)
 
-  function describe(){
+  function describe(dt=0){
     const t=c.time,front=showers[0],slot=seasonFor(t),season=slot.index
     const phase=yearPhase(t,c.longSummerFrom)
     const age=t-front.start,kind=front.kind||'rain'
@@ -134,6 +137,10 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     c.frost=smooth(-c.temperature/5)
     c.heat=smooth((c.temperature-21)/12)
     if(season===3)c.drought=0
+    // Use the ordinary dry-spell response outside summer. A pre-upgrade
+    // save opened at peak drought eases into its new limit over 90 s.
+    c.summerExposure=Math.min(summer,c.summerExposure+dt/90)
+    c.flowReduction=c.drought*(.29+(peakLoss-.29)*c.summerExposure)
     c.thaw=season===0&&c.pack>0
     c.snowDepth=c.pack*10
     c.snowCover=clamp(c.pack/.014)
@@ -160,7 +167,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     // Extra hot days should not hide the next storm's entire runoff pulse.
     if(age>=0&&c.time>=c.longSummerFrom&&c.season==='Summer')c.dryFor=Math.min(c.dryFor,660)
     c.dryFor=age>=0?Math.max(0,c.dryFor-dt*12):c.dryFor+dt
-    describe()
+    describe(dt)
     // An event has exactly one peak gust. The next lightning time is
     // serialized so reloading cannot replay the peak or reroll a strike.
     c.flash=Math.max(0,c.flash-dt*3.2)
@@ -195,7 +202,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
       front.kind==='flood'?2.15:.72
     const pulse=rise*c.storm+c.melt*8700
     c.surge+=(pulse-c.surge)*(1-Math.exp(-dt/(pulse>c.surge?32:104)))
-    if(h.inflow>0)h.inflow=base*(1+c.surge-.29*c.drought)
+    if(h.inflow>0)h.inflow=discharge()
     return (c.snow?0:amount)+melt
   }
 
@@ -224,7 +231,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
   function state(){
     const {time,event,pack,surge,dryFor,flash,thunder,gust,leafClock,seals}=c
     return {time,event,longSummerFrom:c.longSummerFrom,showers:structuredClone(showers),
-      climate:{seed,pack,surge,dryFor,flash,thunder,gust,leafClock,seals:[...seals]}}
+      climate:{seed,pack,surge,dryFor,flash,thunder,gust,leafClock,summerExposure:c.summerExposure,seals:[...seals]}}
   }
   function restore(saved={},tick=0){
     c.time=saved.time??tick
@@ -232,9 +239,11 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     // Store the exact boundary so saving again cannot defer the change.
     c.longSummerFrom=saved.longSummerFrom??Math.ceil(c.time/yearSeconds)*yearSeconds
     c.event=saved.event??0
+    c.summerExposure=0
     if(saved.climate){
-      const {seals,seed:resume,...values}=saved.climate
+      const {seals,seed:resume,summerExposure,...values}=saved.climate
       Object.assign(c,values)
+      if(Number.isFinite(summerExposure))c.summerExposure=clamp(summerExposure)
       c.seals=new Map(seals)
       seed=resume
       showers=structuredClone(saved.showers)
@@ -257,7 +266,7 @@ export function makeClimate(h,seed=(Math.random()*4294967296)>>>0){
     }
     refill()
     describe()
-    h.inflow=base*(1+c.surge-.29*c.drought)
+    h.inflow=discharge()
   }
   return {advance,leaves,state,restore}
 }

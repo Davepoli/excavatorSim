@@ -24,7 +24,7 @@ import {makeGrove} from './grove.js'
 import {makeForestPanel} from './forestPanel.js'
 import {makeEcology} from './ecology.js'
 import {goals,expertGoals,restoration,objective} from './restoration.js'
-import {saveMenu,preview,pendingLoad,readGame,startingLevel,loggingLayout,startLevel,saveLevel,expandGrid} from './saves.js'
+import {saveMenu,preview,pendingLoad,readGame,startingLevel,valleySettings,startLevel,saveLevel,expandGrid} from './saves.js'
 import {buildWorld} from './world.js'
 import {makeFleet} from './fleet.js'
 import {makeRadar,$} from './hud.js'
@@ -56,8 +56,9 @@ launch()
 
 function play(id,data){
 const level=startingLevel(location.search)
-const sim=new Hydro(level,{layers:true})
-sim.loggingLayout=loggingLayout(level,id===null?null:data)
+const {loggingLayout,reducedFlow}=valleySettings(level,id===null?null:data)
+const sim=new Hydro(level,{layers:true,reducedFlow})
+sim.loggingLayout=loggingLayout
 sim.openCut=sim.loggingLayout>0
 const recovery=makeRecovery(sim),world=buildWorld(scene,renderer,sim)
 $('levelName').textContent=sim.terraced?'High Valley':sim.logged?'Logged Valley':'Forest Creek'
@@ -681,7 +682,7 @@ const saves=saveMenu({
   snapshot(){
     return {
       meta:{level,compact:op.compact,progress:score.percent,area:Math.floor(area),clock:clockText(),image:preview(renderer,scene,camera)},
-      data:{version:15,loggingLayout:sim.loggingLayout,openCut:sim.openCut,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
+      data:{version:16,reducedFlow:sim.reducedFlow,loggingLayout:sim.loggingLayout,openCut:sim.openCut,woodland:woodland.state(),food:web.state(),visitors:visitors.state(),pond:pondSurvey.state(),thumb:wood.thumb?.state()??null,stability:stability.state(),level,compact:op.compact,weather:sim.weatherState(),spring:springs.selected,recovery:recovery?.state(),wood:timber.state(),brush:forest.brushState(),mallards:ducks.state(),eagle:eagle.state(),rate,material,tracks:world.trackState(),
         erosion:erosion.state(),geology:sim.geology.state(),spread:!!world.spread,
         machine:op.state(),eco:eco.state(),tick,won,index,guide,
         view:{forest:forestPanel.state(),colony:watching==='Beavers'?colonies.state():null,pond:pondSurvey.active,bio:pondSurvey.bio,lifeSite:pondSurvey.site,survey:survey.state(),dam:damSurvey.state(),mode,angle,elev,radius,zoom,cabYaw,cabPitch,contours,clayMap,watching,watchAngle,watchHeight,watchDistance},
