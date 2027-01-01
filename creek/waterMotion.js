@@ -6,16 +6,27 @@ const {min,max,abs,round}=Math
 const {smoothstep,clamp,lerp}=T.MathUtils
 const half=(N-1)/2,count=N*N
 
-// The incoming face has to carry water downhill. A still pool behind a
-// high bank, or a receding shoreline, cannot produce a waterfall.
-export function spillPower(sim,i){
+// Record the two ends of each flowing drop using its head and discharge.
+// A wide shallow current can move quickly without making a plunging sheet.
+function fallingFace(falls,from,to,flux,drop){
+  const power=flux*max(0,drop)
+  if(falls&&drop>.045&&power>.004){
+    const sheet=round(65535*smoothstep(drop,.045,.36)*smoothstep(power,.004,.067))
+    falls[2*from]=max(falls[2*from],sheet)
+    falls[2*to+1]=max(falls[2*to+1],sheet)
+  }
+  return power
+}
+
+// Only count incoming discharges down a free surface drop.
+export function spillPower(sim,i,falls){
   const {bed,water,flowX:u,flowZ:v}=sim
   const head=bed[i]+water[i]+.024
   let power=0
-  if(u[i-1]>.01)power+=u[i-1]*max(0,bed[i-1]+water[i-1]-head)
-  if(u[i]<-.01)power-=u[i]*max(0,bed[i+1]+water[i+1]-head)
-  if(v[i-N]>.01)power+=v[i-N]*max(0,bed[i-N]+water[i-N]-head)
-  if(v[i]<-.01)power-=v[i]*max(0,bed[i+N]+water[i+N]-head)
+  if(u[i-1]>.01)power+=fallingFace(falls,i-1,i,u[i-1],bed[i-1]+water[i-1]-head)
+  if(u[i]<-.01)power+=fallingFace(falls,i+1,i,-u[i],bed[i+1]+water[i+1]-head)
+  if(v[i-N]>.01)power+=fallingFace(falls,i-N,i,v[i-N],bed[i-N]+water[i-N]-head)
+  if(v[i]<-.01)power+=fallingFace(falls,i+N,i,-v[i],bed[i+N]+water[i+N]-head)
   return power
 }
 
@@ -26,7 +37,8 @@ export function spillPower(sim,i){
 export function surfaceTrails(sim,fluid){
   let sourceScale=1
   let last=new Float32Array(count*3),next=new Float32Array(count*3)
-  function step(dt,spill){
+  function step(dt,spill,falls){
+    falls?.fill(0)
     const {water,ice,iceActive}=sim
     const fade=Math.exp(-dt*.65),settle=Math.exp(-dt*1.7)
     sourceScale=1-Math.exp(-dt*5)
@@ -42,7 +54,7 @@ export function surfaceTrails(sim,fluid){
         const b=lerp(last[c+sz],last[c+sx+sz],abs(x))
         next[c]=lerp(a,b,abs(z))*(c===j?fade:settle)
       }
-      const power=spillPower(sim,i)
+      const power=spillPower(sim,i,falls)
       const jet=smoothstep(power,.002,.078)
       const rapid=smoothstep(speed2,1.65,4.4)*smoothstep(fluid[k+3],.03,.39)
       next[j]=min(1,next[j]+dt*(2.3*jet+.84*rapid))
@@ -91,6 +103,7 @@ function makeSpray(scene,clock,light){
   geometry.setAttribute('position',origin.setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('jet',jet.setUsage(T.DynamicDrawUsage))
   const points=new T.Points(geometry,new T.ShaderMaterial({
+    defines:{WHITEWATER:1},
     uniforms:{time:clock,skyLight:light.uniforms.skyLight},
     transparent:true,depthWrite:false,
     vertexShader:`
@@ -99,20 +112,37 @@ function makeSpray(scene,clock,light){
       varying float mist;
       void main(){
         float seed=jet.w;
+#if WHITEWATER
+        // A low fan of fine spray leaves the impact downstream. A few
+        // heavier drops carry farther and above the foam.
+        float size=fract(seed*37.);
+        float life=.12+.27*jet.z*size*size;
+        float period=.4+.12*fract(seed*21.);
+#else
         float life=.16+.25*jet.z*(.5+.5*fract(seed*37.));
+        float period=.41+.095*fract(seed*21.);
+#endif
         // Keep the emission period independent of the changing discharge.
         // Otherwise a small change in flow jumps the phase in long games.
-        float period=.41+.095*fract(seed*21.);
         float age=min(life,fract(time/period+seed)*period);
         float t=age/life;
         vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
         vec3 p=position;
+#if WHITEWATER
+        p.xz+=.21*jitter+age*(jet.xy*.53+jitter*.46);
+#else
         p.xz+=.18*jitter+age*(jet.xy*.39+jitter*.78);
+#endif
         p.y+=4.905*age*(life-age);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
+#if WHITEWATER
+        gl_PointSize=clamp((8.+17.*size)/max(.5,-mv.z),1.,9.);
+        mist=4.*t*(1.-t)*(.34+.38*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
+#else
         gl_PointSize=clamp((6.+20.*fract(seed*8.))/max(.5,-mv.z),1.,9.);
         mist=sin(t*3.14159)*.86*jet.z*(1.-smoothstep(14.,27.,-mv.z));
+#endif
       }`,
     fragmentShader:`
       uniform vec3 skyLight;
@@ -143,15 +173,28 @@ function makeSpray(scene,clock,light){
     if(n)origin.needsUpdate=jet.needsUpdate=true
     n=0
   }
-  return {add,draw}
+  return {add,draw,material:points.material}
 }
 
 export function makeWaterMotion(scene,river,sim,clock,light){
   const trails=surfaceTrails(sim,river.attributes.fluid.array)
   const field=new T.BufferAttribute(trails.initial,3).setUsage(T.DynamicDrawUsage)
   river.setAttribute('activity',field)
+  // Keep the pair four-byte aligned. The narrower byte pair costs more
+  // to stream in Chrome on Metal. Update alongside foam at 6/10/14 Hz.
+  const falls=new T.BufferAttribute(new Uint16Array(count*2),2,true).setUsage(T.DynamicDrawUsage)
+  river.setAttribute('waterfall',falls)
   const spray=makeSpray(scene,clock,light)
-  let previous=-1,interval=1/6,drops=4,eye,survey
+  let previous=-1,interval=1/6,drops=4,eye,survey,preview=true
+  function setWhitewater(enabled){
+    preview=enabled
+    spray.material.defines.WHITEWATER=Number(enabled)
+    spray.material.needsUpdate=true
+    // A long spell in the original view can leave an obsolete drop.
+    // Hide stale markings until the next regular visual update.
+    if(!enabled)falls.array.fill(0)
+    else falls.needsUpdate=true
+  }
   function spill(i,u,v,jet){
     if(survey)return
     const x=(i%N-half)*S,z=(Math.floor(i/N)-half)*S
@@ -163,7 +206,8 @@ export function makeWaterMotion(scene,river,sim,clock,light){
     if(previous>=0&&time-previous<interval&&time>=previous)return
     const dt=previous<0?interval:clamp(time-previous,0,.2)
     previous=time;eye=camera.position;survey=surveying
-    field.array=trails.step(dt,spill)
+    field.array=trails.step(dt,spill,preview?falls.array:undefined)
+    if(preview)falls.needsUpdate=true
     const {contact}=trails
     const {motion:m,root,yaw}=op
     if(m.drive||m.hydraulic||m.swing)
@@ -193,7 +237,7 @@ export function makeWaterMotion(scene,river,sim,clock,light){
     field.needsUpdate=true
     spray.draw()
   }
-  return {update,configure(preset){
+  return {update,setWhitewater,configure(preset){
     interval=1/[6,10,14][preset.waterDetail]
     drops=[4,10,16][preset.waterDetail]
   }}

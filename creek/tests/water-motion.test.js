@@ -5,7 +5,7 @@ import {N} from '../hydro.js'
 import {presets} from '../graphics.js'
 import {surfaceLayer} from '../waterline.js'
 import {makeWaterMotion,spillPower,surfaceTrails} from '../waterMotion.js'
-import {rippleMap} from '../waterSurface.js'
+import {rippleMap,whitewaterPixels} from '../waterSurface.js'
 
 const count=N*N,center=(count-1)/2
 const field=()=>new Float32Array(count)
@@ -27,6 +27,48 @@ test('the water texture uploads repeatable, mipmapped slopes and foam',()=>{
     const bins=new Set()
     for(let i=j;i<map.image.data.length;i+=4)bins.add(map.image.data[i])
     assert.ok(bins.size>150)
+  }
+})
+
+test('the preview bakes new foam in place of the old grain without losing the original map',()=>{
+  const {image}=rippleMap(),base=image.data.slice()
+  const preview=whitewaterPixels(image)
+  assert.deepEqual(preview,whitewaterPixels(image))
+  assert.deepEqual(image.data,base)
+  assert.equal(preview.length,base.length)
+  assert.notDeepEqual(preview,base)
+  for(let i=0;i<base.length;i+=4){
+    assert.equal(preview[i],base[i])
+    assert.equal(preview[i+1],base[i+1])
+  }
+})
+
+test('the waterfall mask connects a flowing lip to its landing and clears without a drop',()=>{
+  const falls=new Uint16Array(count*2)
+  for(const [offset,key,sign] of [[-1,'flowX',1],[1,'flowX',-1],[-N,'flowZ',1],[N,'flowZ',-1]]){
+    const {sim,fluid}=channel()
+    const lip=center+offset
+    const trails=surfaceTrails(sim,fluid)
+    const advance=()=>trails.step(.15,()=>{},falls)
+    sim.bed[lip]=.5
+    advance()
+    assert.ok(!falls.some(Boolean))
+    sim[key][offset<0?lip:center]=.4*sign
+    const before=structuredClone(sim)
+    const activity=advance()
+    assert.deepEqual(sim,before)
+    assert.equal(falls[2*lip],65535)
+    assert.equal(falls[2*center+1],65535)
+    assert.equal(falls.filter(Boolean).length,2)
+    assert.deepEqual(activity,surfaceTrails(sim,fluid).step(.15,()=>{}))
+    sim.water[center]+=.5
+    advance()
+    assert.ok(!falls.some(Boolean))
+    sim.water[center]=.30
+    sim.iceActive=true
+    sim.ice[center]=.8
+    advance()
+    assert.ok(!falls.some(Boolean))
   }
 })
 
@@ -103,7 +145,18 @@ test('a single spray pool follows presets, stays out of mirrors and stops in sur
     assert.ok(spray.visible)
     counts.push(spray.geometry.drawRange.count)
   }
-  assert.ok(counts[0]<counts[1]&&counts[1]<counts[2])
+  assert.deepEqual(counts,[4,10,16])
+  const falls=river.getAttribute('waterfall')
+  assert.ok(falls.normalized&&falls.array instanceof Uint16Array)
+  const version=falls.version
+  motion.setWhitewater(false)
+  draw(false)
+  assert.equal(falls.version,version)
+  assert.equal(spray.geometry.drawRange.count,counts[2])
+  motion.setWhitewater(true)
+  draw(false)
+  assert.ok(falls.version>version)
+  assert.equal(scene.children.length,1)
   draw(true)
   assert.ok(!spray.visible)
   sim.iceActive=true

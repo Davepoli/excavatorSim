@@ -7,7 +7,7 @@ import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
 import {makeUnderwater,bedRefraction,underwaterFields,underwaterView,compositeUnderwater} from './underwater.js'
 import {makeWaterView,makeViewSchedule,sceneInMotion} from './viewPasses.js'
 import {makeWaterMotion} from './waterMotion.js'
-import {rippleMap,surfaceWaves,reflectedWater} from './waterSurface.js'
+import {rippleMap,whitewaterPixels,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -393,16 +393,27 @@ export function buildWorld(scene,renderer,sim){
   const syncIce=makeFloatingIce(scene,sim)
   const motion=makeWaterMotion(scene,river,sim,clock,light)
   const waterDetail={value:0}
+  const ripples=rippleMap()
+  const originalPixels=ripples.image.data,previewPixels=whitewaterPixels(ripples.image)
+  ripples.image.data=previewPixels
   const waterMat=new T.ShaderMaterial({
+    defines:{WHITEWATER:1},
     uniforms:{...underwater.uniforms,waterOffset:waterline.waterOffset,mirrorRange,mirrorDepth:{value:rt.depthTexture},
-      waterDetail,rippleTex:{value:rippleMap()},wind:{value:light.wind},
+      waterDetail,rippleTex:{value:ripples},wind:{value:light.wind},
       powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute vec3 activity;varying vec3 movement;
+      #if WHITEWATER
+        attribute vec2 waterfall;
+        varying vec2 spill;
+      #endif
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;uniform highp sampler2D waterOffset;
       void main(){
+        #if WHITEWATER
+          spill=waterfall;
+        #endif
         movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         // Use the same height correction for the water and reflected
@@ -424,6 +435,9 @@ export function buildWorld(scene,renderer,sim){
     uniform sampler2D rippleTex;
     uniform float waterDetail;
     varying vec3 movement;
+    #if WHITEWATER
+      varying vec2 spill;
+    #endif
     ${underwaterFields}
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -463,6 +477,16 @@ export function buildWorld(scene,renderer,sim){
       ${compositeUnderwater}
     }`
   })
+  // Only compile the selected path. Share all simulation data, textures,
+  // render targets and the existing spray pool across comparisons.
+  function setWhitewater(enabled){
+    if(waterMat.defines.WHITEWATER===Number(enabled))return
+    ripples.image.data=enabled?previewPixels:originalPixels
+    ripples.needsUpdate=true
+    waterMat.defines.WHITEWATER=Number(enabled)
+    waterMat.needsUpdate=true
+    motion.setWhitewater(enabled)
+  }
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   stream.onBeforeRender=underwater.capture
   // The dynamic patch bounds replace the plane's static bounding sphere.
@@ -581,7 +605,7 @@ export function buildWorld(scene,renderer,sim){
       stream.visible=ground.visible=skirt.visible=true
     }
   }
-  return {ground,stream,sync,light,beams,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,light,beams,reflect,setGraphics,setWhitewater,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }

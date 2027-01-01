@@ -176,6 +176,8 @@ For the clearest view of gusts, lower the camera beside a grassy bank in Forest 
 
 When leaves block the excavator or an animal you are watching, they fade around the subject. **High** and **Cinematic** use the browser’s existing multisample anti-aliasing for a smoother transition. **Performance** uses a lighter fade with fine grain. All presets fall back to that version when multisampling is unavailable. Switch presets during play to compare the same view.
 
+**Whitewater preview** starts on for this test build. Press **Shift + O** in the game or use **Pause → Graphics → Whitewater preview** to compare the original water and the preview at the same spot. Look at a dam spillway, the foam downstream and a fresh scoop of muddy water. The switch is temporary and leaves the simulation and saved valleys unchanged.
+
 **Sunbeams** are easiest to see from low down, looking towards the sun through gaps in the trees on a misty morning or as clouds clear after rain. The effect fades in strong wind or overcast weather and switches off at night and in survey view. Performance skips the effect entirely. High and Cinematic reuse the sun’s shadow map and trace the light at up to 320 × 180 and 560 × 315 respectively on a 16∶9 screen. Cinematic takes more samples to soften the shafts. Switch **Sunbeams** off in **Pause → Graphics** to keep your other detail settings. Use **Shift + P** to compare frame times from the same viewpoint.
 
 The pixel budgets are for a 16∶9 display. The game keeps the window’s aspect ratio and respects device limits. Camera changes can trigger an earlier reflection update. Shadows and weather particles are visual only. All presets use identical terrain, water flow, snowfall, plant growth, wildlife and excavation rules.
