@@ -416,7 +416,7 @@ export function buildWorld(scene,renderer,sim){
         attribute vec2 waterfall;
         attribute vec4 flowGuide;
         varying vec4 spill;
-        varying vec2 bankRun;
+        varying vec3 bankRun;
       #endif
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
@@ -427,8 +427,11 @@ export function buildWorld(scene,renderer,sim){
           // A low shelf produces much less energy than a plunging jet.
           // Expand the low end before interpolation to keep both visible.
           spill=vec4(sqrt(sqrt(waterfall.x)),sqrt(waterfall.y),flowGuide.z,abs(flowGuide.w));
-          bankRun=vec2(smoothstep(.0,.012,fluid.x),
-            smoothstep(.013,.65,fluid.x*length(fluid.yz)));
+          // Interpolate distance from a landing independently of the
+          // height of the step. Suppress the band mid-cascade.
+          float foot=smoothstep(.008,.13,waterfall.y)*(1.-smoothstep(.006,.4,waterfall.x));
+          bankRun=vec3(smoothstep(.0,.012,fluid.x),
+            smoothstep(.013,.65,fluid.x*length(fluid.yz)),foot);
           vec2 current=fluid.yz+flowGuide.xy*(.86*3.);
           float lee=max(0.,-flowGuide.w);
           f.yz=current*(1.-1.28*lee)+.54*flowGuide.z*vec2(-current.y,current.x);
@@ -455,7 +458,7 @@ export function buildWorld(scene,renderer,sim){
     varying vec3 movement;
     #if WHITEWATER
       varying vec4 spill;
-      varying vec2 bankRun;
+      varying vec3 bankRun;
     #endif
     ${underwaterFields}
     vec3 drop(vec2 cell){

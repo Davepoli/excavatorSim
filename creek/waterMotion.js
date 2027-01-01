@@ -112,7 +112,7 @@ export function surfaceTrails(sim,fluid){
       const jet=smoothstep(power,.002,.078)
       const rapid=smoothstep(speed2,1.65,4.4)*smoothstep(fluid[k+3],.03,.39)
       next[j]=min(1,next[j]+dt*(2.3*jet+.84*rapid))
-      if(power>.016)spill(i,u,v,jet)
+      if(power>.016)spill(i,u,v,jet,power)
       // Velocity shear, including the slow side of a fast channel.
       const curl=fluid[k+6]-fluid[k-2]-fluid[k+1+4*N]+fluid[k+1-4*N]
       next[j+1]=clamp(next[j+1]+dt*curl*.62,-1,1)
@@ -189,50 +189,79 @@ function makeSpray(scene,clock,light){
   const capacity=640,geometry=new T.BufferGeometry()
   const origin=new T.BufferAttribute(new Float32Array(capacity*3),3)
   const jet=new T.BufferAttribute(new Float32Array(capacity*4),4)
+  // Signed impact strength selects low mist (-) or rebounding spray (+).
+  // Keep the original point origins, strengths and random seeds intact.
+  const impact=new T.BufferAttribute(new Float32Array(capacity),1)
+  geometry.setAttribute('impact',impact.setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('position',origin.setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('jet',jet.setUsage(T.DynamicDrawUsage))
   const points=new T.Points(geometry,new T.ShaderMaterial({
     defines:{WHITEWATER:1},
-    uniforms:{time:clock,skyLight:light.uniforms.skyLight},
+    uniforms:{time:clock,skyLight:light.uniforms.skyLight,pixels:{value:360},mistLimit:{value:52}},
     transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec4 jet;
       uniform float time;
       varying float mist;
+#if WHITEWATER
+      attribute float impact;
+      uniform float pixels, mistLimit;
+      varying float veil;
+#endif
       void main(){
         float seed=jet.w;
 #if WHITEWATER
-        // A low fan of fine spray leaves the impact downstream. A few
-        // heavier drops carry farther and above the foam.
+        veil=impact<0.?1.:0.;
         float size=fract(seed*37.);
-        float life=.135+.29*jet.z*size*size;
-        float period=.4+.12*fract(seed*21.);
+        vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
+        vec3 p=position;
+        // Hold the period steady when discharge changes. Only move a
+        // source sideways between bursts, while it is invisible.
+        float period=mix(.49+.13*fract(seed*21.),.72+.29*size,veil);
+        float phase=time/period+seed;
+        vec2 spread=fract((floor(phase)+37.*seed)*vec2(.618,.377))-.5;
+        float t=fract(phase);
+        if(impact<0.){
+          // A shallow drift of spray lifts off the landing. The cap
+          // bounds transparent pixels even with the camera very close.
+          p.xz+=.15*jitter+.27*spread+t*(.12*jet.xy+.09*jitter);
+          p.y+=.018+t*(.06-.13*impact);
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*mv;
+          float width=(.29+.37*t)*(.75-.25*impact);
+          gl_PointSize=clamp(width*pixels*projectionMatrix[1][1]/max(.5,-mv.z),1.,mistLimit);
+          mist=-impact*.21*4.*t*(1.-t)*(1.-smoothstep(8.,12.,-mv.z));
+          return;
+        }
+        // Spray follows a low first arc, then a short, dimmer skip.
+        // Both arcs land before the seed can be reused.
+        float flight=.135+.205*jet.z*size*size;
+        float age=t*period;
+        float skip=flight*(.24+.15*impact);
+        float second=step(flight,age);
+        float duration=mix(flight,skip,second);
+        float arc=clamp(age-second*flight,0.,duration);
+        t=arc/duration;
+        p.xz+=.17*jitter+.25*spread+(min(age,flight)+.54*second*arc)*(jet.xy*.46+jitter*.55);
+        p.y+=4.905*arc*(duration-arc)-.015*second;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((9.+19.*size)*(1.-.33*second)/max(.5,-mv.z),1.,9.);
+        mist=4.*t*(1.-t)*(.45+.44*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
+        mist*=mix(1.,.58*impact,second);
 #else
         float life=.16+.25*jet.z*(.5+.5*fract(seed*37.));
         float period=.41+.095*fract(seed*21.);
-#endif
         // Keep the emission period independent of the changing discharge.
         // Otherwise a small change in flow jumps the phase in long games.
         float age=min(life,fract(time/period+seed)*period);
         float t=age/life;
         vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
         vec3 p=position;
-#if WHITEWATER
-        // Change the impact point between bursts while the old drop
-        // is invisible. Keep the existing per-preset particle budget.
-        float burst=floor(time/period+seed);
-        vec2 spread=fract((burst+37.*seed)*vec2(.618,.377))-.5;
-        p.xz+=.17*jitter+.25*spread+age*(jet.xy*.49+jitter*.57);
-#else
         p.xz+=.18*jitter+age*(jet.xy*.39+jitter*.78);
-#endif
         p.y+=4.905*age*(life-age);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
-#if WHITEWATER
-        gl_PointSize=clamp((9.+19.*size)/max(.5,-mv.z),1.,9.);
-        mist=4.*t*(1.-t)*(.45+.44*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
-#else
         gl_PointSize=clamp((6.+20.*fract(seed*8.))/max(.5,-mv.z),1.,9.);
         mist=sin(t*3.14159)*.86*jet.z*(1.-smoothstep(14.,27.,-mv.z));
 #endif
@@ -240,9 +269,18 @@ function makeSpray(scene,clock,light){
     fragmentShader:`
       uniform vec3 skyLight;
       varying float mist;
+#if WHITEWATER
+      varying float veil;
+#endif
       void main(){
         vec2 q=gl_PointCoord*2.-1.;
+#if WHITEWATER
+        q.y*=1.+.38*veil;
+        float edge=max(0.,1.-dot(q,q));
+        gl_FragColor=vec4(skyLight*vec3(.76,.94,1.),mist*mix(edge,edge*edge,veil));
+#else
         gl_FragColor=vec4(skyLight*vec3(.76,.94,1.),mist*max(0.,1.-dot(q,q)));
+#endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -251,12 +289,19 @@ function makeSpray(scene,clock,light){
   points.frustumCulled=points.visible=false
   points.layers.set(surfaceLayer)
   points.renderOrder=4
+  const size=new T.Vector2()
+  points.onBeforeRender=renderer=>{
+    if(points.material.defines.WHITEWATER)
+      points.material.uniforms.pixels.value=.5*renderer.getDrawingBufferSize(size).y
+  }
   scene.add(points)
   let n=0
-  function add(i,x,y,z,u,v,strength,limit){
+  function add(i,x,y,z,u,v,strength,limit,energy){
+    const wisps=limit>=4&&energy>.02?round(limit*.2):0
     for(let j=0;j<limit&&n<capacity;j++){
       const seed=(Math.imul(i*29+j,2654435761)>>>0)/4294967296
       origin.setXYZ(n,x,y,z)
+      impact.setX(n,j<wisps?-energy:energy)
       jet.setXYZW(n++,u,v,strength,seed)
     }
   }
@@ -264,9 +309,20 @@ function makeSpray(scene,clock,light){
     points.visible=n>0
     geometry.setDrawRange(0,n)
     if(n)origin.needsUpdate=jet.needsUpdate=true
+    if(n&&points.material.defines.WHITEWATER)impact.needsUpdate=true
     n=0
   }
-  return {add,draw,material:points.material}
+  function setWhitewater(enabled){
+    points.material.defines.WHITEWATER=Number(enabled)
+    points.material.needsUpdate=true
+    // The points may now belong to other jets. Do not reuse stale
+    // mist while waiting for the first preview update after a toggle.
+    if(enabled){
+      impact.array.fill(0)
+      impact.needsUpdate=true
+    }
+  }
+  return {add,draw,setWhitewater,material:points.material}
 }
 
 export function makeWaterMotion(scene,river,sim,clock,light){
@@ -283,8 +339,7 @@ export function makeWaterMotion(scene,river,sim,clock,light){
   let previous=-1,interval=1/6,drops=4,eye,survey,preview=true
   function setWhitewater(enabled){
     preview=enabled
-    spray.material.defines.WHITEWATER=Number(enabled)
-    spray.material.needsUpdate=true
+    spray.setWhitewater(enabled)
     // A long spell in the original view can leave an obsolete drop.
     // Hide stale markings until the next regular visual update.
     if(!enabled){
@@ -292,12 +347,13 @@ export function makeWaterMotion(scene,river,sim,clock,light){
       guide.array.fill(0)
     }else falls.needsUpdate=guide.needsUpdate=true
   }
-  function spill(i,u,v,jet){
+  function spill(i,u,v,jet,power){
     if(survey)return
     const x=(i%N-half)*S,z=(Math.floor(i/N)-half)*S
     const d2=(eye.x-x)**2+(eye.z-z)**2
     if(d2>=27*27)return
-    spray.add(i,x,sim.bed[i]+sim.water[i]+.025,z,u,v,jet,d2<12*12?drops:round(drops*.25))
+    const energy=preview?Math.sqrt(falls.array[2*i+1]/65535)*(.22+.78*smoothstep(power,.016,.21)):0
+    spray.add(i,x,sim.bed[i]+sim.water[i]+.025,z,u,v,jet,d2<12*12?drops:round(drops*.25),energy)
   }
   function update(time,camera,surveying,op,timber,stones){
     if(previous>=0&&time-previous<interval&&time>=previous)return
@@ -340,5 +396,6 @@ export function makeWaterMotion(scene,river,sim,clock,light){
   return {update,setWhitewater,configure(preset){
     interval=1/[6,10,14][preset.waterDetail]
     drops=[4,10,16][preset.waterDetail]
+    spray.material.uniforms.mistLimit.value=[52,96,120][preset.waterDetail]
   }}
 }

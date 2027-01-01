@@ -264,6 +264,41 @@ test('a boulder on a dry bank can still deflect its nearest wet edge',()=>{
   assert.ok(!guide.some(Boolean))
 })
 
+test('impact mist shares the spray budget, follows drop strength and leaves original jets intact',()=>{
+  const {sim,fluid}=channel()
+  const river=new T.BufferGeometry(),scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  river.setAttribute('fluid',new T.BufferAttribute(fluid,4))
+  const motion=makeWaterMotion(scene,river,sim,{value:0},{uniforms:{skyLight:{value:new T.Vector3()}}})
+  const {geometry,material}=scene.getObjectByName('Spill spray')
+  const {impact,jet}=geometry.attributes
+  sim.flowZ[center-N]=.52
+  let time=0
+  function draw(drop){
+    sim.bed[center-N]=drop
+    motion.update(time+=.3,camera,false,{motion:{}},{byId:new Map()},[])
+    return impact.array.slice(0,geometry.drawRange.count)
+  }
+  for(const preset of Object.values(presets)){
+    motion.configure(preset)
+    const tier=preset.waterDetail
+    const low=draw(.16),high=draw(.54)
+    assert.equal(high.length,[4,10,16][tier])
+    assert.equal(high.filter(x=>x<0).length,[1,2,3][tier])
+    assert.equal(material.uniforms.mistLimit.value,[52,96,120][tier])
+    assert.ok(high[0]<-.9&&low[0]<0&&-low[0]<.25)
+    assert.ok(high.at(-1)>.9)
+    const jets=jet.array.slice(0,high.length*4)
+    motion.setWhitewater(false)
+    assert.deepEqual(draw(.54),new Float32Array(high.length))
+    assert.deepEqual(jet.array.slice(0,high.length*4),jets)
+    motion.setWhitewater(true)
+    assert.deepEqual(draw(.54),high)
+  }
+  assert.ok(sim.water.every(x=>x===Math.fround(.3)))
+  assert.equal(sim.flowZ[center-N],Math.fround(.52))
+  assert.ok(draw(0).length===0)
+})
+
 test('a single spray pool follows presets, stays out of mirrors and stops in survey and ice',()=>{
   const {sim,fluid}=channel()
   sim.flowZ[center-N]=.5;sim.bed[center-N]=.2

@@ -102,7 +102,11 @@ export const surfaceWaves=`
   // as far as the next shelf so that the texture can break there.
   float chute=smoothstep(.0,.54,4.*spill.x*spill.y)*wetFace;
   float ledge=smoothstep(.0,.021,spill.x*spill.y)*(1.-smoothstep(.48,.89,spill.x+spill.y))*wetFace;
-  tile+=along*((.066+.23*ledge)*scale*span);
+  // Ease the stretch out over the last 20 cm of a half-metre face.
+  // Abruptly resetting these coordinates drew a straight line at the toe.
+  float settle=smoothstep(.54,.96,bankRun.z)*wetFace;
+  ledge*=1.-settle;
+  tile+=along*((.066+.23*ledge)*scale*span*(1.-settle));
 #endif
   vec2 dx=dFdx(tile),dz=dFdy(tile);
   float spin=movement.y;
@@ -141,7 +145,11 @@ export const surfaceWaves=`
   float lip=max(0.,span)*wetFace;
   float foot=max(0.,-span)*wetFace;
   float falling=shelf*(.16+.84*chute)+.29*lip;
+  // Let moving pockets of foam straddle the foot on both sides.
+  // Use the existing flow samples, including on integrated graphics.
+  float wash=smoothstep(.48,1.,bankRun.z+.30*(wave.b-.5)+.21*(wave.g-.5))*wetFace;
   float landing=smoothstep(.08,.90,foot+(.55*(rock.a-.5)+.36*(wave.g-.5))*shelf);
+  landing=mix(landing,wash*min(1.,.32+.94*spill.y),settle*.65);
   float jet=chute*(.08+.92*run);
   float grain=wave.a;
 #endif
@@ -290,10 +298,15 @@ export const reflectedWater=`
     +jet*(.06+.55*streams)+stepCap+cap*(.13+.29*flecks)+current*.055*flecks
     +boil*(.19+.65*raft)+spray*(.67*boil+.37*chute+.18*turbulence)
     +turbulence*(.057+.30*lace)+apron*(.31*flecks+.26*lace));
+  // Individual jets entrain air at different points. The returning
+  // foam uses the same moving grain as the pool, even across a step.
+  float pockets=smoothstep(.33,.79,.53*raft+.31*wave.g+.16*grain+.16*ridge);
+  float surge=wash*(.09+.40*pockets+.21*lace)*(.54+.46*bankRun.y);
+  foam+=(.97-foam)*surge;
   // Keep silt opaque. In clear currents the gaps show the bed through
   // the foam, especially along quieter edges of a plunge pool.
   float clearLane=roll*(1.-.69*band)*(1.-plume)*(1.-foam)*openWater;
-  float broken=smoothstep(.03,1.,falling+.39*landing+.22*roll+.77*apron)*openWater;
+  float broken=smoothstep(.03,1.,falling+.39*landing+.22*roll+.77*apron+.28*wash)*openWater;
   tone*=1.-.50*clearLane;
   // Air trapped between the jets scatters some skylight without
   // turning the darker spaces between them into a continuous sheet.
