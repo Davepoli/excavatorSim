@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { channel, N, S } from './hydro.js';
 import { tributaryZ } from './tributaries.js';
 import { makeTimberRenderer } from './timberRender.js';
+import {distanceMaterial,sectionGravel,sectionTimber} from './forestVisibility.js'
 import { makeBrush } from './brush.js';
 
 const PI = Math.PI, TAU = PI*2;
@@ -194,6 +195,7 @@ export function foliageMap() {
 // One indexed geometry for each category. A branch carries an outward facing
 // canopy normal, so its lit side doesn't change when viewed from behind.
 export class Batch {
+  constructor(detail=null){this.detail=detail}
   pos=[]; n=[]; colors=[]; tex=[]; indices=[]; wind=[];
   vertex(p,n,c,id,u,v,wind=0){
     this.pos.push(p.x,p.y,p.z);this.n.push(n.x,n.y,n.z);
@@ -217,6 +219,7 @@ export class Batch {
     const v=axis.clone().cross(u);
     const shadow=tint.clone().multiplyScalar(.72);
     const center=cap?this.vertex(q,axis,col(0xffffff),14,.5,.5):null;
+    this.detail?.push({first:this.wind.length,sides:segments,cap});
     let last,rim;
     for(let i=0;i<=segments;i++){
       const a=i/segments*TAU;
@@ -349,8 +352,8 @@ function clearHillsides(hydro,trunks,near,far){
   }
 }
 
-function makeTrees(hydro) {
-  const rand=rng(4043), near=new Batch(),far=new Batch();
+function makeTrees(hydro,nearParts,farParts) {
+  const rand=rng(4043), near=new Batch(nearParts),far=new Batch(farParts);
   const rootRand=rng(5484),cutRand=rng(1857);
   const trunks=[],clearcut=[];
   // Two short, independently attached sections meet at biting height. The
@@ -819,7 +822,7 @@ function bankBrush(sites,scatter,material,hydro){
   twigs.wood(fork,V(.44,.16,-.28),.018,.004,white,3);
   twigs.wood(V(.18,.1,-.09),V(.23,.18,-.34),.009,.003,white,3);
   twigs.wood(V(-.24,.043,.083),V(-.12,.18,.39),.015,.004,white,3);
-  return scatter(twigs.build(),material,sites,hydro.logged?'Logging slash':'Fallen branches',true,true);
+  return scatter(twigs.build(),material,sites,hydro.logged?'Logging slash':'Fallen branches',true,true).place;
 }
 
 // Pack only visible growth into the draw.
@@ -1125,14 +1128,26 @@ function bindTimber(timberSim,hydro,material,add) {
     const version=!body.harvest&&body.a.equals(a)&&body.b.equals(b)?body.version:null;
     bindings.push({body,geometry,a,axis,start,end,version,cut,bite:0});
   }
-  function finish(meshes){
+  function finish(meshes,parts,range){
     const renderer=makeTimberRenderer(meshes,bindings.length);
+    for(const material of new Set(meshes.map(m=>m.material)))distanceMaterial(material,range);
+    for(const mesh of meshes){
+      const items=bindings.filter(item=>item.geometry===mesh.geometry);
+      sectionTimber(mesh,items,parts.get(mesh),range);
+    }
     return function update(){
       for(let i=0;i<bindings.length;i++){
         const item=bindings[i],body=item.body;
         const bite=item.cut&&body.notch>0?(body.state==='rooted'?min(1,body.notch):1):0;
         if(body.version===item.version&&bite===item.bite)continue;
         item.version=body.version;
+        if(!item.mobile&&(body.state!=='rooted'||bite||body.snag||body.harvest)){
+          item.mobile=true;
+          const shift=item.geometry.attributes.lodShift;
+          shift.array.fill(0,item.start*3,item.end*3);
+          shift.addUpdateRange(item.start*3,(item.end-item.start)*3);
+          shift.needsUpdate=true;
+        }
         if(item.cut)stripLimbs(item);
         if(bite!==item.bite){
           if(!item.chips){
@@ -1306,11 +1321,13 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   if(logged&&hydro.initialWater)original.water=hydro.initialWater;
   const items=[],growing=[],herbs=[];
   const plantDistance={value:0},coverMaterial=foliageMaterial(time,wildlifeDepth,hydro.climate,plantDistance,light);
+  const range={value:new THREE.Vector2(20,34)};
   let fullCover=false;
   function setGraphics(preset,samples=1){
     focus.samples=wildlifeDepth.samples=samples;
     plantDistance.value=preset.plantDistance;
     fullCover=preset.fullCover;
+    range.value.fromArray(preset.woodRange);
     for(const {mesh,shadows} of herbs)mesh.castShadow=shadows&&preset.plantShadows;
   }
   function add(mesh,name,shadows=true){
@@ -1318,7 +1335,8 @@ export function makeForest(scene,hydro,timberSim,light=null) {
     mesh.receiveShadow=true;
     mesh.name=name;scene.add(mesh);
   }
-  const [near,far,trunks,clearcut]=makeTrees(original);
+  const nearParts=[],farParts=[],stumpParts=[];
+  const [near,far,trunks,clearcut]=makeTrees(original,nearParts,farParts);
   trunks.forEach((tree,i)=>bodies.bind('tree',i,tree.close?near:far,tree));
   const focus={value:0},crowns=foliageMaterial(time,focus,hydro.climate,null,light);
   const fringe=new THREE.Mesh(near,crowns),woods=new THREE.Mesh(far,crowns);
@@ -1359,7 +1377,7 @@ export function makeForest(scene,hydro,timberSim,light=null) {
       update();growing.push(update);
     }else items.push({sites,mesh,slope});
     add(mesh,name,shadows);
-    return place;
+    return {place,mesh};
   }
   const {plants,stones,timber}=cover(logged?original:hydro);
   for(let i=0;i<6;i++){
@@ -1390,7 +1408,13 @@ export function makeForest(scene,hydro,timberSim,light=null) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.77,.86),cover*smoothstep(.12,.75,up+.19*cover));
     `);
   };
-  const placeStone=scatter(stone,rockMat,stones,'Gravel',true);
+  const {place:setStone,mesh:gravel}=scatter(stone,rockMat,stones,'Gravel',true);
+  const rocks=sectionGravel(scene,gravel,stones,range);
+  function placeStone(i,terrain){
+    setStone(i,terrain);
+    rocks.move(i);
+    rocks.flush();
+  }
   // Stumps and logs share the same rigid transformation path as standing
   // trees. Both remain visible if moved beyond their original patch.
   const decks=[[6,-6,.76,4.2,.19],[5.3,-5,.82,3.8,.21],[-15,-8,2.4,5.6,.25],[-14,9,1.3,4.8,.16],[6,9,1.07,5.2,.33],[-12,-14,.18,4.3,.19]];
@@ -1399,7 +1423,7 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   const place=bankBrush(sites,scatter,material,original);
   const brush=timberSim.brush=makeBrush(hydro,timberSim,sites,place);
   const stumpSites=debris?.stumps??timber;
-  const stumpBatch=new Batch(),rootRand=rng(8254);
+  const stumpBatch=new Batch(stumpParts),rootRand=rng(8254);
   const stumps=stumpSites.map(({x,z,sx:radius,sy:height,color})=>{
     const a=V(x,original.ground(x,z),z),b=a.clone().add(V(0,height,0));
     const start=stumpBatch.wind.length;
@@ -1447,7 +1471,8 @@ export function makeForest(scene,hydro,timberSim,light=null) {
   wood.frustumCulled=false;
   downed.forEach((s,i)=>bodies.bind('log',i,wood.geometry,s));
   add(wood,'Fallen logs');
-  const updateTimber=bodies.finish([fringe,woods,stumpsMesh,wood]);
+  const parts=new Map([[fringe,nearParts],[woods,farParts],[stumpsMesh,stumpParts],[wood,[]]]);
+  const updateTimber=bodies.finish([...parts.keys()],parts,range);
   light?.vegetation?.bind(fringe);
   light?.vegetation?.bind(woods);
   const syncSprings=makePioneers(hydro,timberSim,crowns,add,light?.vegetation);
@@ -1482,9 +1507,11 @@ export function makeForest(scene,hydro,timberSim,light=null) {
         const y=abs(s.y-ground)>(slope?.045:.13)?ground-2.8:ground+s.offset;
         if(abs(a[i*16+13]-y)>.006){
           a[i*16+13]=y; dirty=true;
+          if(mesh===gravel)rocks.move(i);
         }
       }
       if(dirty)attr.needsUpdate=true;
     }
+    rocks.flush();
   }};
 }

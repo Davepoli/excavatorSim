@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, water and excavation visuals and waterline contacts in main. Underwater optics implemented on the feature branch | High |
+| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, water and excavation visuals, waterline contacts and underwater optics in main. Forest visibility and distant mist on the feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -44,6 +44,19 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 - Profile water simulation time separately from drawing. Consider a worker later only if measured savings justify the cost and deterministic step ordering is preserved.
 - Adapt the 3D drawing resolution gradually under sustained load. Keep the interface sharp and restore detail when there is headroom.
 - Offer optional frame time, resolution and CPU diagnostics. Leave them hidden during normal play.
+
+### Forest visibility and distant mist · `codex/forest-visibility`
+
+1. **Group nearby objects.** Use 12 m forest sections for drawing. Keep one continuous simulation with the same tree identities, beaver cuts, timber transforms and stone positions.
+2. **Check each view separately.** Skip sections outside the camera, with room for swaying branches. Let the reflection and shadow cameras see their own sections. A displaced tree, log or rock must remain visible after it leaves its original section.
+3. **Simplify distant wood and gravel.** Retain close detail and the shape of the canopy. Ease fine details away with distance, earlier on Performance and later on Cinematic. Keep full physics at all distances.
+4. **Preserve morning mist while zooming out.** Blend nearby wisps into wider, softer patches over the actual creek and damp banks. Keep wind, weather and thaw responses. Leave survey readings clear.
+
+In Chrome at 1280 × 720 on Performance, a close view of a fresh High Valley submitted 62,576 tree, stump and gravel triangles, down from 262,376. The whole main view dropped from 672,244 to 471,798 triangles, with 90 draw calls instead of 82. Measure frame time separately on the Intel UHD laptop before claiming an FPS improvement.
+
+For regression checks, hold distance detail constant and compare the same view with section culling enabled and disabled. Cab, close, six orbit angles, wide and survey matched pixel for pixel on all three presets in a fresh and a restored valley. Recheck moved logs, beaver harvest, pond reflections and live preset switches after changes to the forest renderer.
+
+**Later work.** Consider visibility limits in dense weather, dry water mesh sections, distant shadow and reflection budgets, less frequent updates for unchanged vegetation and worker threads for suitable calculations. Profile each separately before changing the simulation.
 
 ### Phase 2 — Graphics presets (in main, moved up from Phase 5)
 
@@ -110,7 +123,7 @@ After underwater optics, continue with seasonal detail, surface materials and ca
 
 - **Calm water.** Water-specific ripples blend wind and current. Fine ripples soften tree outlines in sheltered pools. Blend nearby surface heights by distance and depth when the shared mirror refreshes. Widen the search on dry banks. Reproject the shared mirror for changes in water level along slopes. Clip against local soil, snow and water to hide buried objects. Keep trapped leaves on the water surface. The aiming ring, survey overlays, camera foliage fade and wildlife ripple overlays stay out of the mirror.
 - **Waterline contacts.** Use the same height correction for the water and nearby reflected objects. Read the shared mirror’s depth to shade the contact line and reduce ripple distortion there. Retain the single camera and preset refresh intervals.
-- **Underwater optics** on `codex/underwater-optics`
+- **Underwater optics** in main
   1. **Refraction.** Bend the view through clear water. Keep objects aligned where they enter the water. Give moving streams stronger distortion than sheltered pools. Protect dry banks, above-water objects and survey overlays.
   2. **Visibility and absorption.** Keep shallow gravel and wood legible. Reduce contrast and warm colours with the distance light travels through water. Use current suspended sediment and bucket disturbance to obscure the bed, then reveal it as the water clears.
   3. **Caustics.** Project soft, moving sunlight patterns onto the bed and submerged objects. Favour clear, sunlit shallows. Suppress them in shade, muddy water, storms, at night and under ice.

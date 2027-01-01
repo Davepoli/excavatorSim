@@ -127,22 +127,31 @@ export function atmosphere(scene,sim,time,light,river){
   const veil=new T.InstancedBufferGeometry()
   veil.index=quad.index
   veil.attributes=quad.attributes
-  const sources=new T.InstancedBufferAttribute(new Float32Array(Math.ceil(N/5)**2*4),4)
+  // One soft, wide patch per four samples bridges the distance beyond
+  // nearby wisps. Both bands share the same draw and wind.
+  const dense=Math.min(...Object.values(presets).map(p=>p.mistStep))
+  const capacity=Math.ceil(N/dense)**2+Math.ceil(N/(2*dense))**2
+  const sources=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4)
+  const patchSeed=new T.InstancedBufferAttribute(new Uint8Array(capacity),1)
   sources.setUsage(T.DynamicDrawUsage)
+  patchSeed.setUsage(T.DynamicDrawUsage)
   veil.setAttribute('source',sources)
+  veil.setAttribute('patchSeed',patchSeed)
   veil.instanceCount=0
   const dust={value:0},wind={value:new T.Vector2()},travelled={value:0},spacing={value:1}
   const fog=new T.Mesh(veil,new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{time,mist,dust,wind,travelled,spacing,horizon,skyLight},
     vertexShader:`
       attribute vec4 source;
+      attribute float patchSeed;
       uniform float time,mist,dust,travelled,spacing;
       uniform vec2 wind;
       varying vec2 offset;
       varying float opacity,phase,dry;
       void main(){
         dry=step(source.w,0.);
-        phase=dot(source.xz,vec2(2.7,.67));
+        float wide=step(.5,patchSeed);
+        phase=mix(dot(source.xz,vec2(2.7,.67)),patchSeed*2.39996,wide);
         float age=fract(phase+travelled*mix(.061,.32,dry));
         float gust=sin(mix(.17,.48,dry)*time+phase);
         vec3 p=source.xyz;
@@ -151,10 +160,18 @@ export function atmosphere(scene,sim,time,light,river){
         vec4 centre=modelViewMatrix*vec4(p,1.);
         float d=length(centre.xyz);
         float envelope=smoothstep(0.,.26,age)*(1.-smoothstep(.72,1.,age));
-        opacity=mix(mist*.42,dust*.28*smoothstep(-.6,.59,gust),dry)*abs(source.w)*envelope
-          *smoothstep(2.3,6.,d)*(1.-smoothstep(23.,44.,d));
+        float blend=smoothstep(18.,38.,d);
+        float coverage=mix(1.-blend,blend*(1.-smoothstep(50.,83.,d)),wide);
+        if(dry>.5)coverage=(1.-smoothstep(23.,44.,d))*(1.-smoothstep(16.,22.,cameraPosition.y));
+        opacity=mix(mist*mix(.42,.34,wide),dust*.28*smoothstep(-.6,.59,gust),dry)*
+          abs(source.w)*envelope*smoothstep(2.3,6.,d)*coverage;
+        if(opacity<.0005){gl_Position=vec4(2.,2.,2.,1.);return;}
         offset=uv*2.-1.;
-        centre.xy+=position.xy*vec2((6.7+1.6*gust)*spacing,1.25+.84*age);
+        // A high orbit sees the footprint of a wisp across the water.
+        float overhead=abs(p.y-cameraPosition.y)/max(d,.1);
+        vec2 size=vec2((6.7+1.6*gust)*spacing,1.25+.84*age);
+        size*=mix(vec2(1.),vec2(1.86,1.64+overhead),wide);
+        centre.xy+=position.xy*size;
         gl_Position=projectionMatrix*centre;
       }`,
     fragmentShader:`
@@ -195,7 +212,8 @@ export function atmosphere(scene,sim,time,light,river){
   // Leaf mats already lie on the water. Keep their point sprites out
   // of the mirror, just like splash rings and spray.
   mats.layers.set(surfaceLayer)
-  let last=-1,previous=0,preset=presets.high,wasLow=false
+  let last=-1,previous=0,preset=presets.high,wasLow=false,wasSurvey=false
+  const sampleEye=new T.Vector3()
   function setGraphics(p){
     preset=p
     spacing.value=Math.sqrt(p.mistStep/6)
@@ -221,8 +239,11 @@ export function atmosphere(scene,sim,time,light,river){
     gust.value.x=(gust.value.x+travel*Math.cos(c.windAngle))%27
     gust.value.y=(gust.value.y+travel*Math.sin(c.windAngle))%27
     snow.geometry.setDrawRange(0,Math.round((1800+9400*c.blizzard)*preset.particles))
-    if(time.value-last>.4||last<0||low!==wasLow){
+    if(time.value-last>.4||last<0||low!==wasLow||surveying!==wasSurvey||
+       camera.position.distanceToSquared(sampleEye)>16){
       last=time.value
+      sampleEye.copy(camera.position)
+      wasSurvey=surveying
       wasLow=low
       let count=0
       if(low&&Math.max(shower.value.x,shower.value.y)>.01){
@@ -244,13 +265,35 @@ export function atmosphere(scene,sim,time,light,river){
       const leaves=mats.geometry.attributes.position
       let n=0,m=0
       const step=preset.mistStep
-      if(low&&(mist.value>.01||dust.value>.01)){
-        for(let j=2;j<N;j+=step)for(let k=1+(((j-2)/step)*7%step);k<N;k+=step){
-          const x=(k-(N-1)/2)*S,z=(j-(N-1)/2)*S
-          if((x-camera.position.x)**2+(z-camera.position.z)**2>46**2)continue
-          const i=j*N+k,weight=surfaceAir(sim,i)
-          if(weight===0||(weight<0?dust:mist).value<.01)continue
-          sources.setXYZW(n++,x,sim.bed[i]+sim.water[i],z,weight)
+      if(!surveying&&(mist.value>.01||low&&dust.value>.01)){
+        const eye=camera.position
+        for(let row=2;row<N;row+=2*step)for(let col=1;col<N;col+=2*step){
+          let mass=0,cx=0,cy=0,cz=0
+          for(let j=row;j<=row+step&&j<N;j+=step){
+            const stagger=((j-2)/step)*7%step
+            for(let k=col+stagger;k<=col+stagger+step&&k<N;k+=step){
+              const x=(k-(N-1)/2)*S,z=(j-(N-1)/2)*S
+              const d2=(x-eye.x)**2+(z-eye.z)**2
+              if(d2>90**2)continue
+              const i=j*N+k,weight=surfaceAir(sim,i)
+              if(!weight||(weight<0?!low||dust.value<=.01:mist.value<=.01))continue
+              const y=sim.bed[i]+sim.water[i]
+              if(d2<50**2){
+                patchSeed.setX(n,0)
+                sources.setXYZW(n++,x,y,z,weight)
+              }
+              if(weight>0){
+                mass+=weight;cx+=weight*x;cy+=weight*y;cz+=weight*z
+              }
+            }
+          }
+          if(mass>0){
+            // A shifting shoreline moves the weighted centre. Seed by
+            // cell so that movement never restarts the lifetime of a wisp.
+            const seed=Math.imul(row*N+col,0x9e3779b1)>>>24
+            patchSeed.setX(n,1+seed%255)
+            sources.setXYZW(n++,cx/mass,cy/mass,cz/mass,mass*.25)
+          }
         }
       }
       for(const [key,packed] of c.seals){
@@ -269,12 +312,12 @@ export function atmosphere(scene,sim,time,light,river){
       }
       veil.instanceCount=n
       mats.geometry.setDrawRange(0,m)
-      if(n)sources.needsUpdate=true
+      if(n)sources.needsUpdate=patchSeed.needsUpdate=true
       if(m)leaves.needsUpdate=true
     }
     drops.visible=low&&Math.max(shower.value.x,shower.value.y)>.01&&drops.geometry.drawRange.count>0
     snow.visible=low&&fall.value>.01
-    fog.visible=low&&Math.max(mist.value,dust.value)>.01&&veil.instanceCount>0
+    fog.visible=!surveying&&(mist.value>.01||low&&dust.value>.01)&&veil.instanceCount>0
     mats.visible=mats.geometry.drawRange.count>0
   }
   return {update,snow,fog,drops,setGraphics}

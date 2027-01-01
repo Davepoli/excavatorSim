@@ -148,7 +148,9 @@ The clock starts at 09:00. A full cycle takes **40 minutes at 1×**, 80 minutes 
 
 At 1× the average cycle gives you 25 minutes of full daylight, three minutes of dusk, nine minutes of darkness and three minutes of dawn. Summer brings earlier sunrises and later sunsets. Winter brings longer nights and a lower sun. Press **U** for the countdown to the next change. Both machines light the work area at dusk. **Daylight only** keeps the valley lit without changing the clock or animal behaviour.
 
-Watch from ground level as calm mornings bring mist to wet ground and open water. Dawn and dusk favour visits from deer and herons, feeding mallards and active beaver colonies. A perched eagle roosts overnight unless disturbed. Listen for frogs around inhabited ponds on warm evenings.
+On a calm morning, zoom out in orbit view to see wisps above wet ground and open water blend into wider patches along the creek. Survey mode clears the mist for inspection. Dawn and dusk favour visits from deer and herons, feeding mallards and active beaver colonies. A perched eagle roosts overnight unless disturbed. Listen for frogs around inhabited ponds on warm evenings.
+
+The main view, shadows and water reflections each draw the forest sections they can see. All presets keep the canopy shape and wind. Distant trunks, stumps and gravel gradually lose small details between 20 and 34 metres on Performance, 30 and 48 metres on High, and 42 and 66 metres on Cinematic. Water, timber and wildlife keep simulating across the whole valley.
 
 | Preset | 3D pixel budget | Shadow map | Water reflection | Ground cover and weather |
 |---|---|---|---|---|

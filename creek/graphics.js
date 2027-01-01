@@ -3,17 +3,17 @@ export const presets={
   performance:{
     name:'Performance',beamWidth:0,vegetationDetail:0,waterDetail:0,pixels:1280*720,dpr:1.7,lowFps:33,recoverFps:42,
     shadowSize:1024,shadowFrames:2,reflectionWidth:320,reflectionFrames:6,
-    contacts:256,contactHz:4,mistStep:8,particles:.5,plantDistance:22,plantShadows:false,fullCover:false
+    contacts:256,contactHz:4,mistStep:8,particles:.5,plantDistance:22,woodRange:[20,34],plantShadows:false,fullCover:false
   },
   high:{
     name:'High',beamWidth:320,vegetationDetail:1,waterDetail:1,pixels:2350000,dpr:1.7,lowFps:48,recoverFps:56,
     shadowSize:2048,shadowFrames:1,reflectionWidth:640,reflectionFrames:4,
-    contacts:384,contactHz:7,mistStep:6,particles:1,plantDistance:0,plantShadows:true,fullCover:false
+    contacts:384,contactHz:7,mistStep:6,particles:1,plantDistance:0,woodRange:[30,48],plantShadows:true,fullCover:false
   },
   cinematic:{
     name:'Cinematic',beamWidth:560,vegetationDetail:2,waterDetail:2,pixels:2560*1440,dpr:2,lowFps:48,recoverFps:56,
     shadowSize:3072,shadowFrames:1,reflectionWidth:960,reflectionFrames:2,
-    contacts:512,contactHz:10,mistStep:5,particles:1,plantDistance:0,plantShadows:true,fullCover:true
+    contacts:512,contactHz:10,mistStep:5,particles:1,plantDistance:0,woodRange:[42,66],plantShadows:true,fullCover:true
   }
 }
 
