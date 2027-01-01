@@ -123,6 +123,85 @@ test('surface contacts produce opposite eddies and moving wakes without changing
   assert.deepEqual(sim,before)
 })
 
+test('the preview separates the landing, flat shelf and next smaller step',()=>{
+  const {sim,fluid}=channel()
+  const falls=new Uint16Array(count*2),lip=center-N,step=center+N
+  const trails=surfaceTrails(sim,fluid)
+  sim.bed[lip]=.72
+  sim.bed[center]=sim.bed[step]=.17
+  sim.flowZ[lip]=sim.flowZ[center]=sim.flowZ[step]=.5
+  const advance=()=>trails.step(.15,()=>{},falls)
+  advance()
+  assert.equal(falls[2*lip],65535)
+  assert.equal(falls[2*center+1],65535)
+  assert.equal(falls[2*center],0)
+  assert.equal(falls[2*step+1],0)
+  assert.ok(falls[2*step]>0&&falls[2*step]<4096)
+  assert.ok(falls[2*(step+N)+1]>falls[2*step])
+  sim.water[lip]=0
+  sim.iceActive=true
+  sim.ice[step]=.8
+  advance()
+  assert.ok(!falls.some(Boolean))
+})
+
+test('the preview smooths compatible currents without changing the original trails or flow',()=>{
+  const {sim,fluid}=channel(),k=4*center
+  const guide=new Int8Array(count*4),preview=surfaceTrails(sim,fluid),original=surfaceTrails(sim,fluid)
+  fluid[k+2]=2
+  preview.step(.12,()=>{},undefined,guide)
+  assert.equal(guide[k+1],-21)
+  original.step(.12,()=>{})
+  fluid[k-2]=-3
+  sim.water[center+1]=0
+  sim.iceActive=true
+  sim.ice[center+N]=.9
+  fluid[k-4*N+2]=2
+  const before=structuredClone(sim),currents=fluid.slice()
+  for(let n=0;n<3;n++){
+    const a=preview.step(.12,()=>{},undefined,guide)
+    const b=original.step(.12,()=>{})
+    assert.equal(guide[k+1],0)
+    for(const t of [original,preview])t.contact(0,.3,0,.32,0,.32,true)
+    assert.deepEqual(a,b)
+  }
+  assert.deepEqual(sim,before)
+  assert.deepEqual(fluid,currents)
+})
+
+test('the current splits and rejoins only at solid waterline contacts',()=>{
+  const {sim,fluid}=channel(),guide=new Int8Array(count*4),trails=surfaceTrails(sim,fluid)
+  const advance=()=>trails.step(.12,()=>{},undefined,guide)
+  advance()
+  trails.contact(0,.3,0,.32,0,.32,true)
+  const front=4*center,lee=4*(center+N)
+  assert.ok(guide[front+3]>0&&guide[lee+3]<0)
+  assert.ok(guide[front-4+2]>0&&guide[front+4+2]<0)
+  assert.ok(guide[lee-4+2]<0&&guide[lee+4+2]>0)
+  advance()
+  for(const height of [.05,.7])trails.contact(0,height,0,.18,0,.18,true)
+  trails.contact(0,.3,0,.32,1)
+  assert.ok(!guide.some(Boolean))
+})
+
+test('a boulder on a dry bank can still deflect its nearest wet edge',()=>{
+  const {sim,fluid}=channel(),guide=new Int8Array(count*4),trails=surfaceTrails(sim,fluid)
+  const rock={x:.11,z:0,sx:.47,sy:.3,sz:.40,y:.33,offset:0}
+  sim.water[center]=0
+  sim.bed[center]=.45
+  function advance(){
+    trails.step(.12,()=>{},undefined,guide)
+    trails.bankRock(rock)
+  }
+  advance()
+  assert.equal(guide[4*center+3],0)
+  assert.ok(guide[4*(center+1)+3]>0)
+  sim.iceActive=true
+  sim.ice[center+1]=.9
+  advance()
+  assert.ok(!guide.some(Boolean))
+})
+
 test('a single spray pool follows presets, stays out of mirrors and stops in survey and ice',()=>{
   const {sim,fluid}=channel()
   sim.flowZ[center-N]=.5;sim.bed[center-N]=.2

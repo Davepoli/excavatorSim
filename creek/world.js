@@ -216,6 +216,7 @@ export function buildWorld(scene,renderer,sim){
   }
   surrounding.map=uniform.sod.value
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
+  landMat.defines.WHITEWATER=1
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
     shadeClouds(shader,light)
@@ -369,7 +370,15 @@ export function buildWorld(scene,renderer,sim){
       reflectedLight.indirectDiffuse*=(1.-.86*contact)*(1.-.36*canopyShade);
       reflectedLight.indirectDiffuse+=vec3(.016,.039,.025)*canopyShade*diffuseColor.rgb;
       reflectedLight.directDiffuse*=1.-.42*contact;
-      reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.96,.27,max(wet,film)*(1.-cover));')
+      reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      #if WHITEWATER
+        // Broader highlights on saturated soil and the submerged bed.
+        // Leave dry soil, track shading and snow unchanged.
+        roughnessFactor=mix(.96,.44,max(wet,film)*(1.-cover));
+      #else
+        roughnessFactor=mix(.96,.27,max(wet,film)*(1.-cover));
+      #endif
+      `)
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
       vec3 mapped=mix(mix(texture2D(rockN,ruv).rgb,gN,pasture),texture2D(clayN,cuv).rgb,brown)*2.-1.;
@@ -405,16 +414,20 @@ export function buildWorld(scene,renderer,sim){
     vertexShader:`attribute vec3 activity;varying vec3 movement;
       #if WHITEWATER
         attribute vec2 waterfall;
-        varying vec2 spill;
+        attribute vec4 flowGuide;
+        varying vec4 spill;
       #endif
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;uniform highp sampler2D waterOffset;
       void main(){
-        #if WHITEWATER
-          spill=waterfall;
-        #endif
         movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
+        #if WHITEWATER
+          spill=vec4(waterfall,flowGuide.z,abs(flowGuide.w));
+          vec2 current=fluid.yz+flowGuide.xy*(.86*3.);
+          float lee=max(0.,-flowGuide.w);
+          f.yz=current*(1.-1.28*lee)+.54*flowGuide.z*vec2(-current.y,current.x);
+        #endif
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         // Use the same height correction for the water and reflected
         // objects meeting it. The main view always draws the true position.
@@ -436,7 +449,7 @@ export function buildWorld(scene,renderer,sim){
     uniform float waterDetail;
     varying vec3 movement;
     #if WHITEWATER
-      varying vec2 spill;
+      varying vec4 spill;
     #endif
     ${underwaterFields}
     vec3 drop(vec2 cell){
@@ -483,6 +496,8 @@ export function buildWorld(scene,renderer,sim){
     if(waterMat.defines.WHITEWATER===Number(enabled))return
     ripples.image.data=enabled?previewPixels:originalPixels
     ripples.needsUpdate=true
+    landMat.defines.WHITEWATER=Number(enabled)
+    landMat.needsUpdate=true
     waterMat.defines.WHITEWATER=Number(enabled)
     waterMat.needsUpdate=true
     motion.setWhitewater(enabled)

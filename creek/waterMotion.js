@@ -8,12 +8,19 @@ const half=(N-1)/2,count=N*N
 
 // Record the two ends of each flowing drop using its head and discharge.
 // A wide shallow current can move quickly without making a plunging sheet.
-function fallingFace(falls,from,to,flux,drop){
+function fallingFace(falls,sim,from,to,flux,drop){
   const power=flux*max(0,drop)
-  if(falls&&drop>.045&&power>.004){
-    const sheet=round(65535*smoothstep(drop,.045,.36)*smoothstep(power,.004,.067))
-    falls[2*from]=max(falls[2*from],sheet)
-    falls[2*to+1]=max(falls[2*to+1],sheet)
+  if(falls&&drop>.04&&power>.004&&sim.water[from]>.006&&
+    !(sim.iceActive&&sim.ice[from]>.25)){
+    // A lip needs a steep free surface. A shallower step still makes
+    // white water where it hits a deeper pool or a flatter shelf.
+    const energy=smoothstep(power,.004,.078)
+    const ledge=smoothstep(sim.bed[from]-sim.bed[to],.06,.45)
+    const lip=smoothstep(drop,.11,.46)*(.72+.28*ledge)
+    const cushion=smoothstep(sim.water[to]-sim.water[from],.01,.26)
+    const landing=smoothstep(drop,.04,.32)*(.64+.36*cushion)
+    falls[2*from]=max(falls[2*from],round(65535*energy*lip))
+    falls[2*to+1]=max(falls[2*to+1],round(65535*energy*max(lip,landing)))
   }
   return power
 }
@@ -23,10 +30,10 @@ export function spillPower(sim,i,falls){
   const {bed,water,flowX:u,flowZ:v}=sim
   const head=bed[i]+water[i]+.024
   let power=0
-  if(u[i-1]>.01)power+=fallingFace(falls,i-1,i,u[i-1],bed[i-1]+water[i-1]-head)
-  if(u[i]<-.01)power+=fallingFace(falls,i+1,i,-u[i],bed[i+1]+water[i+1]-head)
-  if(v[i-N]>.01)power+=fallingFace(falls,i-N,i,v[i-N],bed[i-N]+water[i-N]-head)
-  if(v[i]<-.01)power+=fallingFace(falls,i+N,i,-v[i],bed[i+N]+water[i+N]-head)
+  if(u[i-1]>.01)power+=fallingFace(falls,sim,i-1,i,u[i-1],bed[i-1]+water[i-1]-head)
+  if(u[i]<-.01)power+=fallingFace(falls,sim,i+1,i,-u[i],bed[i+1]+water[i+1]-head)
+  if(v[i-N]>.01)power+=fallingFace(falls,sim,i-N,i,v[i-N],bed[i-N]+water[i-N]-head)
+  if(v[i]<-.01)power+=fallingFace(falls,sim,i+N,i,-v[i],bed[i+N]+water[i+N]-head)
   return power
 }
 
@@ -35,9 +42,35 @@ export function spillPower(sim,i,falls){
 // Backtrace the old field through the local current. Never write into
 // depth, discharge, turbidity or the sediment that drives erosion.
 export function surfaceTrails(sim,fluid){
+  // Preview-only signed bytes. XY corrects the current by up to 3 m/s,
+  // Z turns around obstacles, W marks their waterline (+) and lee (-).
+  // Zero means no correction, including just after toggling the preview.
+  let guide
+  function steer(i,u,v){
+    let x=4*u,z=4*v,w=4
+    for(let n=0;n<4;n++){
+      const j=i+(n===0?-1:n===1?1:n===2?-N:N)
+      if(sim.water[j]<.012||sim.iceActive&&sim.ice[j]>.25)continue
+      const a=fluid[4*j+1],b=fluid[4*j+2]
+      if(a*u+b*v<=0)continue
+      x+=a;z+=b;w++
+    }
+    const scale=127/3
+    guide[4*i]=clamp(round((x/w-u)*scale),-127,127)
+    guide[4*i+1]=clamp(round((z/w-v)*scale),-127,127)
+  }
+  function deflect(i,side,foam){
+    if(sim.water[i]<.012||sim.iceActive&&sim.ice[i]>.25)return
+    const k=4*i
+    guide[k+2]=clamp(guide[k+2]+round(side*127),-127,127)
+    const hit=round(foam*127)
+    if(abs(hit)>abs(guide[k+3]))guide[k+3]=hit
+  }
   let sourceScale=1
   let last=new Float32Array(count*3),next=new Float32Array(count*3)
-  function step(dt,spill,falls){
+  function step(dt,spill,falls,flowGuide){
+    guide=flowGuide
+    guide?.fill(0)
     falls?.fill(0)
     const {water,ice,iceActive}=sim
     const fade=Math.exp(-dt*.65),settle=Math.exp(-dt*1.7)
@@ -46,6 +79,7 @@ export function surfaceTrails(sim,fluid){
     for(let i=N+1;i<count-N-1;i++){
       if(water[i]<.012||i%N===0||i%N===N-1||iceActive&&ice[i]>.25)continue
       const k=i*4,u=fluid[k+1],v=fluid[k+2],speed2=u*u+v*v
+      if(guide&&speed2>.003)steer(i,u,v)
       // Limit traces to the four upstream neighbours, even at a breach.
       const x=clamp(-u*dt/S,-1,1),z=clamp(-v*dt/S,-1,1)
       const sx=x<0?-3:3,sz=z<0?-3*N:3*N,j=i*3
@@ -74,7 +108,7 @@ export function surfaceTrails(sim,fluid){
   }
   // Release opposite swirls just downstream of an obstruction. A moving
   // tool or log can also leave a wake in a pool with no through-flow.
-  function contact(x,y,z,r,motion=0,height=r){
+  function contact(x,y,z,r,motion=0,height=r,solid=false){
     const a=round(x/S)+half,b=round(z/S)+half
     if(a<2||a>=N-2||b<2||b>=N-2)return
     const i=a+N*b,h=sim.water[i]
@@ -90,8 +124,43 @@ export function surfaceTrails(sim,fluid){
     const spin=min(.6,speed*r)
     mark(lee+side,spin,.4*spin)
     mark(lee-side,-spin,.4*spin)
+    if(guide&&solid)obstacle(i,lee,side,speed,r)
   }
-  return {step,contact,initial:last}
+  function obstacle(i,lee,side,speed,r){
+    // Split around the wetted face, converge downstream and return a
+    // little foam towards the centre of the sheltered pocket.
+    const strength=smoothstep(speed,.15,1.35)*min(1,r*3.4)
+    deflect(i,0,strength)
+    deflect(i+side,strength,.38*strength)
+    deflect(i-side,-strength,.38*strength)
+    deflect(lee,0,-.96*strength)
+    deflect(lee+side,-.66*strength,.24*strength)
+    deflect(lee-side,.66*strength,.24*strength)
+  }
+  // The centre of a bank boulder can be dry while its side meets the
+  // creek. Check only large rocks, and only the nearest wetted edge.
+  function bankRock(s){
+    const a=round(s.x/S)+half,b=round(s.z/S)+half
+    if(a<3||a>=N-3||b<3||b>=N-3)return
+    const centre=a+b*N
+    if(sim.water[centre]>=.018)return
+    const y=s.y+s.offset,r=max(s.sx,s.sz)
+    let nearest=r*r,i=-1
+    for(let n=0;n<4;n++){
+      const dx=n===0?-1:n===1?1:0,dz=n===2?-1:n===3?1:0
+      const j=centre+dx+dz*N,h=sim.water[j]
+      if(h<.018||sim.iceActive&&sim.ice[j]>.25)continue
+      const d=((a+dx-half)*S-s.x)**2+((b+dz-half)*S-s.z)**2
+      const height=(sim.bed[j]+h-y)/s.sy
+      if(d<nearest&&d<r*r*(1-height*height)){nearest=d;i=j}
+    }
+    if(i<0)return
+    const u=fluid[4*i+1],v=fluid[4*i+2],speed=Math.sqrt(u*u+v*v)
+    if(speed<.15)return
+    const dx=round(u/speed),dz=round(v/speed)
+    obstacle(i,i+dx+dz*N,dx*N-dz,speed,r)
+  }
+  return {step,contact,bankRock,initial:last}
 }
 
 // A small pool of ballistic drops. Each seed belongs to a particular
@@ -184,6 +253,8 @@ export function makeWaterMotion(scene,river,sim,clock,light){
   // to stream in Chrome on Metal. Update alongside foam at 6/10/14 Hz.
   const falls=new T.BufferAttribute(new Uint16Array(count*2),2,true).setUsage(T.DynamicDrawUsage)
   river.setAttribute('waterfall',falls)
+  const guide=new T.BufferAttribute(new Int8Array(count*4),4,true).setUsage(T.DynamicDrawUsage)
+  river.setAttribute('flowGuide',guide)
   const spray=makeSpray(scene,clock,light)
   let previous=-1,interval=1/6,drops=4,eye,survey,preview=true
   function setWhitewater(enabled){
@@ -192,8 +263,10 @@ export function makeWaterMotion(scene,river,sim,clock,light){
     spray.material.needsUpdate=true
     // A long spell in the original view can leave an obsolete drop.
     // Hide stale markings until the next regular visual update.
-    if(!enabled)falls.array.fill(0)
-    else falls.needsUpdate=true
+    if(!enabled){
+      falls.array.fill(0)
+      guide.array.fill(0)
+    }else falls.needsUpdate=guide.needsUpdate=true
   }
   function spill(i,u,v,jet){
     if(survey)return
@@ -206,8 +279,8 @@ export function makeWaterMotion(scene,river,sim,clock,light){
     if(previous>=0&&time-previous<interval&&time>=previous)return
     const dt=previous<0?interval:clamp(time-previous,0,.2)
     previous=time;eye=camera.position;survey=surveying
-    field.array=trails.step(dt,spill,preview?falls.array:undefined)
-    if(preview)falls.needsUpdate=true
+    field.array=preview?trails.step(dt,spill,falls.array,guide.array):trails.step(dt,spill)
+    if(preview)falls.needsUpdate=guide.needsUpdate=true
     const {contact}=trails
     const {motion:m,root,yaw}=op
     if(m.drive||m.hydraulic||m.swing)
@@ -219,19 +292,22 @@ export function makeWaterMotion(scene,river,sim,clock,light){
         contact(p.x+Math.sin(yaw)*d,p.y+.35,p.z+Math.cos(yaw)*d,.55,m.drive*1.4)
       }
     }
-    for(const s of stones)if(!s.held&&s.sy>.10)contact(s.x,s.y+s.offset,s.z,s.sy)
+    for(const s of stones)if(!s.held&&s.sy>.10){
+      contact(s.x,s.y+s.offset,s.z,s.sy,0,s.sy,true)
+      if(preview&&s.sx>.26)trails.bankRock(s)
+    }
     for(const body of timber.byId.values()){
       const {a,b,radius,va,vb}=body
       if(body.state==='rooted'){
         const height=min(1,body.length)*.5
-        contact(a.x,a.y+height,a.z,radius,0,height)
+        contact(a.x,a.y+height,a.z,radius,0,height,true)
         continue
       }
       const steps=max(1,Math.ceil(body.length/.65))
       for(let j=0;j<=steps;j++){
         const t=j/steps
         contact(lerp(a.x,b.x,t),lerp(a.y,b.y,t),lerp(a.z,b.z,t),radius,
-          Math.hypot(lerp(va.x,vb.x,t),lerp(va.z,vb.z,t)))
+          Math.hypot(lerp(va.x,vb.x,t),lerp(va.z,vb.z,t)),radius,true)
       }
     }
     field.needsUpdate=true

@@ -176,6 +176,7 @@ const whitewater=$('whitewater')
 whitewater.onchange=event=>{
   event.stopPropagation()
   world.setWhitewater(whitewater.checked)
+  refresh=true
   if(!paused)toast(whitewater.checked?'Water · Whitewater preview':'Water · Original',1400)
 }
 const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette,daylight,sunbeams)=>{

@@ -191,6 +191,10 @@ export const underwaterView=`
     if(throughWater)transmitted*=exp(-openWater*min(path,5.)*vec3(.39,.085,.055));
     float light=poolLight*openWater*shade*(1.-smoothstep(.04,.55,plume))*
       (1.-foam)*smoothstep(.025,.16,path)*(1.-smoothstep(.42,1.85,path));
+    #if WHITEWATER
+      // Surface turbulence scatters the rays that form clear pool caustics.
+      light*=1.-.85*roll;
+    #endif
     if(light>.005){
       float caustic=light*sunlight(hit,n);
       if(throughWater)transmitted*=1.+vec3(.67,.69,.58)*caustic;

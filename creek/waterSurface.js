@@ -64,9 +64,9 @@ export const surfaceWaves=`
   float current=smoothstep(.04,1.55,speed);
   float churn=max(movement.x,movement.z);
 #if WHITEWATER
-  // Backtrace from the middle of each cycle. Short offsets keep two
-  // opposing currents from dragging a single texel across a whole cell.
-  float phase=fract(time*1.17+dot(uv,vec2(.13,-.09)));
+  // Stagger the short backtraces in world space. A change in level
+  // shifts their phase locally, even where the current stays fast.
+  float phase=fract(time*1.17+dot(uv,vec2(.10,-.08))-vPos.y*.36);
   float other=fract(phase+.5);
   float blend=1.-abs(2.*phase-1.);
   blend=blend*blend*(3.-2.*blend);
@@ -80,11 +80,18 @@ export const surfaceWaves=`
   float scale=.245;
 #endif
   vec2 tile=uv*scale;
+#if WHITEWATER
+  // Shorten the texture coordinates along a falling face. The opposite
+  // signs at the lip and foot reset the stretch at each individual shelf.
+  vec2 along=flow/max(.2,length(flow));
+  tile+=along*(.115*scale*(spill.x-spill.y));
+#endif
   vec2 dx=dFdx(tile),dz=dFdy(tile);
   float spin=movement.y;
   vec2 swirl=vec2(-flow.y,flow.x)*spin;
 #if WHITEWATER
-  vec2 drift=(flow+.17*swirl)*(.765*scale);
+  // Signed spin curls the advected foam behind rocks and timber.
+  vec2 drift=(flow+swirl*(.24+.18*movement.z))*(.74*scale);
 #else
   vec2 drift=(flow+.48*swirl)*.31;
 #endif
@@ -98,10 +105,12 @@ export const surfaceWaves=`
   vec2 n=(wave.rg-.5)*(.034+.175*rough+.026*gust);
   float bubbles=wave.a;
 #if WHITEWATER
-  // The mesh interpolates lip and landing weights. Only the face
-  // connecting both gets a curtain. Break up both edges with flow.
-  float chute=smoothstep(.026,.43,min(spill.x,spill.y)*(.70+.6*wave.a));
-  float ribbon=wave.b*.55+.45*wave.a;
+  // A continuous slope has both weights. A distinct foot has a high
+  // landing weight and little outgoing drop. Let foam gather there.
+  float chute=smoothstep(.047,.45,min(spill.x,spill.y)*(.74+.52*wave.a));
+  float landing=max(0.,spill.y-.76*spill.x);
+  float ribbon=wave.b*.57+.43*wave.a;
+  float turbulence=max(spill.w,abs(spill.z)*.65);
 #endif
   // Reuse the filtered grain on Performance and the travelling wind
   // ripples on higher presets. No extra sample of the reflection.
@@ -110,29 +119,18 @@ export const surfaceWaves=`
   // both banks reflect the same patch of sky.
   if(waterDetail>.5 && rough>.05){
 #if WHITEWATER
-    // Fine bubbles follow the large rolls. Warp both samples together
-    // and avoid smearing the small ripples across a sharp flow change.
-    vec2 wobble=(wave.gr-.5)*.069;
-    vec4 detail;
-    if(chute>.12){
-      // Project from the sides of the falling sheet. Use height for
-      // the moving axis so the streaks run down the face of the drop.
-      vec2 side=uv*1.14+wobble*.79;
-      float fall=vPos.y*.135+time*.36+.033*(wave.b-.5);
-      vec4 front=textureGrad(rippleTex,vec2(side.x,fall),dx*4.65,dz*4.65);
-      vec4 flank=textureGrad(rippleTex,vec2(side.y,fall),dx*4.65,dz*4.65);
-      detail=mix(front,flank,crossFlow.y*crossFlow.y);
-      float curtain=smoothstep(.12,.77,chute);
-      ribbon=mix(ribbon,.53*detail.b+.23*detail.a+.24*wave.a,curtain);
-      detail=mix(wave,detail,curtain);
-    }else{
-      vec2 fineTile=tile*3.9+wobble;
-      vec4 f1=textureGrad(rippleTex,fineTile-drift*(phase*2.9),dx*3.9,dz*3.9);
-      vec4 f2=textureGrad(rippleTex,fineTile-drift*(other*2.9)+vec2(.41,.19),dx*3.9,dz*3.9);
-      detail=mix(mix(f2,f1,blend),wave,smoothstep(.0,.12,chute));
-    }
+    // Trace short runs along the current between the lip and the foot.
+    // The local change in head stretches a run. At the next shelf the
+    // stretch ends. Both samples share a direction, even on a diagonal.
+    vec2 wobble=(wave.gr-.5)*(.064+.035*turbulence);
+    vec2 fineTile=tile*3.9+wobble;
+    vec2 stepFlow=drift*(3.25+.39*chute);
+    vec4 f1=textureGrad(rippleTex,fineTile-stepFlow*phase,dx*3.9,dz*3.9);
+    vec4 f2=textureGrad(rippleTex,fineTile-stepFlow*other+vec2(.41,.19),dx*3.9,dz*3.9);
+    vec4 detail=mix(f2,f1,blend);
     bubbles=detail.a*.62+.38*detail.b;
-    n+=(detail.rg-.5)*.062*rough;
+    ribbon+=.28*(detail.b-.5);
+    n+=(detail.rg-.5)*.064*rough;
 #else
     vec2 wobble=(wave.gr-.5)*.084;
     vec4 f1=textureGrad(rippleTex,(tile-drift*phase)*3.9+wobble,dx*3.9,dz*3.9);
@@ -143,9 +141,12 @@ export const surfaceWaves=`
 #endif
   }
 #if WHITEWATER
-  // Keep the flow direction visible on the face of a drop.
-  n+=eddy*.062;
-  n+=chute*crossFlow*(ribbon-.5)*.18;
+  // Pick out slopes across the flow for short, broken streamers.
+  // Avoid projecting competing horizontal and vertical stripe patterns.
+  float ridge=dot(wave.rg-.5,crossFlow);
+  ribbon+=.36*ridge;
+  n+=eddy*(.07+.06*turbulence);
+  n+=chute*(crossFlow*ridge*.084+along*.024);
 #else
   n+=eddy*.089;
 #endif
@@ -160,12 +161,8 @@ export const surfaceWaves=`
     }
   }else{
 #if WHITEWATER
-    // Reuse the two lightweight wind oscillations for rivulets on a
-    // drop. The preview needs no fine texture pass on integrated GPUs.
-    if(chute>.0){
-      vec2 threads=sin(uv*vec2(68.,87.)+vPos.y*5.+time*12.+(wave.rg-.5)*2.);
-      ribbon+=.19*dot(threads,crossFlow*crossFlow);
-    }else
+    // No extra texture samples on integrated graphics.
+    ribbon+=.19*(wave.a-.5);
 #endif
     n+=.012*gust*vec2(sin(dot(uv,wind)*13.-time*2.1),sin(uv.y*9.+time*1.6));
   }
@@ -203,7 +200,11 @@ export const reflectedWater=`
   vec3 sky=texture2D(env,clamp(lookup,.001,.999)).rgb;
   sky=mix(horizon,sky,smoothstep(-.026,.004,rim));
   float spec=max(0.,dot(normalize(sun+V),N));
+#if WHITEWATER
+  float s=pow(spec,mix(570.,230.,rough))*(.54-.29*rough)*mix(.34,1.,smoothstep(.015,.23,f.x));
+#else
   float s=pow(spec,mix(780.,285.,rough))*(.74-.34*rough);
+#endif
   float deep=1.-exp(-f.x*3.1);
   vec3 tone=mix(vec3(.16,.315,.235),vec3(.012,.114,.135),deep);
   // Distinguish the settled bed, suspended sediment and newly churned
@@ -222,25 +223,26 @@ export const reflectedWater=`
   tone=mix(tone,earth*(1.+.21*cloud),plume);
   tone=mix(tone,vec3(.21,.30,.087),.66*algae*(1.-plume));
 
-  // Suspended air brightens the plunge pool. Above it, broken ribbons
-  // of surface foam travel with the backtraced field as it disperses.
-  float roll=movement.x*(.84+.16*current);
-  float impact=roll*roll;
-  float boil=spill.y*(1.-chute)*(.74+.26*wave.a);
-  float froth=min(1.,roll+.51*movement.z+.06*chute);
-  bubbles=.5+(bubbles-.5)*(waterDetail<.5?.99:1.08);
-  float raft=wave.b*.49+wave.a*.23+.28*bubbles;
+  // The persistent field transports the foam. Make it collect in
+  // the slow water below a step, then break into intermittent patches.
+  float roll=movement.x*(.67+.33*current);
+  float boil=landing*(1.-.72*chute);
+  float froth=min(1.,roll+.51*movement.z+.36*turbulence+.23*boil);
+  float raft=wave.b*.47+wave.a*.27+.26*bubbles;
   float fold=1.-abs(wave.g+wave.r-1.);
-  float lace=smoothstep(.65,.94,raft+.19*fold+.24*(bubbles-.5));
-  float flecks=smoothstep(.64,.90,bubbles+.15*(wave.a-.5));
-  // Catch light along the upstream face of a ripple, leaving darker
-  // lanes through fast but unbroken water.
-  float face=dot(wave.rg-.5,vec2(crossFlow.y,-crossFlow.x));
-  float cap=current*smoothstep(.13,.48,face+.34*(bubbles-.5));
-  float streams=smoothstep(.28,.92,ribbon+.15*(wave.b-.5));
-  float foam=min(.94,froth*(.036+mix(.47*lace+.35*flecks,.52*streams+.23*lace,chute))
-    +impact*(.022+.16*raft)+chute*(.18*streams+.045)+cap*(.14+.27*flecks)+current*.064*flecks
-    +boil*(.24+.38*raft));
+  float band=smoothstep(.21,.76,raft+.4*ridge);
+  float lace=smoothstep(.6,.91,raft+.18*fold+.28*(bubbles-.5));
+  float flecks=smoothstep(.615,.88,bubbles+.22*(wave.a-.5));
+  float face=dot(wave.rg-.5,along);
+  float cap=current*smoothstep(.13,.49,face+.34*(bubbles-.5));
+  float streams=smoothstep(.29,.92,ribbon);
+  float crest=smoothstep(.27,.73,band+.42*face);
+  float foam=min(.94,froth*(.017+.43*lace+.33*flecks+(.08*band+.16*crest)*roll)
+    +chute*(.41*streams+.045)+cap*(.15+.27*flecks)+current*.07*flecks
+    +boil*(.19+.44*raft)+turbulence*(.057+.30*lace));
+  // Clear lanes between breaking crests reveal the deeper creek.
+  tone*=1.-.28*roll*(1.-band)*(1.-plume);
+
 #else
   float suspended=.79*load/(load+.0021);
   float disturbed=sqrt(max(turbidity.x,0.));
