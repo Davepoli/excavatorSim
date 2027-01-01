@@ -5,6 +5,7 @@ import {iceSurface,makeFloatingIce} from './winterSurface.js'
 import {setRenderDetail} from './graphics.js'
 import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
 import {makeUnderwater,bedRefraction,underwaterFields,underwaterView,compositeUnderwater} from './underwater.js'
+import {makeWaterView,makeViewSchedule,sceneInMotion} from './viewPasses.js'
 import {makeWaterMotion} from './waterMotion.js'
 import {rippleMap,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
@@ -464,6 +465,9 @@ export function buildWorld(scene,renderer,sim){
   })
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   stream.onBeforeRender=underwater.capture
+  // The dynamic patch bounds replace the plane's static bounding sphere.
+  stream.frustumCulled=false
+  const waterView=makeWaterView(river),schedule=makeViewSchedule(sun.shadow)
   let hadWinter=false,nextShade=0
   function sync(dirty=true){
     if(sim.woodland&&canopy.array!==sim.woodland.shade){
@@ -510,6 +514,7 @@ export function buildWorld(scene,renderer,sim){
       fluid.setXYZW(i,depth,.5*(flowX[i]+west)*inv,.5*(flowZ[i]+north)*inv,
         Math.abs(flowX[i]-west+flowZ[i]-north)*inv)
     }
+    waterView.sync()
     if(dirty){layer.needsUpdate=gp.needsUpdate=true;land.computeVertexNormals()}
     if(sim.logged||dirty)margin.needsUpdate=true
     if(updateWinter)sheet.needsUpdate=snow.needsUpdate=true
@@ -524,8 +529,9 @@ export function buildWorld(scene,renderer,sim){
     showHeat=preset.particles>.5
     air.setGraphics(preset)
     setRenderDetail(preset,sun.shadow,rt,streaks.geometry,air.snow.geometry,renderer.capabilities.maxTextureSize)
+    schedule.configure(preset)
   }
-  function reflect(camera,t,op,timber,stones,surveying,refresh,focus){
+  function reflect(camera,t,op,timber,stones,surveying,refresh,focus,dirty=false,now=performance.now()){
     const {root,yaw}=op
     const elapsed=Math.min(.1,Math.max(0,t-clock.value))
     clock.value=t;uniform.base.value.copy(root.position);uniform.heading.value=yaw;uniform.machineScale.value=root.scale.x
@@ -546,7 +552,13 @@ export function buildWorld(scene,renderer,sim){
     overcast.value=Math.min(1,c.cloud+.16*c.approach)
     streaks.visible=!surveying&&rain.value>.015&&camera.position.y<22
     sky.position.copy(camera.position)
-    if(!refresh)return
+    const area=waterView.coverage(camera)
+    stream.visible=area>0
+    const renderMirror=schedule.plan(camera,area,{
+      now,survey:surveying,refresh,active:sceneInMotion(op,timber,c,dirty),
+      sun:light.uniforms.sun.value,lightning:c.flash
+    })
+    if(!renderMirror)return
     const h=reflectionLevel(sim,focus)
     mirrorRange.value.set(camera.near,camera.far)
     mirror.copy(camera);mirror.layers.disable(surfaceLayer);mirror.position.y=2*h-camera.position.y

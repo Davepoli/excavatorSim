@@ -962,11 +962,9 @@ function step(now){
   const forestTime=profile?performance.now()-forestStart:0
   if(frame%5===1||frame===1)hud()
   if(perf.record(interval,performance.now()-updateStart,waterTime,forestTime))layout()
-  // Stagger the two extra render passes on integrated graphics.
-  if(quality.shadowFrames>1&&frame%quality.shadowFrames===1)world.sun.shadow.needsUpdate=true
   const surveying=mode===2&&!watching
-  world.reflect(camera,time,op,timber,forest.stones,surveying,
-    refresh||frame%quality.reflectionFrames===0,surveying?survey.focus:watching?watchFocus:op.root.position)
+  world.reflect(camera,time,op,timber,forest.stones,surveying,refresh,
+    surveying?survey.focus:watching?watchFocus:op.root.position,dirty,now)
   refresh=false
   renderer.render(scene,camera)
   world.beams.draw(renderer,camera,surveying)

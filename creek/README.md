@@ -152,11 +152,15 @@ On a calm morning, zoom out in orbit view to see wisps above wet ground and open
 
 The main view, shadows and water reflections each draw the forest sections they can see. All presets keep the canopy shape and wind. Distant trunks, stumps and gravel gradually lose small details between 20 and 34 metres on Performance, 30 and 48 metres on High, and 42 and 66 metres on Cinematic. Water, timber and wildlife keep simulating across the whole valley.
 
-| Preset | 3D pixel budget | Shadow map | Water reflection | Ground cover and weather |
+| Preset | 3D pixel budget | Active shadow map | Normal water reflection | Ground cover and weather |
 |---|---|---|---|---|
 | Performance | 1280 × 720 | 1024², every other frame | 320 × 192 every 6 frames | Simpler distant plants, half the rain and snow particles |
 | High | 2.35 million pixels | 2048², every frame | 640 × 384 every 4 frames | Full nearby detail and weather, lighter overview |
 | Cinematic | 2560 × 1440 | 3072², every frame | 960 × 576 every 2 frames | Full plant detail in overview and full weather |
+
+Looking uphill can take the creek completely out of view. If the camera sees no water or ice, the renderer skips the water surface, mirror and underwater screen copy. The first frame back over the creek refreshes the reflection. Water can still rise, drain or freeze while you work elsewhere.
+
+In quiet scenes, shadows can go up to twice as many frames between updates. Moving the excavator, felling a tree or a strong gust restores the active rate. A small, distant patch of water can also reuse its reflection for up to twice the normal interval when the camera is steady. Turning the camera or zooming manually refreshes visible water immediately.
 
 The three presets share a single directional shadow map and a small contact map under logs, stones and trunks. Performance updates the 256² contact map up to four times per second, High uses 384² at seven updates and Cinematic uses 512² at ten. Tracks and bucket contacts follow each frame. Mist and blowing dust share one draw call, with wider spacing on Performance.
 

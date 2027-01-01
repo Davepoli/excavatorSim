@@ -13,7 +13,7 @@ The goal is a landscape that continues evolving while you work on the next creek
 | 5 | Advanced beaver colonies and lodges | Colonies, pond monitor and inspection in main | High |
 | 6 | Living food chain | Three phases and inspection in main | High |
 | 7 | Multi-year forest succession | Three phases and inspection in main | High |
-| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, water and excavation visuals, waterline contacts and underwater optics in main. Forest visibility and distant mist on the feature branch | High |
+| 8 | Visual realism and performance | Phases 1 and 2, atmosphere 1–6, water and excavation visuals, waterline contacts and underwater optics in main. Forest visibility and distant mist in main. Adaptive water and shadows on the feature branch | High |
 | 9 | Excavator traction, sinking and recovery | Basic track physics implemented | High |
 | 10 | Long-term ecosystem scoring | Current habitat scoring implemented | Medium |
 
@@ -45,7 +45,7 @@ All five phases are visual. Graphics quality must leave the simulation clock, wa
 - Adapt the 3D drawing resolution gradually under sustained load. Keep the interface sharp and restore detail when there is headroom.
 - Offer optional frame time, resolution and CPU diagnostics. Leave them hidden during normal play.
 
-### Forest visibility and distant mist · `codex/forest-visibility`
+### Forest visibility and distant mist (in main)
 
 1. **Group nearby objects.** Use 12 m forest sections for drawing. Keep one continuous simulation with the same tree identities, beaver cuts, timber transforms and stone positions.
 2. **Check each view separately.** Skip sections outside the camera, with room for swaying branches. Let the reflection and shadow cameras see their own sections. A displaced tree, log or rock must remain visible after it leaves its original section.
@@ -56,7 +56,17 @@ In Chrome at 1280 × 720 on Performance, a close view of a fresh High Valley sub
 
 For regression checks, hold distance detail constant and compare the same view with section culling enabled and disabled. Cab, close, six orbit angles, wide and survey matched pixel for pixel on all three presets in a fresh and a restored valley. Recheck moved logs, beaver harvest, pond reflections and live preset switches after changes to the forest renderer.
 
-**Later work.** Consider visibility limits in dense weather, dry water mesh sections, distant shadow and reflection budgets, less frequent updates for unchanged vegetation and worker threads for suitable calculations. Profile each separately before changing the simulation.
+### Adaptive water and shadows · `codex/adaptive-water-shadows`
+
+1. **Check for visible water.** Use the current drawn surface, including floodwater, isolated puddles, ice and the edges of newly dug ponds. Skip dry sections and skip the reflection, surface draw and underwater screen copy when the whole water surface is outside the view. Keep the simulation and wet ground active.
+2. **Reuse shadows in quiet scenes.** Keep the preset resolution. Refresh more often during machine work, falling timber, strong wind and sudden changes of light. Stagger expensive passes on integrated graphics.
+3. **Match reflections to the view.** Spend less time on a distant sliver of water in a steady view. Preserve the normal cadence at the water’s edge. Refresh the mirror, depth, water level and projection together on return, camera changes and graphics switches.
+
+Check old valleys, both machines, cab, orbit, survey, fast camera turns, flooded banks, draining channels and ice. Compare dry and waterside views against the same frames on main. Keep the Lenovo Intel UHD target and the existing presets, save format and physics.
+
+In a calm uphill view of a restored High Valley, the Mac Chrome test at 1920 × 1080 on High dropped from about 6.7 ms to 5.3 ms per frame. Over 120 frames it skipped all 30 mirror refreshes and 120 underwater copies. Looking back over the pond kept all 30 mirror refreshes. This benchmark includes display buffer updates and rendering, with the simulation held still. Repeat the test on the Lenovo before estimating battery or frame rate gains.
+
+**Later work.** Consider a selectable frame rate limit for lower heat and power use, visibility limits in dense weather, less frequent updates for unchanged vegetation and worker threads for suitable calculations. Profile each separately before changing the simulation.
 
 ### Phase 2 — Graphics presets (in main, moved up from Phase 5)
 
