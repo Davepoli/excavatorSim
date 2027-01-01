@@ -54,6 +54,18 @@ export function whitewaterPixels({data,width}){
   return pixels
 }
 
+// PlaneGeometry splits each quad along the NE/SW diagonal. A dry
+// vertex without a wet cardinal neighbour can still belong to a wet
+// triangle. Extend that surface under the bank instead of pulling it
+// up the cliff. Never raise a dry vertex or connect opposite pools.
+export function bankExtension(bed,water,i,n){
+  const ne=i-n+1,sw=i+n-1
+  let y=bed[i]-.07
+  if(ne>=0&&water[ne]>.003&&i%n<n-1)y=Math.min(y,bed[ne]+water[ne])
+  if(sw<water.length&&water[sw]>.003&&i%n>0)y=Math.min(y,bed[sw]+water[sw])
+  return y
+}
+
 // Blend two overlapping flow cycles. Each sample has zero weight when
 // its offset wraps. Explicit gradients keep the ripples filtered at a
 // bank or current boundary where neighbouring flow vectors diverge.
@@ -81,10 +93,16 @@ export const surfaceWaves=`
 #endif
   vec2 tile=uv*scale;
 #if WHITEWATER
-  // Shorten the texture coordinates along a falling face. The opposite
-  // signs at the lip and foot reset the stretch at each individual shelf.
   vec2 along=flow/max(.2,length(flow));
-  tile+=along*(.115*scale*(spill.x-spill.y));
+  vec2 crossFlow=vec2(-along.y,along.x);
+  float wetFace=smoothstep(.015,.42,bankRun.x);
+  float shelf=smoothstep(.035,.93,spill.x+spill.y)*wetFace;
+  float span=spill.x-spill.y;
+  // Follow the slope into a short chute. Carry its direction only
+  // as far as the next shelf so that the texture can break there.
+  float chute=smoothstep(.0,.54,4.*spill.x*spill.y)*wetFace;
+  float ledge=smoothstep(.0,.021,spill.x*spill.y)*(1.-smoothstep(.48,.89,spill.x+spill.y))*wetFace;
+  tile+=along*((.066+.23*ledge)*scale*span);
 #endif
   vec2 dx=dFdx(tile),dz=dFdy(tile);
   float spin=movement.y;
@@ -98,19 +116,34 @@ export const surfaceWaves=`
   vec4 a=textureGrad(rippleTex,tile-drift*phase,dx,dz);
   vec4 b=textureGrad(rippleTex,tile-drift*other+vec2(.34,.72),dx,dz);
   vec4 wave=mix(b,a,blend);
+#if !WHITEWATER
   vec2 crossFlow=vec2(-flow.y,flow.x)/max(.2,length(flow));
+#endif
   vec2 eddy=spin*crossFlow*(wave.b-.5);
   float gust=clamp(length(wind),0.,1.);
   float rough=min(1.,current+.6*churn+.3*abs(spin));
   vec2 n=(wave.rg-.5)*(.034+.175*rough+.026*gust);
   float bubbles=wave.a;
 #if WHITEWATER
-  // A continuous slope has both weights. A distinct foot has a high
-  // landing weight and little outgoing drop. Let foam gather there.
-  float chute=smoothstep(.047,.45,min(spill.x,spill.y)*(.74+.52*wave.a));
-  float landing=max(0.,spill.y-.76*spill.x);
-  float ribbon=wave.b*.57+.43*wave.a;
   float turbulence=max(spill.w,abs(spill.z)*.65);
+  float ribbon=wave.b*.57+.43*wave.a;
+  // Project towards the middle of this face. Lanes stay tied to the
+  // crest as the two scrolling samples break them up. One lookup only
+  // near a drop, with explicit gradients for oblique and distant views.
+  vec2 throat=uv+.224*span*along;
+  vec2 tx=dFdx(throat),tz=dFdy(throat);
+  vec4 rock=vec4(.5);
+  if(shelf>0.){
+    vec2 channel=throat*.36+vec2(.17,.43)+(wave.gr-.5)*.021;
+    rock=textureGrad(rippleTex,channel,tx*.36,tz*.36);
+  }
+  float run=smoothstep(.28,.76,.62*rock.b+.38*rock.r+.23*(bankRun.y-.5)+.13*(wave.a-.5));
+  float lip=max(0.,span)*wetFace;
+  float foot=max(0.,-span)*wetFace;
+  float falling=shelf*(.16+.84*chute)+.29*lip;
+  float landing=smoothstep(.08,.90,foot+(.55*(rock.a-.5)+.36*(wave.g-.5))*shelf);
+  float jet=chute*(.08+.92*run);
+  float grain=wave.a;
 #endif
   // Reuse the filtered grain on Performance and the travelling wind
   // ripples on higher presets. No extra sample of the reflection.
@@ -124,13 +157,14 @@ export const surfaceWaves=`
     // stretch ends. Both samples share a direction, even on a diagonal.
     vec2 wobble=(wave.gr-.5)*(.064+.035*turbulence);
     vec2 fineTile=tile*3.9+wobble;
-    vec2 stepFlow=drift*(3.25+.39*chute);
+    vec2 stepFlow=drift*(3.25+chute*(.4+.68*run));
     vec4 f1=textureGrad(rippleTex,fineTile-stepFlow*phase,dx*3.9,dz*3.9);
     vec4 f2=textureGrad(rippleTex,fineTile-stepFlow*other+vec2(.41,.19),dx*3.9,dz*3.9);
     vec4 detail=mix(f2,f1,blend);
     bubbles=detail.a*.62+.38*detail.b;
-    ribbon+=.28*(detail.b-.5);
-    n+=(detail.rg-.5)*.064*rough;
+    grain=detail.a;
+    ribbon+=.39*(detail.b-.5);
+    n+=(detail.rg-.5)*(.064*rough+.067*max(chute,turbulence));
 #else
     vec2 wobble=(wave.gr-.5)*.084;
     vec4 f1=textureGrad(rippleTex,(tile-drift*phase)*3.9+wobble,dx*3.9,dz*3.9);
@@ -146,7 +180,8 @@ export const surfaceWaves=`
   float ridge=dot(wave.rg-.5,crossFlow);
   ribbon+=.36*ridge;
   n+=eddy*(.07+.06*turbulence);
-  n+=chute*(crossFlow*ridge*.084+along*.024);
+  n+=crossFlow*ridge*(.15*chute+.07*landing);
+  n+=along*(.17*chute+.083*lip-.06*landing+.16*ledge*span);
 #else
   n+=eddy*.089;
 #endif
@@ -161,7 +196,7 @@ export const surfaceWaves=`
     }
   }else{
 #if WHITEWATER
-    // No extra texture samples on integrated graphics.
+    // Reuse the coarse samples for the small flecks on Performance.
     ribbon+=.19*(wave.a-.5);
 #endif
     n+=.012*gust*vec2(sin(dot(uv,wind)*13.-time*2.1),sin(uv.y*9.+time*1.6));
@@ -201,6 +236,13 @@ export const reflectedWater=`
   sky=mix(horizon,sky,smoothstep(-.026,.004,rim));
   float spec=max(0.,dot(normalize(sun+V),N));
 #if WHITEWATER
+  float shallows=1.-bankRun.x;
+  float shoreCover=mix(1.,smoothstep(.002,.022+.095*shallows+.036*shelf,
+    f.x*(1.+.39*(wave.b-.5)+.30*(bubbles-.5))),openWater*shallows);
+  float bankFade=1.-smoothstep(.025,.25,f.x);
+  // A thin skirt at the ends of a ledge can have only one wet
+  // vertex. Keep the surface broken there as it meets the bank.
+  float apron=bankFade*shelf*openWater;
   float s=pow(spec,mix(570.,230.,rough))*(.54-.29*rough)*mix(.34,1.,smoothstep(.015,.23,f.x));
 #else
   float s=pow(spec,mix(780.,285.,rough))*(.74-.34*rough);
@@ -226,7 +268,7 @@ export const reflectedWater=`
   // The persistent field transports the foam. Make it collect in
   // the slow water below a step, then break into intermittent patches.
   float roll=movement.x*(.67+.33*current);
-  float boil=landing*(1.-.72*chute);
+  float boil=landing*(.4+.6*run);
   float froth=min(1.,roll+.51*movement.z+.36*turbulence+.23*boil);
   float raft=wave.b*.47+wave.a*.27+.26*bubbles;
   float fold=1.-abs(wave.g+wave.r-1.);
@@ -235,13 +277,27 @@ export const reflectedWater=`
   float flecks=smoothstep(.615,.88,bubbles+.22*(wave.a-.5));
   float face=dot(wave.rg-.5,along);
   float cap=current*smoothstep(.13,.49,face+.34*(bubbles-.5));
-  float streams=smoothstep(.29,.92,ribbon);
+  float streams=smoothstep(.28,.82,ribbon+.17*(grain-.5));
   float crest=smoothstep(.27,.73,band+.42*face);
-  float foam=min(.94,froth*(.017+.43*lace+.33*flecks+(.08*band+.16*crest)*roll)
-    +chute*(.41*streams+.045)+cap*(.15+.27*flecks)+current*.07*flecks
-    +boil*(.19+.44*raft)+turbulence*(.057+.30*lace));
-  // Clear lanes between breaking crests reveal the deeper creek.
-  tone*=1.-.28*roll*(1.-band)*(1.-plume);
+  // A pale sheet tears into fingers and strikes the deeper water in
+  // separate patches. Small steps get a narrow breaking crest too.
+  // Sharpen the breaking tips with the existing short wind ripples.
+  // Keep the extra contrast out of the flat stretches, even in sunlight.
+  float spray=smoothstep(.60,.86,.54*grain+.26*wave.b+.20*rock.a+.19*ridge+.27*fineSlope.x);
+  float stepCap=lip*(1.-chute)*(.04+.29*streams)*(.32+.68*run)
+    +ledge*(.18+.82*run)*(.39*streams+.18*flecks);
+  float foam=min(.96,froth*(.008+.40*lace+.32*flecks+(.036*band+.069*crest)*roll)
+    +jet*(.06+.55*streams)+stepCap+cap*(.13+.29*flecks)+current*.055*flecks
+    +boil*(.19+.65*raft)+spray*(.67*boil+.37*chute+.18*turbulence)
+    +turbulence*(.057+.30*lace)+apron*(.31*flecks+.26*lace));
+  // Keep silt opaque. In clear currents the gaps show the bed through
+  // the foam, especially along quieter edges of a plunge pool.
+  float clearLane=roll*(1.-.69*band)*(1.-plume)*(1.-foam)*openWater;
+  float broken=smoothstep(.03,1.,falling+.39*landing+.22*roll+.77*apron)*openWater;
+  tone*=1.-.50*clearLane;
+  // Air trapped between the jets scatters some skylight without
+  // turning the darker spaces between them into a continuous sheet.
+  tone=mix(tone,vec3(.11,.205,.216),chute*(.31+.24*run)*(1.-plume));
 
 #else
   float suspended=.79*load/(load+.0021);
@@ -264,6 +320,11 @@ export const reflectedWater=`
   vec3 radiance=skyLight*(.73+.27*shade)+vec3(.84,.72,.44)*beam;
   tone*=radiance*(1.+rough*(.17*(bubbles-.5)+.28*(wave.b-.5)));
   float mirrorWeight=clamp(.19+.11*deep+.97*fresnel-.085*rough,.12,.92)*(1.-.69*froth)*(1.-.41*plume);
+#if WHITEWATER
+  // Only coherent, level water carries an undisturbed canopy image.
+  mirrorWeight*=(1.-.95*broken)*(1.-.67*bankFade*openWater*rough)*(1.-.61*clearLane);
+  fresnel*=1.-.77*broken;
+#endif
   tone=mix(tone,sky,mirrorWeight);
   tone+=s*shade*(1.-.72*rain)*directTint;
   tone*=1.-.35*contact;

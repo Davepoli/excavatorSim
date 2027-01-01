@@ -5,7 +5,7 @@ import {N} from '../hydro.js'
 import {presets} from '../graphics.js'
 import {surfaceLayer} from '../waterline.js'
 import {makeWaterMotion,spillPower,surfaceTrails} from '../waterMotion.js'
-import {rippleMap,whitewaterPixels} from '../waterSurface.js'
+import {rippleMap,whitewaterPixels,bankExtension} from '../waterSurface.js'
 
 const count=N*N,center=(count-1)/2
 const field=()=>new Float32Array(count)
@@ -40,6 +40,68 @@ test('the preview bakes new foam in place of the old grain without losing the or
   for(let i=0;i<base.length;i+=4){
     assert.equal(preview[i],base[i])
     assert.equal(preview[i+1],base[i+1])
+  }
+})
+
+test('a diagonally connected dry corner cannot lift the water mesh up the bank',()=>{
+  const {bed,water}=channel().sim
+  water.fill(0)
+  bed[center]=2
+  for(const off of [1-N,N-1]){
+    water[center+off]=.25
+    bed[center+off]=.5
+    assert.equal(bankExtension(bed,water,center,N),.75)
+    water[center+off]=0
+  }
+  // Opposite diagonal is not an edge of PlaneGeometry.
+  water[center+N+1]=.5
+  assert.equal(bankExtension(bed,water,center,N),1.93)
+  // Two disconnected pools on opposite sides still have a dry divide.
+  water[center+N-1]=water[center-N+1]=.25
+  bed[center+N-1]=1.25
+  assert.equal(bankExtension(bed,water,center,N),.75)
+  assert.equal(bed[center],2)
+  assert.equal(water[center],0)
+  bed[center]=0
+  assert.equal(bankExtension(bed,water,center,N),-.07)
+})
+
+test('shoreline extension does not wrap across the edges of the valley',()=>{
+  const {bed,water}=channel().sim
+  water.fill(0)
+  for(const i of [N,2*N-1]){
+    bed[i]=1
+    water[i]=.25
+    assert.equal(bankExtension(bed,water,i,N),1-.07)
+  }
+  assert.equal(bankExtension(bed,water,0,N),-.07)
+  assert.equal(bankExtension(bed,water,count-1,N),-.07)
+})
+
+test('falling water keeps its slope across the dry triangle at either bank',()=>{
+  for(const [key,axis,side] of [['flowZ',N,1],['flowX',1,N]]){
+    const {sim,fluid}=channel()
+    const lip=center-axis
+    sim.bed[lip]=.5
+    sim[key][lip]=.5
+    for(const i of [lip,center])sim.water[i+side]=sim.water[i-side]=0
+    const before=structuredClone(sim)
+    const falls=new Uint16Array(count*2),trails=surfaceTrails(sim,fluid)
+    const hits=[]
+    const field=trails.step(.15,i=>hits.push(i),falls)
+    for(const offset of [side,-side]){
+      assert.equal(falls[2*(lip+offset)],65535)
+      assert.equal(falls[2*(center+offset)+1],65535)
+      assert.equal(field[3*(center+offset)],0)
+    }
+    assert.deepEqual(hits,[center])
+    assert.deepEqual(sim,before)
+    // A real wetted or ice-covered neighbour has its own surface.
+    sim.water[lip+side]=sim.water[center+side]=.1
+    sim.iceActive=true
+    sim.ice[lip-side]=sim.ice[center-side]=.8
+    trails.step(.15,()=>{},falls)
+    assert.equal(falls.filter(Boolean).length,2)
   }
 })
 

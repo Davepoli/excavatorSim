@@ -7,7 +7,7 @@ import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
 import {makeUnderwater,bedRefraction,underwaterFields,underwaterView,compositeUnderwater} from './underwater.js'
 import {makeWaterView,makeViewSchedule,sceneInMotion} from './viewPasses.js'
 import {makeWaterMotion} from './waterMotion.js'
-import {rippleMap,whitewaterPixels,surfaceWaves,reflectedWater} from './waterSurface.js'
+import {rippleMap,whitewaterPixels,bankExtension,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -416,6 +416,7 @@ export function buildWorld(scene,renderer,sim){
         attribute vec2 waterfall;
         attribute vec4 flowGuide;
         varying vec4 spill;
+        varying vec2 bankRun;
       #endif
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
@@ -423,7 +424,11 @@ export function buildWorld(scene,renderer,sim){
       void main(){
         movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
         #if WHITEWATER
-          spill=vec4(waterfall,flowGuide.z,abs(flowGuide.w));
+          // A low shelf produces much less energy than a plunging jet.
+          // Expand the low end before interpolation to keep both visible.
+          spill=vec4(sqrt(sqrt(waterfall.x)),sqrt(waterfall.y),flowGuide.z,abs(flowGuide.w));
+          bankRun=vec2(smoothstep(.0,.012,fluid.x),
+            smoothstep(.013,.65,fluid.x*length(fluid.yz)));
           vec2 current=fluid.yz+flowGuide.xy*(.86*3.);
           float lee=max(0.,-flowGuide.w);
           f.yz=current*(1.-1.28*lee)+.54*flowGuide.z*vec2(-current.y,current.x);
@@ -450,6 +455,7 @@ export function buildWorld(scene,renderer,sim){
     varying vec3 movement;
     #if WHITEWATER
       varying vec4 spill;
+      varying vec2 bankRun;
     #endif
     ${underwaterFields}
     vec3 drop(vec2 cell){
@@ -488,6 +494,11 @@ export function buildWorld(scene,renderer,sim){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       ${compositeUnderwater}
+      #if WHITEWATER
+        // Both the scene-copy and canvas paths end here. Feather only
+        // the wet side, where the depth tapers toward the bank.
+        gl_FragColor.a*=shoreCover;
+      #endif
     }`
   })
   // Only compile the selected path. Share all simulation data, textures,
@@ -501,6 +512,8 @@ export function buildWorld(scene,renderer,sim){
     waterMat.defines.WHITEWATER=Number(enabled)
     waterMat.needsUpdate=true
     motion.setWhitewater(enabled)
+    // Rebuild the dry edge immediately, including when paused.
+    sync(false)
   }
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   stream.onBeforeRender=underwater.capture
@@ -513,6 +526,7 @@ export function buildWorld(scene,renderer,sim){
       canopy.array=sim.woodland.shade
       canopy.needsUpdate=true
     }
+    const preview=waterMat.defines.WHITEWATER
     const winter=sim.iceActive||sim.climate.pack>0
     const updateWinter=winter||hadWinter
     hadWinter=winter
@@ -544,7 +558,8 @@ export function buildWorld(scene,renderer,sim){
           const k=i+(j===0?-1:j===1?1:j===2?-N:N)
           if(water[k]>.003){s+=water[k]+bed[k];num++}
         }
-        y=num?s/num:bed[i]-.07;depth=Math.min(y-bed[i],0)
+        y=num?s/num:(preview?bankExtension(bed,water,i,N):bed[i]-.07)
+        depth=Math.min(y-bed[i],0)
       }
       wp.setY(i,y+.009)
       // Interpolate the solver's staggered face discharges to cell centres.

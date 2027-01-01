@@ -6,6 +6,20 @@ const {min,max,abs,round}=Math
 const {smoothstep,clamp,lerp}=T.MathUtils
 const half=(N-1)/2,count=N*N
 
+// Continue the visual slope sideways to the dry corner shared by
+// two triangles. Otherwise the crest ends on the diagonal of the
+// first triangle, leaving a hard slash in the second. Dry pixels
+// remain clipped by the signed depth and never gain any water.
+function bankSlope(falls,sim,i,side,channel,value){
+  if(side===1&&(i%N===0||i%N===N-1))return
+  for(let j=i-side;j<=i+side;j+=2*side){
+    if(sim.water[j]<.003&&!(sim.iceActive&&sim.ice[j]>.25)){
+      const k=2*j+channel
+      falls[k]=max(falls[k],value)
+    }
+  }
+}
+
 // Record the two ends of each flowing drop using its head and discharge.
 // A wide shallow current can move quickly without making a plunging sheet.
 function fallingFace(falls,sim,from,to,flux,drop){
@@ -19,8 +33,14 @@ function fallingFace(falls,sim,from,to,flux,drop){
     const lip=smoothstep(drop,.11,.46)*(.72+.28*ledge)
     const cushion=smoothstep(sim.water[to]-sim.water[from],.01,.26)
     const landing=smoothstep(drop,.04,.32)*(.64+.36*cushion)
-    falls[2*from]=max(falls[2*from],round(65535*energy*lip))
-    falls[2*to+1]=max(falls[2*to+1],round(65535*energy*max(lip,landing)))
+    const start=round(65535*energy*lip),end=round(65535*energy*max(lip,landing))
+    falls[2*from]=max(falls[2*from],start)
+    falls[2*to+1]=max(falls[2*to+1],end)
+    if(start>0){
+      const side=abs(to-from)===1?N:1
+      bankSlope(falls,sim,from,side,0,start)
+      bankSlope(falls,sim,to,side,1,end)
+    }
   }
   return power
 }
@@ -185,7 +205,7 @@ function makeSpray(scene,clock,light){
         // A low fan of fine spray leaves the impact downstream. A few
         // heavier drops carry farther and above the foam.
         float size=fract(seed*37.);
-        float life=.12+.27*jet.z*size*size;
+        float life=.135+.29*jet.z*size*size;
         float period=.4+.12*fract(seed*21.);
 #else
         float life=.16+.25*jet.z*(.5+.5*fract(seed*37.));
@@ -198,7 +218,11 @@ function makeSpray(scene,clock,light){
         vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
         vec3 p=position;
 #if WHITEWATER
-        p.xz+=.21*jitter+age*(jet.xy*.53+jitter*.46);
+        // Change the impact point between bursts while the old drop
+        // is invisible. Keep the existing per-preset particle budget.
+        float burst=floor(time/period+seed);
+        vec2 spread=fract((burst+37.*seed)*vec2(.618,.377))-.5;
+        p.xz+=.17*jitter+.25*spread+age*(jet.xy*.49+jitter*.57);
 #else
         p.xz+=.18*jitter+age*(jet.xy*.39+jitter*.78);
 #endif
@@ -206,8 +230,8 @@ function makeSpray(scene,clock,light){
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
 #if WHITEWATER
-        gl_PointSize=clamp((8.+17.*size)/max(.5,-mv.z),1.,9.);
-        mist=4.*t*(1.-t)*(.34+.38*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
+        gl_PointSize=clamp((9.+19.*size)/max(.5,-mv.z),1.,9.);
+        mist=4.*t*(1.-t)*(.45+.44*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
 #else
         gl_PointSize=clamp((6.+20.*fract(seed*8.))/max(.5,-mv.z),1.,9.);
         mist=sin(t*3.14159)*.86*jet.z*(1.-smoothstep(14.,27.,-mv.z));
