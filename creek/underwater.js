@@ -170,43 +170,31 @@ export const underwaterView=`
     vec2 shift=.5+.5*lensScale*eye.xy/max(.01,-eye.z)-screen;
     shift*=min(.54,.022/max(.0001,length(shift)));
     shift*=openWater*(1.-contact)*smoothstep(.008,.11,below)*(1.-foam);
-    #if WHITEWATER
-      // Distort the submerged edge between shelf and pool even when
-      // the camera would otherwise see a straight line through the jet.
-      float scatter=max(broken,apron)*smoothstep(.005,.061,below)*(1.-contact);
-      shift=mix(shift,(wave.rg-.5)*.034+(grain-.5)*.019*crossFlow,
-        scatter*(1.-foam));
-      shift*=shoreCover;
-    #endif
+    // Distort the submerged edge between shelf and pool even when
+    // the camera would otherwise see a straight line through the jet.
+    float scatter=max(broken,apron)*smoothstep(.005,.061,below)*(1.-contact);
+    shift=mix(shift,(wave.rg-.5)*.034+(grain-.5)*.019*crossFlow,
+      scatter*(1.-foam));
+    shift*=shoreCover;
     vec2 uv2=screen+shift;
     vec3 bent=beneath(uv2);
     // Reject samples that cross dry banks, foreground geometry, or
     // the edge of the frame. Only mix colours of permitted samples.
     vec2 margin=min(uv2,1.-uv2);
-    #if WHITEWATER
-      // An underwater ledge may separate two valid submerged samples
-      // by metres. Let the falling sheet refract across that edge, while
-      // still rejecting anything in the air or outside the view.
-      float accept=smoothstep(.0,.012,min(margin.x,margin.y))*
-        smoothstep(.005,.065,vPos.y-bent.y)*
-        (1.-(1.-scatter)*smoothstep(.3,1.1,abs(bent.y-straight.y)));
-    #else
+    // An underwater ledge may separate two valid submerged samples
+    // by metres. Let the falling sheet refract across that edge, while
+    // still rejecting anything in the air or outside the view.
     float accept=smoothstep(.0,.012,min(margin.x,margin.y))*
       smoothstep(.005,.065,vPos.y-bent.y)*
-      (1.-smoothstep(.3,1.1,abs(bent.y-straight.y)));
-    #endif
+      (1.-(1.-scatter)*smoothstep(.3,1.1,abs(bent.y-straight.y)));
     hit=mix(straight,bent,accept);
-    #if WHITEWATER
-      // At a steep lip the camera ray can jump from the near wall to
-      // the far pool in a single pixel. Use the local water column to
-      // bound that change. Preserve occlusion around exposed objects.
-      float column=min(2.,path);
-      path=min(6.,length(hit-vPos));
-      float edgeWeight=max(bankFade*rough,shelf)*openWater*(1.-contact);
-      path=mix(path,clamp(path,.62*column,column+.025),edgeWeight);
-    #else
-      path=min(6.,length(hit-vPos));
-    #endif
+    // At a steep lip the camera ray can jump from the near wall to
+    // the far pool in a single pixel. Use the local water column to
+    // bound that change. Preserve occlusion around exposed objects.
+    float column=min(2.,path);
+    path=min(6.,length(hit-vPos));
+    float edgeWeight=max(bankFade*rough,shelf)*openWater*(1.-contact);
+    path=mix(path,clamp(path,.62*column,column+.025),edgeWeight);
     transmitted=mix(texture2D(underColor,screen).rgb,texture2D(underColor,uv2).rgb,accept);
   }
   if(optics && openWater>.001){
@@ -218,10 +206,8 @@ export const underwaterView=`
     if(throughWater)transmitted*=exp(-openWater*min(path,5.)*vec3(.39,.085,.055));
     float light=poolLight*openWater*shade*(1.-smoothstep(.04,.55,plume))*
       (1.-foam)*smoothstep(.025,.16,path)*(1.-smoothstep(.42,1.85,path));
-    #if WHITEWATER
-      // Surface turbulence scatters the rays that form clear pool caustics.
-      light*=1.-.85*roll;
-    #endif
+    // Surface turbulence scatters the rays that form clear pool caustics.
+    light*=1.-.85*roll;
     if(light>.005){
       float caustic=light*sunlight(hit,n);
       if(throughWater)transmitted*=1.+vec3(.67,.69,.58)*caustic;
@@ -230,12 +216,10 @@ export const underwaterView=`
       else tone+=caustic*vec3(.09,.115,.074)*(1.-alpha)*(.54+.7*wave.b);
     }
   }
-  #if WHITEWATER
-    // Opacity is resolved in two places depending on the graphics
-    // preset. Do this after both so Performance keeps the same lanes.
-    alpha*=1.-clearLane*(.32+.24*shallows);
-    alpha+=(1.-alpha)*broken*(.27+.25*run);
-  #endif
+  // Opacity is resolved in two places depending on the graphics
+  // preset. Do this after both so Performance keeps the same lanes.
+  alpha*=1.-clearLane*(.32+.24*shallows);
+  alpha+=(1.-alpha)*broken*(.27+.25*run);
 `
 
 export const compositeUnderwater=`

@@ -171,14 +171,6 @@ const ray=new T.Raycaster(),ndc=new T.Vector2(),cursor={x:0,y:0,show:false}
 const size=()=>innerWidth/innerHeight
 const perf=makePerformancePanel($('performance'),canvas,location.search)
 let quality
-// A session-only comparison. Keep it out of saves and graphics preferences.
-const whitewater=$('whitewater')
-whitewater.onchange=event=>{
-  event.stopPropagation()
-  world.setWhitewater(whitewater.checked)
-  refresh=true
-  if(!paused)toast(whitewater.checked?'Water · Whitewater preview':'Water · Original',1400)
-}
 const graphics=graphicsMenu(ctx,$('graphicsOptions'),perf,(preset,adaptive,vignette,daylight,sunbeams)=>{
   world.light.daylight=daylight
   world.beams.configure(sunbeams?preset.beamWidth:0)
@@ -549,7 +541,7 @@ $('help').onclick=()=>panel('help')
 $('springs').onclick=()=>panel('springs')
 const modal=$('panel')
 const controls=[
-  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['Shift + V','Forest survey & comparison'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Shift + O','Compare water effects'],['Shift + P','Performance readings'],['Esc · ?','Pause · controls']
+  ['Click or tap','Scoop / unload'],['9','Monitor a pond'],['0','Inspect ecosystem'],['Shift + V','Forest survey & comparison'],['7','Inspect dams'],['6','Clay survey'],['5','Pile / spread soil'],['2 · 3 · 4','Auto · soil · water'],['Drag · scroll or pinch','Orbit · zoom'],['W S · A D','Drive · steer'],['Q E','Swing left / right'],['R F · T G','Boom · stick'],['Y H','Open / curl bucket'],['Space','Work at bucket tip'],['B · Space','Dam guide · next stroke'],['C · V · O','Camera · survey · overview'],['L · J K','Timber · rotate load'],['8 · Click or Space','Hydraulic thumb · open / close'],['− / + · 1','Slower / faster · normal'],['M','Sound'],['Shift + P','Performance readings'],['Esc · ?','Pause · controls']
 ]
 controls.push(['U','Weather forecast'],['N','Change excavator'],['Z','CAT 308 blade · Up / Grade / Push'])
 if(sim.tributaries.length)controls.splice(10,0,['I','Hillside springs'])
@@ -776,14 +768,13 @@ addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
-  if(e.code==='KeyO'&&e.shiftKey){e.preventDefault();whitewater.click();return}
   if(e.code==='KeyP'&&e.shiftKey){e.preventDefault();perf.toggle();return}
   if(!watching)keys.add(e.code)
   switch(e.code){
     case 'Escape':case 'KeyP':e.preventDefault();if(watching)observe('');else panel();break
     case 'Slash':panel('help');break
     case 'KeyC':view(mode+1);break
-    case 'KeyO':overview();break
+    case 'KeyO':if(!e.shiftKey)overview();break
     case 'KeyV':if(e.shiftKey)toggleForest();else $('map').click();break
     case 'KeyB':startGuide();break
     case 'KeyN':equipment();break

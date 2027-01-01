@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {N,S} from './hydro.js'
+import {N,S,sample} from './hydro.js'
+import {largeRock,stoneTolerance} from './boulders.js'
 import {surfaceLayer} from './waterline.js'
 
 const {min,max,abs,round}=Math
@@ -62,9 +63,9 @@ export function spillPower(sim,i,falls){
 // Backtrace the old field through the local current. Never write into
 // depth, discharge, turbidity or the sediment that drives erosion.
 export function surfaceTrails(sim,fluid){
-  // Preview-only signed bytes. XY corrects the current by up to 3 m/s,
+  // Signed bytes. XY corrects the current by up to 3 m/s,
   // Z turns around obstacles, W marks their waterline (+) and lee (-).
-  // Zero means no correction, including just after toggling the preview.
+  // Zero means no correction.
   let guide
   function steer(i,u,v){
     let x=4*u,z=4*v,w=4
@@ -157,30 +158,73 @@ export function surfaceTrails(sim,fluid){
     deflect(lee+side,-.66*strength,.24*strength)
     deflect(lee-side,.66*strength,.24*strength)
   }
-  // The centre of a bank boulder can be dry while its side meets the
-  // creek. Check only large rocks, and only the nearest wetted edge.
-  function bankRock(s){
+  // A boulder's centre can be dry, or nearly stagnant. Look for its
+  // wetted edge and estimate the approach from incoming neighbours.
+  function boulder(s){
+    if(!guide||s.held)return
     const a=round(s.x/S)+half,b=round(s.z/S)+half
-    if(a<3||a>=N-3||b<3||b>=N-3)return
-    const centre=a+b*N
-    if(sim.water[centre]>=.018)return
-    const y=s.y+s.offset,r=max(s.sx,s.sz)
-    let nearest=r*r,i=-1
-    for(let n=0;n<4;n++){
-      const dx=n===0?-1:n===1?1:0,dz=n===2?-1:n===3?1:0
-      const j=centre+dx+dz*N,h=sim.water[j]
-      if(h<.018||sim.iceActive&&sim.ice[j]>.25)continue
-      const d=((a+dx-half)*S-s.x)**2+((b+dz-half)*S-s.z)**2
-      const height=(sim.bed[j]+h-y)/s.sy
-      if(d<nearest&&d<r*r*(1-height*height)){nearest=d;i=j}
+    if(a<4||a>=N-4||b<4||b>=N-4)return
+    const bed=s.placed?s.y:sample(sim.bed,s.x,s.z)
+    if(!s.placed&&abs(s.y-bed)>stoneTolerance)return
+    const y=bed+s.offset,c=Math.cos(s.angle),d=Math.sin(s.angle)
+    let weight=0,u=0,v=0,exposed=0
+    for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){
+      const i=a+dx+(b+dz)*N,h=sim.water[i]
+      if(h<.018||sim.iceActive&&sim.ice[i]>.25)continue
+      const x=(a+dx-half)*S-s.x,z=(b+dz-half)*S-s.z
+      const height=(sim.bed[i]+h-y)/s.sy
+      // Approximate the rotated waterline ellipse with a small allowance
+      // for a sample between grid points. Fade the bow as the crown sinks.
+      const r2=((c*x-d*z)/(s.sx+.06))**2+((d*x+c*z)/(s.sz+.06))**2
+      if(height>-.92&&r2<1-height*height)
+        exposed=max(exposed,1-smoothstep(height,.36,.91))
+      const q=fluid[4*i+1],p=fluid[4*i+2]
+      const w=max(0,-x*q-z*p)/(.2+x*x+z*z)
+      u+=w*q;v+=w*p;weight+=w
     }
-    if(i<0)return
-    const u=fluid[4*i+1],v=fluid[4*i+2],speed=Math.sqrt(u*u+v*v)
+    if(!exposed||!weight)return
+    u/=weight;v/=weight
+    const speed=Math.hypot(u,v)
     if(speed<.15)return
-    const dx=round(u/speed),dz=round(v/speed)
-    obstacle(i,i+dx+dz*N,dx*N-dz,speed,r)
+    const nx=u/speed,nz=v/speed
+    const along=c*nx-d*nz,across=d*nx+c*nz
+    const width=Math.hypot(across*s.sx,along*s.sz)
+    const length=Math.hypot(along*s.sx,across*s.sz)
+    const strength=exposed*smoothstep(speed,.15,1.12)
+    // Work in continuous current coordinates, including diagonal and
+    // reverse flow. Only these small patches need extra foam and spin.
+    const reach=min(4,Math.ceil((max(width,length)+1.2)/S))
+    for(let dz=-reach;dz<=reach;dz++)for(let dx=-reach;dx<=reach;dx++){
+      const i=a+dx+(b+dz)*N
+      if(sim.water[i]<.012||sim.iceActive&&sim.ice[i]>.25)continue
+      const x=(a+dx-half)*S-s.x,z=(b+dz-half)*S-s.z
+      const downstream=x*nx+z*nz,cross=z*nx-x*nz
+      const t=downstream/(length+.14),r=cross/(width+.16)
+      const flank=1-smoothstep(abs(abs(r)-1),0,.87)
+      const outside=1-smoothstep(abs(t),.25,1.9)
+      const bow=(1-smoothstep(abs(t+.82),.08,.94))*(1-smoothstep(abs(r),.28,1.35))
+      const lee=smoothstep(t,.25,.96)*(1-smoothstep(t,1.12,2.52))
+      const shelter=lee*(1-smoothstep(abs(r),.12,.96))
+      const jet=flank*outside
+      if(!(jet||bow||shelter||lee*flank))continue
+      const k=i*4,sign=Math.sign(r)
+      // Strengthen the existing split around each shoulder. The solver
+      // supplies actual velocities. The guide moves only surface detail.
+      const turn=sign*flank*(outside*(1-smoothstep(t,-.6,.65))-.72*lee)
+      deflect(i,turn*strength,(.92*bow+.19*jet-.95*shelter)*strength)
+      const boost=.22*jet-.58*bow+.42*shelter
+      guide[k]=clamp(guide[k]+round(strength*boost*u*127/3),-127,127)
+      guide[k+1]=clamp(guide[k+1]+round(strength*boost*v*127/3),-127,127)
+      const spin=sign*flank*lee*strength
+      mark(i,.83*spin,.36*abs(spin))
+      // Hold foam at the nose and thin it in the quiet pocket, leaving
+      // two curling trails downstream. The same decay works at 6–14 Hz.
+      const j=3*i
+      last[j]=lerp(last[j],1,sourceScale*bow*strength)
+      last[j]*=1-.92*sourceScale*shelter*strength
+    }
   }
-  return {step,contact,bankRock,initial:last}
+  return {step,contact,boulder,initial:last}
 }
 
 // A small pool of ballistic drops. Each seed belongs to a particular
@@ -190,27 +234,22 @@ function makeSpray(scene,clock,light){
   const origin=new T.BufferAttribute(new Float32Array(capacity*3),3)
   const jet=new T.BufferAttribute(new Float32Array(capacity*4),4)
   // Signed impact strength selects low mist (-) or rebounding spray (+).
-  // Keep the original point origins, strengths and random seeds intact.
   const impact=new T.BufferAttribute(new Float32Array(capacity),1)
   geometry.setAttribute('impact',impact.setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('position',origin.setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('jet',jet.setUsage(T.DynamicDrawUsage))
   const points=new T.Points(geometry,new T.ShaderMaterial({
-    defines:{WHITEWATER:1},
     uniforms:{time:clock,skyLight:light.uniforms.skyLight,pixels:{value:360},mistLimit:{value:52}},
     transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec4 jet;
       uniform float time;
       varying float mist;
-#if WHITEWATER
       attribute float impact;
       uniform float pixels, mistLimit;
       varying float veil;
-#endif
       void main(){
         float seed=jet.w;
-#if WHITEWATER
         veil=impact<0.?1.:0.;
         float size=fract(seed*37.);
         vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
@@ -249,38 +288,16 @@ function makeSpray(scene,clock,light){
         gl_PointSize=clamp((9.+19.*size)*(1.-.33*second)/max(.5,-mv.z),1.,9.);
         mist=4.*t*(1.-t)*(.45+.44*size)*jet.z*(1.-smoothstep(14.,27.,-mv.z));
         mist*=mix(1.,.58*impact,second);
-#else
-        float life=.16+.25*jet.z*(.5+.5*fract(seed*37.));
-        float period=.41+.095*fract(seed*21.);
-        // Keep the emission period independent of the changing discharge.
-        // Otherwise a small change in flow jumps the phase in long games.
-        float age=min(life,fract(time/period+seed)*period);
-        float t=age/life;
-        vec2 jitter=vec2(sin(seed*74.),cos(seed*39.));
-        vec3 p=position;
-        p.xz+=.18*jitter+age*(jet.xy*.39+jitter*.78);
-        p.y+=4.905*age*(life-age);
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp((6.+20.*fract(seed*8.))/max(.5,-mv.z),1.,9.);
-        mist=sin(t*3.14159)*.86*jet.z*(1.-smoothstep(14.,27.,-mv.z));
-#endif
       }`,
     fragmentShader:`
       uniform vec3 skyLight;
       varying float mist;
-#if WHITEWATER
       varying float veil;
-#endif
       void main(){
         vec2 q=gl_PointCoord*2.-1.;
-#if WHITEWATER
         q.y*=1.+.38*veil;
         float edge=max(0.,1.-dot(q,q));
         gl_FragColor=vec4(skyLight*vec3(.76,.94,1.),mist*mix(edge,edge*edge,veil));
-#else
-        gl_FragColor=vec4(skyLight*vec3(.76,.94,1.),mist*max(0.,1.-dot(q,q)));
-#endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -291,8 +308,7 @@ function makeSpray(scene,clock,light){
   points.renderOrder=4
   const size=new T.Vector2()
   points.onBeforeRender=renderer=>{
-    if(points.material.defines.WHITEWATER)
-      points.material.uniforms.pixels.value=.5*renderer.getDrawingBufferSize(size).y
+    points.material.uniforms.pixels.value=.5*renderer.getDrawingBufferSize(size).y
   }
   scene.add(points)
   let n=0
@@ -308,21 +324,10 @@ function makeSpray(scene,clock,light){
   function draw(){
     points.visible=n>0
     geometry.setDrawRange(0,n)
-    if(n)origin.needsUpdate=jet.needsUpdate=true
-    if(n&&points.material.defines.WHITEWATER)impact.needsUpdate=true
+    if(n)origin.needsUpdate=jet.needsUpdate=impact.needsUpdate=true
     n=0
   }
-  function setWhitewater(enabled){
-    points.material.defines.WHITEWATER=Number(enabled)
-    points.material.needsUpdate=true
-    // The points may now belong to other jets. Do not reuse stale
-    // mist while waiting for the first preview update after a toggle.
-    if(enabled){
-      impact.array.fill(0)
-      impact.needsUpdate=true
-    }
-  }
-  return {add,draw,setWhitewater,material:points.material}
+  return {add,draw,material:points.material}
 }
 
 export function makeWaterMotion(scene,river,sim,clock,light){
@@ -336,31 +341,21 @@ export function makeWaterMotion(scene,river,sim,clock,light){
   const guide=new T.BufferAttribute(new Int8Array(count*4),4,true).setUsage(T.DynamicDrawUsage)
   river.setAttribute('flowGuide',guide)
   const spray=makeSpray(scene,clock,light)
-  let previous=-1,interval=1/6,drops=4,eye,survey,preview=true
-  function setWhitewater(enabled){
-    preview=enabled
-    spray.setWhitewater(enabled)
-    // A long spell in the original view can leave an obsolete drop.
-    // Hide stale markings until the next regular visual update.
-    if(!enabled){
-      falls.array.fill(0)
-      guide.array.fill(0)
-    }else falls.needsUpdate=guide.needsUpdate=true
-  }
+  let previous=-1,interval=1/6,drops=4,eye,survey
   function spill(i,u,v,jet,power){
     if(survey)return
     const x=(i%N-half)*S,z=(Math.floor(i/N)-half)*S
     const d2=(eye.x-x)**2+(eye.z-z)**2
     if(d2>=27*27)return
-    const energy=preview?Math.sqrt(falls.array[2*i+1]/65535)*(.22+.78*smoothstep(power,.016,.21)):0
+    const energy=Math.sqrt(falls.array[2*i+1]/65535)*(.22+.78*smoothstep(power,.016,.21))
     spray.add(i,x,sim.bed[i]+sim.water[i]+.025,z,u,v,jet,d2<12*12?drops:round(drops*.25),energy)
   }
   function update(time,camera,surveying,op,timber,stones){
     if(previous>=0&&time-previous<interval&&time>=previous)return
     const dt=previous<0?interval:clamp(time-previous,0,.2)
     previous=time;eye=camera.position;survey=surveying
-    field.array=preview?trails.step(dt,spill,falls.array,guide.array):trails.step(dt,spill)
-    if(preview)falls.needsUpdate=guide.needsUpdate=true
+    field.array=trails.step(dt,spill,falls.array,guide.array)
+    falls.needsUpdate=guide.needsUpdate=true
     const {contact}=trails
     const {motion:m,root,yaw}=op
     if(m.drive||m.hydraulic||m.swing)
@@ -373,8 +368,8 @@ export function makeWaterMotion(scene,river,sim,clock,light){
       }
     }
     for(const s of stones)if(!s.held&&s.sy>.10){
-      contact(s.x,s.y+s.offset,s.z,s.sy,0,s.sy,true)
-      if(preview&&s.sx>.26)trails.bankRock(s)
+      if(largeRock(s))trails.boulder(s)
+      else contact(s.x,s.y+s.offset,s.z,s.sy,0,s.sy,true)
     }
     for(const body of timber.byId.values()){
       const {a,b,radius,va,vb}=body
@@ -393,7 +388,7 @@ export function makeWaterMotion(scene,river,sim,clock,light){
     field.needsUpdate=true
     spray.draw()
   }
-  return {update,setWhitewater,configure(preset){
+  return {update,configure(preset){
     interval=1/[6,10,14][preset.waterDetail]
     drops=[4,10,16][preset.waterDetail]
     spray.material.uniforms.mistLimit.value=[52,96,120][preset.waterDetail]

@@ -5,7 +5,7 @@ import {N} from '../hydro.js'
 import {presets} from '../graphics.js'
 import {surfaceLayer} from '../waterline.js'
 import {makeWaterMotion,spillPower,surfaceTrails} from '../waterMotion.js'
-import {rippleMap,whitewaterPixels,bankExtension} from '../waterSurface.js'
+import {rippleMap,bankExtension} from '../waterSurface.js'
 
 const count=N*N,center=(count-1)/2
 const field=()=>new Float32Array(count)
@@ -27,19 +27,6 @@ test('the water texture uploads repeatable, mipmapped slopes and foam',()=>{
     const bins=new Set()
     for(let i=j;i<map.image.data.length;i+=4)bins.add(map.image.data[i])
     assert.ok(bins.size>150)
-  }
-})
-
-test('the preview bakes new foam in place of the old grain without losing the original map',()=>{
-  const {image}=rippleMap(),base=image.data.slice()
-  const preview=whitewaterPixels(image)
-  assert.deepEqual(preview,whitewaterPixels(image))
-  assert.deepEqual(image.data,base)
-  assert.equal(preview.length,base.length)
-  assert.notDeepEqual(preview,base)
-  for(let i=0;i<base.length;i+=4){
-    assert.equal(preview[i],base[i])
-    assert.equal(preview[i+1],base[i+1])
   }
 })
 
@@ -185,7 +172,7 @@ test('surface contacts produce opposite eddies and moving wakes without changing
   assert.deepEqual(sim,before)
 })
 
-test('the preview separates the landing, flat shelf and next smaller step',()=>{
+test('whitewater separates the landing, flat shelf and next smaller step',()=>{
   const {sim,fluid}=channel()
   const falls=new Uint16Array(count*2),lip=center-N,step=center+N
   const trails=surfaceTrails(sim,fluid)
@@ -207,11 +194,11 @@ test('the preview separates the landing, flat shelf and next smaller step',()=>{
   assert.ok(!falls.some(Boolean))
 })
 
-test('the preview smooths compatible currents without changing the original trails or flow',()=>{
+test('the flow guide smooths compatible currents without changing the underlying trails or flow',()=>{
   const {sim,fluid}=channel(),k=4*center
-  const guide=new Int8Array(count*4),preview=surfaceTrails(sim,fluid),original=surfaceTrails(sim,fluid)
+  const guide=new Int8Array(count*4),guided=surfaceTrails(sim,fluid),original=surfaceTrails(sim,fluid)
   fluid[k+2]=2
-  preview.step(.12,()=>{},undefined,guide)
+  guided.step(.12,()=>{},undefined,guide)
   assert.equal(guide[k+1],-21)
   original.step(.12,()=>{})
   fluid[k-2]=-3
@@ -221,10 +208,10 @@ test('the preview smooths compatible currents without changing the original trai
   fluid[k-4*N+2]=2
   const before=structuredClone(sim),currents=fluid.slice()
   for(let n=0;n<3;n++){
-    const a=preview.step(.12,()=>{},undefined,guide)
+    const a=guided.step(.12,()=>{},undefined,guide)
     const b=original.step(.12,()=>{})
     assert.equal(guide[k+1],0)
-    for(const t of [original,preview])t.contact(0,.3,0,.32,0,.32,true)
+    for(const t of [original,guided])t.contact(0,.3,0,.32,0,.32,true)
     assert.deepEqual(a,b)
   }
   assert.deepEqual(sim,before)
@@ -248,12 +235,12 @@ test('the current splits and rejoins only at solid waterline contacts',()=>{
 
 test('a boulder on a dry bank can still deflect its nearest wet edge',()=>{
   const {sim,fluid}=channel(),guide=new Int8Array(count*4),trails=surfaceTrails(sim,fluid)
-  const rock={x:.11,z:0,sx:.47,sy:.3,sz:.40,y:.33,offset:0}
+  const rock={x:.11,z:0,sx:.47,sy:.3,sz:.40,y:.33,angle:0,offset:0}
   sim.water[center]=0
   sim.bed[center]=.45
   function advance(){
     trails.step(.12,()=>{},undefined,guide)
-    trails.bankRock(rock)
+    trails.boulder(rock)
   }
   advance()
   assert.equal(guide[4*center+3],0)
@@ -264,7 +251,7 @@ test('a boulder on a dry bank can still deflect its nearest wet edge',()=>{
   assert.ok(!guide.some(Boolean))
 })
 
-test('impact mist shares the spray budget, follows drop strength and leaves original jets intact',()=>{
+test('impact mist shares the spray budget, follows drop strength and keeps spray seeds stable',()=>{
   const {sim,fluid}=channel()
   const river=new T.BufferGeometry(),scene=new T.Scene(),camera=new T.PerspectiveCamera()
   river.setAttribute('fluid',new T.BufferAttribute(fluid,4))
@@ -288,11 +275,8 @@ test('impact mist shares the spray budget, follows drop strength and leaves orig
     assert.ok(high[0]<-.9&&low[0]<0&&-low[0]<.25)
     assert.ok(high.at(-1)>.9)
     const jets=jet.array.slice(0,high.length*4)
-    motion.setWhitewater(false)
-    assert.deepEqual(draw(.54),new Float32Array(high.length))
-    assert.deepEqual(jet.array.slice(0,high.length*4),jets)
-    motion.setWhitewater(true)
     assert.deepEqual(draw(.54),high)
+    assert.deepEqual(jet.array.slice(0,high.length*4),jets)
   }
   assert.ok(sim.water.every(x=>x===Math.fround(.3)))
   assert.equal(sim.flowZ[center-N],Math.fround(.52))
@@ -325,12 +309,8 @@ test('a single spray pool follows presets, stays out of mirrors and stops in sur
   const falls=river.getAttribute('waterfall')
   assert.ok(falls.normalized&&falls.array instanceof Uint16Array)
   const version=falls.version
-  motion.setWhitewater(false)
   draw(false)
-  assert.equal(falls.version,version)
   assert.equal(spray.geometry.drawRange.count,counts[2])
-  motion.setWhitewater(true)
-  draw(false)
   assert.ok(falls.version>version)
   assert.equal(scene.children.length,1)
   draw(true)

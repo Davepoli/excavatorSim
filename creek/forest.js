@@ -4,6 +4,7 @@ import { channel, N, S } from './hydro.js';
 import { tributaryZ } from './tributaries.js';
 import { makeTimberRenderer } from './timberRender.js';
 import {distanceMaterial,sectionGravel,sectionTimber} from './forestVisibility.js'
+import {makeBoulders,stoneTolerance} from './boulders.js'
 import { makeBrush } from './brush.js';
 
 const PI = Math.PI, TAU = PI*2;
@@ -1409,6 +1410,7 @@ export function makeForest(scene,hydro,timberSim,light=null) {
     `);
   };
   const {place:setStone,mesh:gravel}=scatter(stone,rockMat,stones,'Gravel',true);
+  hydro.boulders=makeBoulders(hydro,stones,pos);
   const rocks=sectionGravel(scene,gravel,stones,range);
   function placeStone(i,terrain){
     setStone(i,terrain);
@@ -1504,7 +1506,7 @@ export function makeForest(scene,hydro,timberSim,light=null) {
         const s=sites[i];
         if(s.motion||s.held||s.placed)continue;
         const ground=hydro.ground(s.x,s.z);
-        const y=abs(s.y-ground)>(slope?.045:.13)?ground-2.8:ground+s.offset;
+        const y=abs(s.y-ground)>(slope?.045:stoneTolerance)?ground-2.8:ground+s.offset;
         if(abs(a[i*16+13]-y)>.006){
           a[i*16+13]=y; dirty=true;
           if(mesh===gravel)rocks.move(i);

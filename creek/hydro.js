@@ -476,6 +476,7 @@ export class Hydro {
         flow[i]/=1+dt*loss*(1+2.6*seal)*Math.abs(flow[i])/(2*S*h)
       }
     }
+    this.boulders?.resist(dt)
     // A donor can only export the water it owns. Limit each outgoing face
     // exactly once so deposits displace water without creating or losing it.
     for (let i=0; i<count; i++) {

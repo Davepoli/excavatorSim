@@ -7,7 +7,7 @@ import {makeWaterlineClip,reflectionLevel,surfaceLayer} from './waterline.js'
 import {makeUnderwater,bedRefraction,underwaterFields,underwaterView,compositeUnderwater} from './underwater.js'
 import {makeWaterView,makeViewSchedule,sceneInMotion} from './viewPasses.js'
 import {makeWaterMotion} from './waterMotion.js'
-import {rippleMap,whitewaterPixels,bankExtension,surfaceWaves,reflectedWater} from './waterSurface.js'
+import {rippleMap,bankExtension,surfaceWaves,reflectedWater} from './waterSurface.js'
 import {atmosphere} from './atmosphere.js'
 import * as T from 'three'
 import {forestCover} from './forest.js'
@@ -216,7 +216,6 @@ export function buildWorld(scene,renderer,sim){
   }
   surrounding.map=uniform.sod.value
   const landMat=new T.MeshStandardMaterial({roughness:.89,normalMap:uniform.sodN.value})
-  landMat.defines.WHITEWATER=1
   landMat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniform)
     shadeClouds(shader,light)
@@ -371,13 +370,9 @@ export function buildWorld(scene,renderer,sim){
       reflectedLight.indirectDiffuse+=vec3(.016,.039,.025)*canopyShade*diffuseColor.rgb;
       reflectedLight.directDiffuse*=1.-.42*contact;
       reflectedLight.directSpecular*=1.-.72*contact;`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      #if WHITEWATER
         // Broader highlights on saturated soil and the submerged bed.
         // Leave dry soil, track shading and snow unchanged.
         roughnessFactor=mix(.96,.44,max(wet,film)*(1.-cover));
-      #else
-        roughnessFactor=mix(.96,.27,max(wet,film)*(1.-cover));
-      #endif
       `)
       .replace('#include <normal_fragment_maps>',`
       vec3 gN=mix(texture2D(normalMap,guv).rgb,texture2D(wildN,p*.13).rgb,stone);
@@ -403,39 +398,32 @@ export function buildWorld(scene,renderer,sim){
   const motion=makeWaterMotion(scene,river,sim,clock,light)
   const waterDetail={value:0}
   const ripples=rippleMap()
-  const originalPixels=ripples.image.data,previewPixels=whitewaterPixels(ripples.image)
-  ripples.image.data=previewPixels
   const waterMat=new T.ShaderMaterial({
-    defines:{WHITEWATER:1},
     uniforms:{...underwater.uniforms,waterOffset:waterline.waterOffset,mirrorRange,mirrorDepth:{value:rt.depthTexture},
       waterDetail,rippleTex:{value:ripples},wind:{value:light.wind},
       powder:{get value(){return sim.climate.snowCover}},clayMap:uniform.clayMap,rain,splash,time:clock,seeps:uniform.seeps,normalTex:uniform.rockN,siltTex:uniform.clay,env:{value:rt.texture},reflection:{value:matrix},...light.uniforms},
     transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`attribute vec3 activity;varying vec3 movement;
-      #if WHITEWATER
-        attribute vec2 waterfall;
-        attribute vec4 flowGuide;
-        varying vec4 spill;
-        varying vec3 bankRun;
-      #endif
+      attribute vec2 waterfall;
+      attribute vec4 flowGuide;
+      varying vec4 spill;
+      varying vec3 bankRun;
       attribute float bloom;varying float algae;attribute vec2 sheetInfo;varying vec2 sheet;attribute vec4 fluid;attribute vec3 silt;varying vec3 turbidity;
       varying vec4 f;varying vec3 vPos; varying vec4 projected;
       uniform mat4 reflection;uniform float time;uniform highp sampler2D waterOffset;
       void main(){
         movement=activity;algae=bloom;sheet=sheetInfo;turbidity=silt;f=fluid;vPos=position;vPos.y+=sheetInfo.x*.09;
-        #if WHITEWATER
-          // A low shelf produces much less energy than a plunging jet.
-          // Expand the low end before interpolation to keep both visible.
-          spill=vec4(sqrt(sqrt(waterfall.x)),sqrt(waterfall.y),flowGuide.z,abs(flowGuide.w));
-          // Interpolate distance from a landing independently of the
-          // height of the step. Suppress the band mid-cascade.
-          float foot=smoothstep(.008,.13,waterfall.y)*(1.-smoothstep(.006,.4,waterfall.x));
-          bankRun=vec3(smoothstep(.0,.012,fluid.x),
-            smoothstep(.013,.65,fluid.x*length(fluid.yz)),foot);
-          vec2 current=fluid.yz+flowGuide.xy*(.86*3.);
-          float lee=max(0.,-flowGuide.w);
-          f.yz=current*(1.-1.28*lee)+.54*flowGuide.z*vec2(-current.y,current.x);
-        #endif
+        // A low shelf produces much less energy than a plunging jet.
+        // Expand the low end before interpolation to keep both visible.
+        spill=vec4(sqrt(sqrt(waterfall.x)),sqrt(waterfall.y),flowGuide.z,flowGuide.w);
+        // Interpolate distance from a landing independently of the
+        // height of the step. Suppress the band mid-cascade.
+        float foot=smoothstep(.008,.13,waterfall.y)*(1.-smoothstep(.006,.4,waterfall.x));
+        bankRun=vec3(smoothstep(.0,.012,fluid.x),
+          smoothstep(.013,.65,fluid.x*length(fluid.yz)),foot);
+        vec2 current=fluid.yz+flowGuide.xy*(.86*3.);
+        float lee=max(0.,-flowGuide.w);
+        f.yz=current*(1.-1.28*lee)+.54*flowGuide.z*vec2(-current.y,current.x);
         vPos.y+=.009*sin(position.x*6.+position.z*3.-time*2.)*smoothstep(.02,.32,f.x)*(1.-silt.z);
         // Use the same height correction for the water and reflected
         // objects meeting it. The main view always draws the true position.
@@ -456,10 +444,8 @@ export function buildWorld(scene,renderer,sim){
     uniform sampler2D rippleTex;
     uniform float waterDetail;
     varying vec3 movement;
-    #if WHITEWATER
-      varying vec4 spill;
-      varying vec3 bankRun;
-    #endif
+    varying vec4 spill;
+    varying vec3 bankRun;
     ${underwaterFields}
     vec3 drop(vec2 cell){
       vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
@@ -497,27 +483,11 @@ export function buildWorld(scene,renderer,sim){
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       ${compositeUnderwater}
-      #if WHITEWATER
-        // Both the scene-copy and canvas paths end here. Feather only
-        // the wet side, where the depth tapers toward the bank.
-        gl_FragColor.a*=shoreCover;
-      #endif
+      // Both the scene-copy and canvas paths end here. Feather only
+      // the wet side, where the depth tapers toward the bank.
+      gl_FragColor.a*=shoreCover;
     }`
   })
-  // Only compile the selected path. Share all simulation data, textures,
-  // render targets and the existing spray pool across comparisons.
-  function setWhitewater(enabled){
-    if(waterMat.defines.WHITEWATER===Number(enabled))return
-    ripples.image.data=enabled?previewPixels:originalPixels
-    ripples.needsUpdate=true
-    landMat.defines.WHITEWATER=Number(enabled)
-    landMat.needsUpdate=true
-    waterMat.defines.WHITEWATER=Number(enabled)
-    waterMat.needsUpdate=true
-    motion.setWhitewater(enabled)
-    // Rebuild the dry edge immediately, including when paused.
-    sync(false)
-  }
   const stream=new T.Mesh(river,waterMat);stream.renderOrder=2;scene.add(stream)
   stream.onBeforeRender=underwater.capture
   // The dynamic patch bounds replace the plane's static bounding sphere.
@@ -529,7 +499,6 @@ export function buildWorld(scene,renderer,sim){
       canopy.array=sim.woodland.shade
       canopy.needsUpdate=true
     }
-    const preview=waterMat.defines.WHITEWATER
     const winter=sim.iceActive||sim.climate.pack>0
     const updateWinter=winter||hadWinter
     hadWinter=winter
@@ -561,7 +530,7 @@ export function buildWorld(scene,renderer,sim){
           const k=i+(j===0?-1:j===1?1:j===2?-N:N)
           if(water[k]>.003){s+=water[k]+bed[k];num++}
         }
-        y=num?s/num:(preview?bankExtension(bed,water,i,N):bed[i]-.07)
+        y=num?s/num:bankExtension(bed,water,i,N)
         depth=Math.min(y-bed[i],0)
       }
       wp.setY(i,y+.009)
@@ -638,7 +607,7 @@ export function buildWorld(scene,renderer,sim){
       stream.visible=ground.visible=skirt.visible=true
     }
   }
-  return {ground,stream,sync,light,beams,reflect,setGraphics,setWhitewater,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
+  return {ground,stream,sync,light,beams,reflect,setGraphics,imprint,sun,disturb,clayMap:uniform.clayMap,contours:uniform.contours,trackState:()=>trackHistory,restoreTracks:list=>{
     trackHistory.length=0;list.forEach(item=>imprint(...item))
   }}
 }
